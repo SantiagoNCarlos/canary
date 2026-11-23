@@ -168,7 +168,7 @@ static void on_tick(sup_t *s)
     double u_ai = NAN;
     double u_applied = u_safe;
     if (s->have_ai) {
-        double u;
+        double u = NAN;
         e = ask(&s->ai, &req, CANARY_TIMING_D_AI_NS, &u, &rtt);
         int valid = (e == 0) && isfinite(u) && fabs(u) <= CANARY_PLANT_U_MAX;
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
