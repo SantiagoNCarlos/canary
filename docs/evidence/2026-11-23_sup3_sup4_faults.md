@@ -28,3 +28,20 @@ AI rejected (V-bits 0x8, errno 0, u=6.281216) at tick 825 -> SAFE
 Reading: plain Simplex keeps the plant safe but keeps handing control back to a bad
 model every T_recover. That is exactly why Canary adds shadow evaluation (SUP-5): a
 model like this one must never be promoted in the first place.
+
+## Real v3 model forced as the active controller
+
+`ctrl_ai -m v3.cnry -n v3` + `supervisor -a v3`, 10 s, plant sampled every 0.5 s:
+
+```
+plant: tick=1160 ... theta=-0.0347 ... flags=OK
+supervisor: ... viol V1=0 V2=0 V3=0 V4=5 switch_reason=0x8 switches=5
+crashed_seen=0
+AI rejected (V-bits 0x8, errno 0, u=-0.704973) at tick 515 -> SAFE
+AI valid and V(x) < c_in for 100 ticks -> AI at tick 672
+AI rejected (V-bits 0x8, errno 0, u=-0.705029) at tick 742 -> SAFE
+...
+```
+
+v3's +2.5 N bias drags the cart towards x = -0.85 m, which leaves the V <= c_max
+ellipsoid; V4 catches it every time and the plant never crashes.
