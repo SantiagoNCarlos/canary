@@ -37,6 +37,20 @@ make stop
 make run BIN=envprobe T=15 ARGS="-n 500"   # run one binary with a timeout
 ```
 
+Useful variants: `PLANT_ARGS="-t 0.3" make start` (start with the pole at 0.3 rad),
+`SUP_ARGS="-a test" make start` (use the AI served as `canary/ai/test`).
+
+On-target checks (after `make deploy`):
+
+```sh
+make run BIN=plant_sim T=10 ARGS="-t 0.05 -n 120" | host/.venv/bin/python tests/target/check_plant_fall.py
+ssh qnx sh /data/canary/scripts/test_sup2_hang.sh       # AI hang -> ctrl_safe in the same tick
+ssh qnx sh /data/canary/scripts/test_sup3_faults.sh     # V1-V4 validation and recovery hysteresis
+```
+
+> QEMU emulates x86 on Apple Silicon (TCG), so the 10 ms timer jitters by about
+> +/-3 ms. Canary reports relative margins against deadlines, not absolute latencies.
+
 Every target command is non-interactive (`ssh -o BatchMode=yes`, no tty) and bounded
 by a timeout, so it is safe to drive from scripts and CI.
 
@@ -57,7 +71,13 @@ Filled in as features land (requirement `QNX-2`).
 
 | Mechanism | Where | Problem it solves | How to verify |
 | --- | --- | --- | --- |
-| Periodic pulse timer (`timer_create` + `SIGEV_PULSE_INIT`) | `target/lib/rt.c` | deterministic 100 Hz tick without busy waiting | `make run BIN=envprobe` |
+| Periodic pulse timer (`timer_create` + `SIGEV_PULSE_INIT`) | `target/lib/rt.c`, `plant_sim`, `supervisor` | deterministic 100 Hz tick without busy waiting; the pulse carries the thread priority | `make run BIN=envprobe`, `make status` (rate, min/max period) |
+| `SCHED_FIFO` priorities (plant 60 > actuator 58 > supervisor 55 > ctrl_safe 50 > AI 20 > telemetry 10) | `rt_set_fifo()` in every process, values in `common/params.json` | the safety path always preempts the untrusted AI | `make status` |
+| Synchronous message passing (`name_attach` / `name_open` / `MsgSend` / `MsgReply`) | `target/lib/ipc.c`, all servers | one request/reply per tick between supervisor, controllers and actuator ECU | `make status` (RTT max per link) |
+| `TimerTimeout(_NTO_TIMEOUT_SEND \| _NTO_TIMEOUT_REPLY)` on every call | `ipc_send_deadline()` in `target/lib/ipc.c`, `supervisor` | a slow or hung AI is detected in the same tick and `u_safe` is applied instead | `target/scripts/test_sup2_hang.sh`, `docs/evidence/2026-11-23_sup2_hang.md` |
+| Custom channel flags via `ChannelCreate` + `dispatch_create_channel` (no `_NTO_CHF_UNBLOCK`, optional `_NTO_CHF_FIXED_PRIORITY`) | `ipc_server_attach()` | with `_NTO_CHF_UNBLOCK` (the `name_attach` default) a hung server keeps its REPLY-blocked client blocked forever, defeating the deadline | `test_sup2_hang.sh -U` reproduces the failure (plant CRASHED) |
+| Shared memory + lock-free seqlock (`shm_open` / `mmap`) | `common/canary_shm.h`, `plant_sim`, `supervisor`, `telemetry` | readers never block the 100 Hz writers | `canary_stat` |
+| `slog2` logging | `target/lib/log.c` | event logs from inside the real-time loop without blocking I/O | `make logs` |
 
 ## License
 
