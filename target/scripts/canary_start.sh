@@ -9,6 +9,9 @@ DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 LOG=$DIR/log
 mkdir -p $LOG
+# Optional extra arguments, e.g. PLANT_ARGS="-t 0.3" SUP_ARGS="-a v2"
+PLANT_ARGS=${PLANT_ARGS:-}
+SUP_ARGS=${SUP_ARGS:-}
 
 launch() {
     name=$1; shift
@@ -29,9 +32,9 @@ wait_name() {
     waitfor /dev/name/local/$1 3 >/dev/null 2>&1 || echo "warning: $1 did not appear"
 }
 
-launch plant_sim;    [ -x $BIN/plant_sim ]    && wait_name canary/plant
+launch plant_sim $PLANT_ARGS;    [ -x $BIN/plant_sim ]    && wait_name canary/plant
 launch actuator_drv; [ -x $BIN/actuator_drv ] && wait_name canary/actuator
 launch ctrl_safe;    [ -x $BIN/ctrl_safe ]    && wait_name canary/ctrl_safe
-launch supervisor;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
+launch supervisor $SUP_ARGS;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
 launch telemetry
 exit 0
