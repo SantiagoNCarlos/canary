@@ -1,0 +1,35 @@
+# Build outputs (never commit binaries)
+build/
+*.o
+*.a
+*.so
+*.sym
+*.map
+
+# Generated files
+common/params.h
+
+# Python
+host/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime artifacts
+*.kev
+!docs/evidence/*.kev
+*.bin
+*.cnry
+!tests/data/*.cnry
+
+# QNX SDP / license material must never be committed
+qnx800/
+*.qlic
+license/
+.qnx/
+
+# Editors / local settings
+.vscode/
+.idea/
+*.swp
+.DS_Store
