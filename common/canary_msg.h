@@ -1,0 +1,93 @@
+/*
+ * canary_msg.h - message types exchanged over QNX message passing between
+ * Canary processes, plus service names and the telemetry datagram.
+ *
+ * Every message starts with a uint16_t `type`, like the QNX _io_msg header,
+ * so a server can reject system messages (type <= _IO_MAX = 0x1FF) before
+ * looking at Canary messages. Canary types start at 0x4000.
+ *
+ * Pure C11 (no QNX headers) so host tests can include it.
+ *
+ * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ */
+#ifndef CANARY_MSG_H
+#define CANARY_MSG_H
+
+#include <stdint.h>
+
+/* Service names registered with name_attach() under /dev/name/local/. */
+#define CANARY_NAME_PLANT      "canary/plant"
+#define CANARY_NAME_ACTUATOR   "canary/actuator"
+#define CANARY_NAME_CTRL_SAFE  "canary/ctrl_safe"
+#define CANARY_NAME_SUPERVISOR "canary/supervisor"
+#define CANARY_NAME_AI_PREFIX  "canary/ai/"
+
+/* Shared memory objects (shm_open). */
+#define CANARY_SHM_PLANT "/canary_plant"
+#define CANARY_SHM_SUP   "/canary_sup"
+
+enum canary_msg_type {
+    CANARY_MSG_BASE = 0x4000,
+    CANARY_MSG_CTRL_REQ,   /* supervisor -> ctrl_safe / ctrl_ai: compute u for x */
+    CANARY_MSG_ACT_CMD,    /* supervisor -> actuator_drv: apply u */
+    CANARY_MSG_PLANT_CMD,  /* actuator_drv -> plant_sim: u_applied */
+    CANARY_MSG_PLANT_KICK, /* anyone -> plant_sim: force impulse */
+};
+
+/* Control modes (also used on the actuator link and in telemetry). */
+enum canary_mode {
+    CANARY_MODE_AI = 0,
+    CANARY_MODE_SAFE = 1,
+    CANARY_MODE_PROBATION = 2,
+    CANARY_MODE_ESTOP = 3,
+};
+
+/* CANARY_MSG_CTRL_REQ flags */
+#define CANARY_CTRL_F_TWIN 0x0001u /* request comes from a digital-twin rollout */
+
+typedef struct {
+    uint16_t type;  /* CANARY_MSG_CTRL_REQ */
+    uint16_t flags; /* CANARY_CTRL_F_* */
+    uint32_t seq;
+    double x[4];
+} canary_ctrl_req_t;
+
+typedef struct {
+    int32_t status; /* 0 = ok */
+    uint32_t seq;   /* echo of the request */
+    double u;
+} canary_ctrl_rep_t;
+
+typedef struct {
+    uint16_t type; /* CANARY_MSG_ACT_CMD */
+    uint16_t mode; /* enum canary_mode */
+    uint32_t seq;
+    double u;
+} canary_act_cmd_t;
+
+typedef struct {
+    int32_t status; /* 0 = ok, otherwise errno of the downstream link */
+    uint32_t seq;
+    double u_applied;
+} canary_act_rep_t;
+
+typedef struct {
+    uint16_t type; /* CANARY_MSG_PLANT_CMD */
+    uint16_t mode;
+    uint32_t seq;
+    double u;
+} canary_plant_cmd_t;
+
+typedef struct {
+    uint16_t type; /* CANARY_MSG_PLANT_KICK */
+    uint16_t reserved;
+    uint32_t duration_ms;
+    double force;
+} canary_plant_kick_t;
+
+typedef struct {
+    int32_t status;
+    uint32_t reserved;
+} canary_status_rep_t;
+
+#endif /* CANARY_MSG_H */

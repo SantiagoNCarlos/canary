@@ -22,6 +22,7 @@ CSTD     := -std=c11
 QCFLAGS  := $(CSTD) -D_QNX_SOURCE $(WARN) -O2 -g -Icommon -Itarget/lib
 HCFLAGS  := $(CSTD) -D_DEFAULT_SOURCE $(WARN) -O2 -g -Icommon
 LDLIBS   := -lm
+TLDLIBS  := -lm -lslog2 -lsocket
 
 BUILD    := build
 TBUILD   := $(BUILD)/x86_64
@@ -62,13 +63,13 @@ target: $(TBINS)
 define APP_RULE
 $(TBUILD)/$(1): $(wildcard target/$(1)/*.c) $(wildcard target/$(1)/*.h) $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
 	@mkdir -p $(TBUILD)
-	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $$@ $(wildcard target/$(1)/*.c) $(COMMON_SRC) $(TLIB_SRC) $(LDLIBS)
+	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $$@ $(wildcard target/$(1)/*.c) $(COMMON_SRC) $(TLIB_SRC) $(TLDLIBS)
 endef
 $(foreach a,$(APPS),$(eval $(call APP_RULE,$(a))))
 
 $(TBUILD)/%: target/tools/%.c $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
 	@mkdir -p $(TBUILD)
-	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $@ $< $(COMMON_SRC) $(TLIB_SRC) $(LDLIBS)
+	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $@ $< $(COMMON_SRC) $(TLIB_SRC) $(TLDLIBS)
 
 # ------------------------------------------------------------------ host ----
 host: $(VENV)/.stamp
