@@ -1,0 +1,48 @@
+{
+  "_comment": "Single source of truth for Canary physical/control parameters. C code includes the generated common/params.h (make gen); Python loads this file directly. The lqr section is written by host/train/lqr.py.",
+  "plant": {
+    "cart_mass": 1.0,
+    "pole_mass": 0.1,
+    "half_length": 0.5,
+    "gravity": 9.81,
+    "u_max": 10.0,
+    "x_limit": 2.4,
+    "theta_limit": 1.5707963267948966,
+    "control_dt": 0.01,
+    "substeps": 10
+  },
+  "timing": {
+    "period_ns": 10000000,
+    "d_safe_ns": 2000000,
+    "d_ai_ns": 3000000,
+    "d_act_ns": 2000000,
+    "stale_ns": 30000000
+  },
+  "prio": {
+    "plant_sim": 60,
+    "actuator_drv": 58,
+    "supervisor": 55,
+    "ctrl_safe": 50,
+    "blackbox": 40,
+    "model_mgr": 30,
+    "supervisor_eval": 25,
+    "ctrl_ai": 20,
+    "telemetry": 10
+  },
+  "envelope": {
+    "du_max": 4.0,
+    "theta_max": 0.35,
+    "x_max": 2.0
+  },
+  "telemetry": {
+    "host": "10.0.2.2",
+    "port": 5555,
+    "rate_hz": 50
+  },
+  "lqr": {
+    "Q": [1.0, 1.0, 10.0, 1.0],
+    "R": 0.1,
+    "K": [0.0, 0.0, 0.0, 0.0],
+    "P": [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
+  }
+}

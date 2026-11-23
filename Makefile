@@ -1,0 +1,123 @@
+# Canary - top-level Makefile
+#
+#   make target        build every QNX x86_64 binary into build/x86_64/
+#   make host          create host/.venv (numpy, scipy) for the Python tools
+#   make test          host C tests + Python tests
+#   make deploy        copy binaries, scripts and models to qnx:/data/canary
+#   make check-target | start | stop | status | logs | demo
+#   make run BIN=<name> [ARGS="..."] [T=<seconds>]
+#
+# All target commands are non-interactive (ssh -o BatchMode=yes, no -t) and
+# bounded by a timeout, see scripts/qnx_env.sh.
+#
+# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+
+SHELL := /bin/bash
+QNX_ENV ?= $(HOME)/qnx800/qnxsdp-env.sh
+
+QCC      ?= qcc -Vgcc_ntox86_64
+HOSTCC   ?= gcc
+WARN     := -Wall -Wextra
+CSTD     := -std=c11
+QCFLAGS  := $(CSTD) -D_QNX_SOURCE $(WARN) -O2 -g -Icommon -Itarget/lib
+HCFLAGS  := $(CSTD) -D_DEFAULT_SOURCE $(WARN) -O2 -g -Icommon
+LDLIBS   := -lm
+
+BUILD    := build
+TBUILD   := $(BUILD)/x86_64
+HBUILD   := $(BUILD)/host
+
+PARAMS_H := common/params.h
+COMMON_SRC := $(wildcard common/*.c)
+COMMON_HDR := $(wildcard common/*.h) $(PARAMS_H)
+TLIB_SRC   := $(wildcard target/lib/*.c)
+TLIB_HDR   := $(wildcard target/lib/*.h)
+
+# Every target/<name>/ directory with .c files is one binary; extra
+# single-file tools live in target/tools/<tool>.c.
+APP_DIRS  := $(filter-out target/lib/ target/tools/ target/scripts/,$(sort $(dir $(wildcard target/*/*.c))))
+APPS      := $(notdir $(patsubst %/,%,$(APP_DIRS)))
+TOOLS     := $(basename $(notdir $(wildcard target/tools/*.c)))
+TBINS     := $(addprefix $(TBUILD)/,$(APPS) $(TOOLS))
+
+HOST_TESTS := $(basename $(notdir $(wildcard tests/host/test_*.c)))
+HTBINS     := $(addprefix $(HBUILD)/,$(HOST_TESTS))
+
+VENV     := host/.venv
+PY       := $(VENV)/bin/python
+
+.PHONY: all target gen host test test-c test-py clean deploy check-target \
+        start stop status logs run demo envprobe
+
+all: target
+
+gen: $(PARAMS_H)
+
+$(PARAMS_H): common/params.json common/gen_params.py
+	python3 common/gen_params.py $< $@
+
+# ---------------------------------------------------------------- target ----
+target: $(TBINS)
+
+define APP_RULE
+$(TBUILD)/$(1): $(wildcard target/$(1)/*.c) $(wildcard target/$(1)/*.h) $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
+	@mkdir -p $(TBUILD)
+	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $$@ $(wildcard target/$(1)/*.c) $(COMMON_SRC) $(TLIB_SRC) $(LDLIBS)
+endef
+$(foreach a,$(APPS),$(eval $(call APP_RULE,$(a))))
+
+$(TBUILD)/%: target/tools/%.c $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
+	@mkdir -p $(TBUILD)
+	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $@ $< $(COMMON_SRC) $(TLIB_SRC) $(LDLIBS)
+
+# ------------------------------------------------------------------ host ----
+host: $(VENV)/.stamp
+
+$(VENV)/.stamp: host/requirements.txt scripts/make_venv.sh
+	scripts/make_venv.sh $(VENV) host/requirements.txt
+	@touch $@
+
+$(HBUILD)/test_%: tests/host/test_%.c $(COMMON_SRC) $(COMMON_HDR)
+	@mkdir -p $(HBUILD)
+	$(HOSTCC) $(HCFLAGS) -o $@ $< $(COMMON_SRC) $(LDLIBS)
+
+test: test-c test-py
+
+test-c: $(HTBINS)
+	@set -e; for t in $(HTBINS); do echo "== $$t"; $$t; done
+
+test-py: host $(HTBINS)
+	$(PY) -m unittest discover -s tests/host -p 'test_*.py' -v
+
+clean:
+	rm -rf $(BUILD) $(PARAMS_H)
+
+# ---------------------------------------------------------- target ops ----
+check-target:
+	@scripts/check_target.sh
+
+deploy: target
+	@scripts/deploy.sh $(TBINS)
+
+start:
+	@scripts/start.sh
+
+stop:
+	@scripts/stop.sh
+
+status:
+	@scripts/status.sh
+
+logs:
+	@scripts/logs.sh
+
+T ?= 10
+run:
+	@test -n "$(BIN)" || { echo "usage: make run BIN=<name> [ARGS=...] [T=sec]"; exit 2; }
+	@scripts/run.sh "$(BIN)" "$(T)" $(ARGS)
+
+demo:
+	@scripts/demo.sh
+
+envprobe: deploy
+	@scripts/run.sh envprobe 20 -n 300
