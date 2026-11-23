@@ -25,7 +25,8 @@ uint8_t crc8_07(const void *data, size_t len)
     for (size_t i = 0; i < len; i++) {
         crc ^= p[i];
         for (int b = 0; b < 8; b++) {
-            crc = (uint8_t)((crc & 0x80u) ? (crc << 1) ^ 0x07u : (crc << 1));
+            unsigned shifted = (unsigned)crc << 1;
+            crc = (uint8_t)((crc & 0x80u) ? (shifted ^ 0x07u) : shifted);
         }
     }
     return crc;
