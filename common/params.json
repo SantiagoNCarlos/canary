@@ -83,5 +83,14 @@
     ],
     "c_max": 40.9908278405367,
     "c_in": 20.49541392026835
+  },
+  "shadow": {
+    "rollout_steps": 200,
+    "rollout_period_ms": 500,
+    "rho": 0.15,
+    "r_min": 0.95,
+    "n_min": 10,
+    "w_eval_ms": 10000,
+    "t_prob_ms": 20000
   }
 }

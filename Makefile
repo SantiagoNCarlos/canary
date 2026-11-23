@@ -3,6 +3,7 @@
 #   make target        build every QNX x86_64 binary into build/x86_64/
 #   make host          create host/.venv (numpy, scipy) for the Python tools
 #   make test          host C tests + Python tests
+#   make models        train the demo models into build/models/*.cnry
 #   make deploy        copy binaries, scripts and models to qnx:/data/canary
 #   make check-target | start | stop | status | logs | demo
 #   make run BIN=<name> [ARGS="..."] [T=<seconds>]
@@ -47,7 +48,7 @@ HTBINS     := $(addprefix $(HBUILD)/,$(HOST_TESTS))
 VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
-.PHONY: all target gen host test test-c test-py clean deploy check-target \
+.PHONY: all target gen host test test-c test-py clean deploy check-target models \
         start stop status logs run demo envprobe
 
 all: target
@@ -89,6 +90,10 @@ test-c: $(HTBINS)
 
 test-py: host $(HTBINS)
 	$(PY) -m unittest discover -s tests/host -p 'test_*.py' -v
+
+# Demo models (AI-1, AI-4): trained offline, never committed.
+models: host
+	@for v in v2 v3 v4; do $(PY) host/train/train_bc.py --preset $$v | tail -n 1; done
 
 clean:
 	rm -rf $(BUILD) $(PARAMS_H)
