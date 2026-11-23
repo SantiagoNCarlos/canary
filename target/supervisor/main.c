@@ -6,8 +6,8 @@
  *   2. read the plant state from shm (bounded seqlock read)
  *   3. ask ctrl_safe for u_safe            (MsgSend + TimerTimeout, D_safe)
  *   4. if an AI is active, ask it for u_ai  (MsgSend + TimerTimeout, D_ai)
- *   5. accept u_ai only if it answered in time and is finite and in range;
- *      otherwise apply u_safe IN THE SAME TICK and switch to SAFE mode
+ *   5. accept u_ai only if it passes V1-V4 (deadline, range, rate, one-step
+ *      envelope); otherwise apply u_safe IN THE SAME TICK and switch to SAFE
  *   6. send u_applied to actuator_drv       (MsgSend + TimerTimeout, D_act)
  *   7. (black box: BB-1, not yet)
  *   8. publish metrics in shm (/canary_sup)
@@ -15,9 +15,9 @@
  * Errors handled on every call: ETIMEDOUT (deadline), ESRCH / EBADF (server
  * gone: the connection is dropped and re-opened later).
  *
- * Not yet here: full V3/V4 validation (SUP-3), recovery hysteresis with c_in
- * (SUP-4; for now the AI gets control back after T_recover of valid answers),
- * shadow evaluation and model lifecycle (SUP-5, SUP-6).
+ * AI outputs are validated with rules V1-V4 (SUP-3). In SAFE mode the AI gets
+ * control back only after T_recover ticks of valid outputs with V(x) < c_in
+ * (SUP-4). Not yet here: shadow evaluation and model lifecycle (SUP-5, SUP-6).
  *
  * Usage: supervisor [-a <ai-version>]     e.g. -a v2  -> canary/ai/v2
  *
@@ -34,16 +34,49 @@
 
 #include "canary_msg.h"
 #include "canary_shm.h"
+#include "cartpole.h"
 #include "ipc.h"
 #include "log.h"
 #include "params.h"
 #include "rt.h"
 
 #define TICK_PULSE (_PULSE_CODE_MINAVAIL + 1)
-#define RECOVER_TICKS 100          /* T_recover = 1 s of valid AI answers (SUP-4 refines) */
+#define RECOVER_TICKS CANARY_TIMING_T_RECOVER_TICKS /* T_recover */
 #define REOPEN_INTERVAL_TICKS 100  /* retry a lost connection once per second */
 
 static const double K[4] = CANARY_LQR_K;
+static const double P[4][4] = CANARY_LQR_P;
+static cp_params_t g_cp;
+
+/* Lyapunov-like value V(x) = x^T P x, P from the LQR Riccati solution. */
+static double lyap(const double x[4])
+{
+    double v = 0.0;
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) v += x[i] * P[i][j] * x[j];
+    return v;
+}
+
+/*
+ * Section 4.5 validation of an AI output for state x. Returns CANARY_V_* bits
+ * (0 = valid). V4 predicts x_{k+1} = f(x_k, u) with the shared cart-pole model
+ * (common/cartpole.c, the same code plant_sim runs): bounded, no allocation.
+ */
+static uint32_t validate(int err, double u, double u_prev, const double x[4])
+{
+    if (err != 0) return CANARY_V_DEADLINE;
+    if (!isfinite(u) || fabs(u) > CANARY_PLANT_U_MAX) return CANARY_V_RANGE;
+    uint32_t v = 0;
+    if (fabs(u - u_prev) > CANARY_ENVELOPE_DU_MAX) v |= CANARY_V_RATE;
+    double xh[4];
+    memcpy(xh, x, sizeof xh);
+    cp_step(&g_cp, xh, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
+    if (lyap(xh) > CANARY_LQR_C_MAX || fabs(xh[CP_TH]) > CANARY_ENVELOPE_THETA_MAX ||
+        fabs(xh[CP_X]) > CANARY_ENVELOPE_X_MAX) {
+        v |= CANARY_V_ENVELOPE;
+    }
+    return v;
+}
 
 typedef struct {
     const char *name;
@@ -164,35 +197,47 @@ static void on_tick(sup_t *s)
         u_safe = local_lqr(s->st.x);
     }
 
-    /* 4-5. AI with deadline and basic validity (V1 deadline, V2 range) */
+    /* 4-5. AI with deadline, validated with V1-V4 (SUP-3) */
     double u_ai = NAN;
     double u_applied = u_safe;
+    m->v_now = lyap(s->st.x);
     if (s->have_ai) {
         double u = NAN;
         e = ask(&s->ai, &req, CANARY_TIMING_D_AI_NS, &u, &rtt);
-        int valid = (e == 0) && isfinite(u) && fabs(u) <= CANARY_PLANT_U_MAX;
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
         if (e != 0) m->miss_ai++;
         if (e == 0) u_ai = u;
+        uint32_t viol = validate(e, u, s->u_prev, s->st.x);
+        if (viol) {
+            m->last_viol = viol;
+            for (int i = 0; i < 4; i++)
+                if (viol & (1u << i)) m->viol[i]++;
+        }
 
         if (m->mode == CANARY_MODE_AI) {
-            if (valid) {
+            if (viol == 0) {
                 u_applied = u;
             } else {
                 /* Switch in this very tick: u_safe is applied below. */
                 m->mode = CANARY_MODE_SAFE;
                 m->switch_tick = m->tick;
+                m->switch_reason = viol;
+                m->switches++;
                 m->ai_fallbacks++;
                 s->good_ai = 0;
-                LOGW("supervisor: AI invalid (errno %d, u=%f) at tick %llu -> SAFE", e, u,
+                LOGW("supervisor: AI rejected (V-bits 0x%x, errno %d, u=%f) at tick %llu -> SAFE", viol, e, u,
                      (unsigned long long)m->tick);
             }
         } else {
+            /* SUP-4: hand control back only after T_recover ticks in which the AI
+             * kept producing valid outputs AND the plant is well inside the
+             * envelope (V(x) < c_in < c_max: hysteresis). */
             m->ai_fallbacks++;
-            s->good_ai = valid ? s->good_ai + 1 : 0;
+            s->good_ai = (viol == 0 && m->v_now < CANARY_LQR_C_IN) ? s->good_ai + 1 : 0;
             if (s->good_ai >= RECOVER_TICKS) {
                 m->mode = CANARY_MODE_AI;
-                LOGI("supervisor: AI valid for %d ticks -> AI at tick %llu", RECOVER_TICKS,
+                m->recover_tick = m->tick;
+                LOGI("supervisor: AI valid and V(x) < c_in for %d ticks -> AI at tick %llu", RECOVER_TICKS,
                      (unsigned long long)m->tick);
             }
         }
@@ -250,6 +295,7 @@ int main(int argc, char **argv)
         }
     }
 
+    cp_params_default(&g_cp);
     log_init("supervisor");
     volatile int *stop = rt_install_stop_handler();
 

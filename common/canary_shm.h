@@ -49,7 +49,19 @@ typedef struct {
     uint64_t ai_fallbacks;    /* ticks where the AI output was discarded */
     uint64_t switch_tick;     /* tick of the last AI -> SAFE switch */
     uint64_t stale_state;     /* ticks where the plant state could not be read */
+    uint64_t viol[4];         /* AI outputs rejected by rule V1..V4 (section 4.5) */
+    uint32_t last_viol;       /* CANARY_V_* bits of the last rejected AI output */
+    uint32_t switch_reason;   /* CANARY_V_* bits that caused the last AI -> SAFE switch */
+    double v_now;             /* V(x) = x^T P x of the current state */
+    uint64_t recover_tick;    /* tick of the last SAFE -> AI recovery */
+    uint64_t switches;        /* AI -> SAFE switches */
 } canary_sup_metrics_t;
+
+/* Validation rules (bits), section 4.5 of the brief. */
+#define CANARY_V_DEADLINE 0x1u /* V1: no valid reply within D_ai */
+#define CANARY_V_RANGE    0x2u /* V2: NaN/inf or |u| > u_max */
+#define CANARY_V_RATE     0x4u /* V3: |u - u_prev_applied| > du_max */
+#define CANARY_V_ENVELOPE 0x8u /* V4: one-step prediction leaves the envelope */
 
 typedef struct {
     uint32_t magic;

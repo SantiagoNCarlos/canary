@@ -6,7 +6,9 @@
  * Faults, triggered by signals so they can be injected from the shell:
  *   SIGUSR1  hang: the next request is received and then never answered
  *            (busy loop) - the worst case, the supervisor is REPLY-blocked
- *   SIGUSR2  recover from the hang (the pending request is answered late)
+ *   SIGHUP   nan: answer NaN
+ *   SIGALRM  spike: add +8 N to every answer (breaks the rate limit V3)
+ *   SIGUSR2  clear every fault (a pending hung request is answered late)
  *
  * Channel flags (to demonstrate QNX-3 and the TimerTimeout/UNBLOCK pitfall):
  *   default  _NTO_CHF_FIXED_PRIORITY: no priority inheritance, a hang spins at 20
@@ -19,6 +21,7 @@
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
+#include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,11 +36,14 @@
 #include "rt.h"
 
 static const double K[4] = CANARY_LQR_K;
-static volatile sig_atomic_t g_hang;
+static volatile sig_atomic_t g_hang, g_nan, g_spike;
 
 static void on_usr(int sig)
 {
-    g_hang = (sig == SIGUSR1);
+    if (sig == SIGUSR1) g_hang = 1;
+    else if (sig == SIGHUP) g_nan = 1;
+    else if (sig == SIGALRM) g_spike = 1;
+    else g_hang = g_nan = g_spike = 0;
 }
 
 int main(int argc, char **argv)
@@ -67,6 +73,8 @@ int main(int argc, char **argv)
     sa.sa_handler = on_usr;
     sigaction(SIGUSR1, &sa, NULL);
     sigaction(SIGUSR2, &sa, NULL);
+    sigaction(SIGHUP, &sa, NULL);
+    sigaction(SIGALRM, &sa, NULL);
 
     name_attach_t *att = NULL;
     int chid = ipc_server_attach(name, flags, &att);
@@ -99,6 +107,8 @@ int main(int argc, char **argv)
         for (int i = 0; i < 4; i++) u -= gain * K[i] * req->x[i];
         if (u > CANARY_PLANT_U_MAX) u = CANARY_PLANT_U_MAX;
         if (u < -CANARY_PLANT_U_MAX) u = -CANARY_PLANT_U_MAX;
+        if (g_spike) u += 8.0;
+        if (g_nan) u = NAN;
         canary_ctrl_rep_t rep = {0, req->seq, u};
         MsgReply(rcvid, EOK, &rep, sizeof rep); /* fails harmlessly if the client timed out */
     }

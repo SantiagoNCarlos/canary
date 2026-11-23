@@ -12,7 +12,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host" / "train"))
 
 from cartpole import CartPole, load_params  # noqa: E402
-from lqr import design, settles  # noqa: E402
+from lqr import design, envelope_levels, settles  # noqa: E402
 
 
 class TestLqr(unittest.TestCase):
@@ -24,6 +24,12 @@ class TestLqr(unittest.TestCase):
         K, P, _ = design(self.params)
         np.testing.assert_allclose(self.K, K, rtol=1e-9)
         np.testing.assert_allclose(np.array(self.params["lqr"]["P"]), P, rtol=1e-9)
+
+    def test_envelope_levels_are_current(self):
+        c_max, c_in = envelope_levels(self.params, np.array(self.params["lqr"]["P"]))
+        self.assertAlmostEqual(self.params["lqr"]["c_max"], c_max, places=9)
+        self.assertAlmostEqual(self.params["lqr"]["c_in"], c_in, places=9)
+        self.assertLess(c_in, c_max)
 
     def test_stabilizes_from_0_3_rad(self):
         ok, _, _ = settles(self.params, self.K, [0.0, 0.0, 0.3, 0.0])

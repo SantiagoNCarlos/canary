@@ -13,6 +13,7 @@
 #include "canary_msg.h"
 #include "canary_shm.h"
 #include "ipc.h"
+#include "params.h"
 #include "rt.h"
 
 static const char *mode_name(uint32_t m)
@@ -63,6 +64,10 @@ int main(int argc, char **argv)
                (unsigned long long)s.miss_safe, (unsigned long long)s.miss_ai, (unsigned long long)s.miss_act,
                (unsigned long long)s.ai_fallbacks, (unsigned long long)s.switch_tick,
                (unsigned long long)s.stale_state);
+        printf("supervisor: V(x)=%.3f (c_in=%.1f c_max=%.1f) viol V1=%llu V2=%llu V3=%llu V4=%llu last_viol=0x%x switch_reason=0x%x recover_tick=%llu switches=%llu\n",
+               s.v_now, CANARY_LQR_C_IN, CANARY_LQR_C_MAX, (unsigned long long)s.viol[0], (unsigned long long)s.viol[1],
+               (unsigned long long)s.viol[2], (unsigned long long)s.viol[3], s.last_viol, s.switch_reason,
+               (unsigned long long)s.recover_tick, (unsigned long long)s.switches);
         if (wait_s > 0) printf("supervisor: rate=%.1f Hz over %.1f s\n", (double)(s.tick - s0.tick) / dt, dt);
     } else {
         printf("supervisor: (no shm %s)\n", CANARY_SHM_SUP);

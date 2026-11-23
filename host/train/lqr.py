@@ -50,6 +50,18 @@ def design(params: dict):
     return K.ravel(), P, eig
 
 
+def envelope_levels(params: dict, P):
+    """c_max: the largest level set {x^T P x <= c} that fits inside |theta| <= theta_max
+    and |x| <= x_max (for an ellipsoid, max of e_i^T x is sqrt(c * (P^-1)_ii)).
+    c_in = c_in_ratio * c_max gives the recovery hysteresis of section 4.5."""
+    env = params["envelope"]
+    Pinv = np.linalg.inv(P)
+    c_theta = env["theta_max"] ** 2 / Pinv[2, 2]
+    c_x = env["x_max"] ** 2 / Pinv[0, 0]
+    c_max = float(min(c_theta, c_x))
+    return c_max, float(env["c_in_ratio"] * c_max)
+
+
 def lqr_controller(K):
     K = np.asarray(K, dtype=float)
     return lambda x: -float(K @ x)
@@ -87,7 +99,12 @@ def main():
         print("ERROR: LQR does not stabilize from theta0 = 0.3 rad", file=sys.stderr)
         return 1
 
+    c_max, c_in = envelope_levels(params, P)
+    print(f"envelope: c_max={c_max:.3f} c_in={c_in:.3f}  V(theta=0.3)={P[2, 2] * 0.09:.3f}")
+
     if not args.no_write:
+        params["lqr"]["c_max"] = c_max
+        params["lqr"]["c_in"] = c_in
         params["lqr"]["K"] = [float(k) for k in K]
         params["lqr"]["P"] = [[float(v) for v in row] for row in P]
         with open(PARAMS_JSON, "w") as f:
