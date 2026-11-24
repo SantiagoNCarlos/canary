@@ -27,7 +27,10 @@
 #include <fcntl.h>
 #include <sys/iomsg.h>
 #include <sys/mman.h>
+#include <string.h>
 #include <unistd.h>
+
+#include "canary_msg.h"
 
 int ipc_server_attach(const char *name, unsigned chflags, name_attach_t **out)
 {
@@ -117,4 +120,32 @@ const canary_shm_t *ipc_shm_open_ro(const char *name)
     void *p = mmap(NULL, sizeof(canary_shm_t), PROT_READ, MAP_SHARED, fd, 0);
     close(fd);
     return p == MAP_FAILED ? NULL : (const canary_shm_t *)p;
+}
+
+void ipc_shm_close_ro(const canary_shm_t *s)
+{
+    munmap((void *)(uintptr_t)s, sizeof(canary_shm_t));
+}
+
+int ipc_sup_cmd(uint16_t cmd, const char *ver)
+{
+    canary_sup_cmd_t c;
+    memset(&c, 0, sizeof c);
+    c.type = CANARY_MSG_SUP_CMD;
+    c.cmd = cmd;
+    if (ver) {
+        size_t n = strnlen(ver, sizeof c.ver - 1);
+        memcpy(c.ver, ver, n);
+    }
+    int coid = name_open(CANARY_NAME_SUPERVISOR, 0);
+    if (coid == -1) return errno;
+    canary_status_rep_t rep;
+    int e = 0;
+    if (ipc_send_deadline(coid, &c, sizeof c, &rep, sizeof rep, 100000000ull) == -1) {
+        e = errno;
+    } else {
+        e = rep.status;
+    }
+    name_close(coid);
+    return e;
 }

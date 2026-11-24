@@ -34,11 +34,82 @@ typedef struct {
     uint64_t stale_ticks;
 } canary_plant_state_t;
 
-/* Supervisor metrics (SUP-1, extended by SUP-7). */
+#define CANARY_VER_LEN 16 /* model version string, e.g. "v2", NUL-terminated */
+
+/* Lifecycle of the active model (section 4.6). */
+enum canary_life {
+    CANARY_LIFE_NONE = 0,      /* no AI model: ctrl_safe only */
+    CANARY_LIFE_STABLE = 1,    /* passed probation (or the start-up model) */
+    CANARY_LIFE_PROBATION = 2, /* promoted less than T_prob ago: a guilty violation rolls back */
+};
+
+/* State of the model in shadow. */
+enum canary_shadow_state {
+    CANARY_SHADOW_NONE = 0,
+    CANARY_SHADOW_EVAL = 1,     /* being evaluated */
+    CANARY_SHADOW_PROMOTED = 2, /* handed to the main loop as the new active */
+    CANARY_SHADOW_REJECTED = 3,
+};
+
+/* Why a shadow was rejected (canary_eval_metrics_t.reject_rule). */
+#define CANARY_REJECT_ROLLOUTS 4 /* twin rollout success rate < r_min */
+#define CANARY_REJECT_LOST     5 /* the instance went away during the evaluation */
+
+/* Events (status page, dashboard, black box). Fixed-size, written without
+ * formatting inside the loops; readers format them. */
+enum canary_event_type {
+    CANARY_EV_NONE = 0,
+    CANARY_EV_SAFE,      /* AI -> SAFE. bits: CANARY_V_* (incl. OUTSIDE), rule: blame rule or 0 */
+    CANARY_EV_RECOVER,   /* SAFE -> AI after the recovery hysteresis */
+    CANARY_EV_EXCURSION, /* x left E. value: V(x) */
+    CANARY_EV_VERDICT,   /* rule (c) verdict. bits: enum rules_verdict, value: V(x0), ver: judged model */
+    CANARY_EV_PROMOTE,   /* ver promoted, probation starts */
+    CANARY_EV_STABLE,    /* ver passed probation */
+    CANARY_EV_ROLLBACK,  /* ver rolled back. rule: a/b/c or 0 = manual, bits: guilty bits */
+    CANARY_EV_SHADOW,    /* ver deployed in shadow */
+    CANARY_EV_REJECT,    /* shadow ver rejected. rule: a/b/c/CANARY_REJECT_*, bits, value: rollout rate */
+    CANARY_EV_LOST,      /* connection to ver lost (errno in bits) */
+    CANARY_EV_RECONNECT, /* connection to ver re-opened (SUP-8) */
+    CANARY_EV_HAM,       /* HAM notified that ver died or missed its heartbeat (HAM-2) */
+};
+
+typedef struct {
+    uint64_t tick; /* supervisor tick */
+    uint16_t type; /* enum canary_event_type */
+    uint16_t rule;
+    uint32_t bits;
+    double value;
+    char ver[CANARY_VER_LEN];
+} canary_event_t;
+
+#define CANARY_EV_N 16
+typedef struct {
+    uint32_t count; /* events written so far; the last is ev[(count - 1) % CANARY_EV_N] */
+    uint32_t reserved;
+    canary_event_t ev[CANARY_EV_N];
+} canary_events_t;
+
+static inline void canary_event_push(canary_events_t *e, uint64_t tick, uint16_t type, uint16_t rule,
+                                     uint32_t bits, double value, const char *ver)
+{
+    canary_event_t *ev = &e->ev[e->count % CANARY_EV_N];
+    ev->tick = tick;
+    ev->type = type;
+    ev->rule = rule;
+    ev->bits = bits;
+    ev->value = value;
+    memset(ev->ver, 0, sizeof ev->ver);
+    if (ver) {
+        for (int i = 0; i < CANARY_VER_LEN - 1 && ver[i]; i++) ev->ver[i] = ver[i];
+    }
+    e->count++;
+}
+
+/* Supervisor metrics, written by the 10 ms loop (SUP-1..SUP-6, extended by SUP-7). */
 typedef struct {
     uint64_t tick;
     uint64_t t_ns;
-    uint32_t mode;          /* enum canary_mode */
+    uint32_t mode;          /* enum canary_mode (PROBATION = the AI commands and is on probation) */
     uint32_t last_err_safe; /* errno of the last failed ctrl_safe call */
     double u_safe, u_ai, u_applied;
     uint64_t period_min_ns, period_max_ns, period_sum_ns, period_n;
@@ -55,13 +126,54 @@ typedef struct {
     double v_now;             /* V(x) = x^T P x of the current state */
     uint64_t recover_tick;    /* tick of the last SAFE -> AI recovery */
     uint64_t switches;        /* AI -> SAFE switches */
+    /* authority and blame (section 4.5), model lifecycle (4.6) */
+    uint32_t in_env;          /* x_k in E */
+    uint32_t life;            /* enum canary_life of the active model */
+    char active_ver[CANARY_VER_LEN];
+    char standby_ver[CANARY_VER_LEN];
+    uint64_t prob_start_tick; /* tick the active model was promoted */
+    uint64_t outside_ticks;   /* ticks with x_k outside E (ctrl_safe has authority) */
+    uint64_t authority_switches; /* AI -> SAFE switches caused only by x_k outside E (not blamed) */
+    uint64_t excursions;      /* times x_k left E */
+    uint64_t guilty[4];       /* guilty violations of the active model, by rule [1]=a [2]=b [3]=c */
+    uint32_t last_guilty;     /* CANARY_V_* bits of the last guilty violation */
+    uint32_t last_guilty_rule;
+    uint64_t promotions, rollbacks;
+    canary_events_t events;
 } canary_sup_metrics_t;
 
-/* Validation rules (bits), section 4.5 of the brief. */
-#define CANARY_V_DEADLINE 0x1u /* V1: no valid reply within D_ai */
-#define CANARY_V_RANGE    0x2u /* V2: NaN/inf or |u| > u_max */
-#define CANARY_V_RATE     0x4u /* V3: |u - u_prev_applied| > du_max */
-#define CANARY_V_ENVELOPE 0x8u /* V4: one-step prediction leaves the envelope */
+/* Shadow evaluation metrics, written by the supervisor's eval thread (SUP-5). */
+typedef struct {
+    uint64_t tick;            /* last supervisor tick the eval thread saw */
+    char shadow_ver[CANARY_VER_LEN];
+    uint32_t shadow_state;    /* enum canary_shadow_state */
+    uint32_t reject_rule;     /* 1..3 = a/b/c, CANARY_REJECT_* */
+    uint32_t reject_bits;
+    uint32_t reserved;
+    uint64_t window_start_tick;
+    uint64_t live_n;          /* live checks of u_shadow on the real state */
+    uint64_t live_viol[5];    /* V1..V4 and OUTSIDE seen in the live checks (guilty or not) */
+    uint64_t guilty[4];       /* guilty violations of the shadow, by rule */
+    uint64_t rollouts_n, rollouts_ok, rollouts_inconclusive;
+    uint64_t rollout_max_ns;  /* worst wall time of one twin rollout */
+    uint64_t verdict_jobs;    /* excursions judged with rule (c) */
+    uint64_t verdicts_active[4], verdicts_shadow[4]; /* by enum rules_verdict */
+    char last_verdict_ver[CANARY_VER_LEN];
+    uint32_t last_verdict;    /* enum rules_verdict */
+    uint32_t last_verdict_ticks; /* excursion tick -> verdict, in supervisor ticks */
+    double last_verdict_v;    /* V(x0) of the judged excursion */
+    uint64_t last_verdict_tick;
+    uint64_t reopens;         /* AI connections re-opened (SUP-8) */
+    uint64_t ham_events;      /* HAM notifications (HAM-2) */
+    canary_events_t events;
+} canary_eval_metrics_t;
+
+/* Validation rules (bits), section 4.5 of the brief; same values as RULES_V_* in rules.h. */
+#define CANARY_V_DEADLINE 0x1u  /* V1: no valid reply within D_ai */
+#define CANARY_V_RANGE    0x2u  /* V2: NaN/inf or |u| > u_max */
+#define CANARY_V_RATE     0x4u  /* V3: |u - u_prev_applied| > du_max */
+#define CANARY_V_ENVELOPE 0x8u  /* V4: one-step prediction leaves the envelope */
+#define CANARY_V_OUTSIDE  0x10u /* authority: x_k outside E (ctrl_safe commands, not a violation) */
 
 typedef struct {
     uint32_t magic;
@@ -69,6 +181,7 @@ typedef struct {
     union {
         canary_plant_state_t plant;
         canary_sup_metrics_t sup;
+        canary_eval_metrics_t eval;
     } u;
 } canary_shm_t;
 

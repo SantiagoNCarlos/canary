@@ -51,4 +51,15 @@ canary_shm_t *ipc_shm_create(const char *name);
 /* Map an existing shared-memory object read-only. NULL if absent. */
 const canary_shm_t *ipc_shm_open_ro(const char *name);
 
+/*
+ * Send a lifecycle command (enum canary_sup_cmd) to canary/supervisor, with a
+ * 100 ms deadline. Returns 0, or an errno (from the call or the supervisor's
+ * reply status: EINVAL bad version, EBUSY a shadow request is pending,
+ * ENOENT nothing to roll back).
+ */
+int ipc_sup_cmd(uint16_t cmd, const char *ver);
+
+/* Unmap a mapping from ipc_shm_open_ro(). */
+void ipc_shm_close_ro(const canary_shm_t *s);
+
 #endif /* CANARY_IPC_H */

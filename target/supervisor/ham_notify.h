@@ -1,0 +1,14 @@
+/* HAM-2: HAM notifies the supervisor by pulse when an AI instance dies or
+ * misses its heartbeat (see ham_notify.c).
+ * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0 */
+#ifndef CANARY_HAM_NOTIFY_H
+#define CANARY_HAM_NOTIFY_H
+
+void ham_notify_init(void);
+/* Attach the notification for the entity canary_ai_<ver> to pulse `chid` with
+ * value `slot`. 0 on success, -1 if HAM or the entity is not there yet. */
+int ham_notify_attach(int slot, const char *ver, int chid);
+void ham_notify_detach(int slot);
+void ham_notify_fini(void);
+
+#endif

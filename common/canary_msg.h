@@ -25,6 +25,7 @@
 /* Shared memory objects (shm_open). */
 #define CANARY_SHM_PLANT "/canary_plant"
 #define CANARY_SHM_SUP   "/canary_sup"
+#define CANARY_SHM_EVAL  "/canary_eval"
 
 enum canary_msg_type {
     CANARY_MSG_BASE = 0x4000,
@@ -32,6 +33,7 @@ enum canary_msg_type {
     CANARY_MSG_ACT_CMD,    /* supervisor -> actuator_drv: apply u */
     CANARY_MSG_PLANT_CMD,  /* actuator_drv -> plant_sim: u_applied */
     CANARY_MSG_PLANT_KICK, /* anyone -> plant_sim: force impulse */
+    CANARY_MSG_SUP_CMD,    /* model_mgr -> supervisor: lifecycle command (MM-2) */
 };
 
 /* Control modes (also used on the actuator link and in telemetry). */
@@ -85,8 +87,21 @@ typedef struct {
     double force;
 } canary_plant_kick_t;
 
+/* CANARY_MSG_SUP_CMD commands */
+enum canary_sup_cmd {
+    CANARY_SUP_CMD_SET_SHADOW = 1, /* evaluate canary/ai/<ver> in shadow (replaces the current shadow) */
+    CANARY_SUP_CMD_ROLLBACK = 2,   /* manual rollback of the active model */
+};
+
 typedef struct {
-    int32_t status;
+    uint16_t type; /* CANARY_MSG_SUP_CMD */
+    uint16_t cmd;  /* enum canary_sup_cmd */
+    uint32_t reserved;
+    char ver[16];  /* CANARY_VER_LEN, NUL-terminated */
+} canary_sup_cmd_t;
+
+typedef struct {
+    int32_t status; /* 0 = ok, otherwise an errno */
     uint32_t reserved;
 } canary_status_rep_t;
 

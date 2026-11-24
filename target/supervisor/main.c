@@ -1,25 +1,37 @@
 /*
- * supervisor - Canary's decision module, main loop (SUP-1, SUP-2).
+ * supervisor - Canary's decision module (SUP-1..SUP-6).
  *
- * Every 10 ms (pulse timer, SCHED_FIFO 55), following section 4.4 of the brief:
+ * Main thread, every 10 ms (pulse timer, SCHED_FIFO 55), following section
+ * 4.4 of the brief:
+ *   0. apply what the eval thread decided since the last tick: promote the
+ *      shadow (atomic: the active pointer only changes between two ticks), or
+ *      roll back a model on probation that rule (c) found guilty
  *   1. wait for the timer pulse
  *   2. read the plant state from shm (bounded seqlock read)
  *   3. ask ctrl_safe for u_safe            (MsgSend + TimerTimeout, D_safe)
  *   4. if an AI is active, ask it for u_ai  (MsgSend + TimerTimeout, D_ai)
- *   5. accept u_ai only if it passes V1-V4 (deadline, range, rate, one-step
- *      envelope); otherwise apply u_safe IN THE SAME TICK and switch to SAFE
+ *   5. authority and blame (section 4.5, common/rules.c):
+ *        - x_k outside E: ctrl_safe commands, the AI is not blamed
+ *        - x_k in E: u_ai is applied only if it passes V1-V4
+ *        - guilty violations, rule (a) V1-V3 and rule (b) V4 counterfactual,
+ *          count against the model; on probation they roll it back to the
+ *          previous model IN THE SAME TICK (u_safe is applied in this tick)
+ *        - when x_k leaves E, a rule (c) job goes to the eval thread
+ *        - back to the AI only after T_recover ticks of valid outputs with
+ *          V(x) < c_in (SUP-4)
  *   6. send u_applied to actuator_drv       (MsgSend + TimerTimeout, D_act)
- *   7. (black box: BB-1, not yet)
- *   8. publish metrics in shm (/canary_sup)
+ *   7. (black box: BB-1, not yet; the events ring in shm is its feed)
+ *   8. publish metrics in shm (/canary_sup) and wake the eval thread
  *
  * Errors handled on every call: ETIMEDOUT (deadline), ESRCH / EBADF (server
- * gone: the connection is dropped and re-opened later).
+ * gone). AI connections are opened and closed only by the eval thread (SUP-8),
+ * so this loop never calls the name server for them.
  *
- * AI outputs are validated with rules V1-V4 (SUP-3). In SAFE mode the AI gets
- * control back only after T_recover ticks of valid outputs with V(x) < c_in
- * (SUP-4). Not yet here: shadow evaluation and model lifecycle (SUP-5, SUP-6).
+ * Commands (CANARY_MSG_SUP_CMD on canary/supervisor, from model_mgr, MM-2):
+ * SET_SHADOW <ver> and ROLLBACK, handled between ticks.
  *
- * Usage: supervisor [-a <ai-version>]     e.g. -a v2  -> canary/ai/v2
+ * Usage: supervisor [-a <ai-version>]     e.g. -a v2  -> canary/ai/v2 active
+ *        (the start-up model is trusted: STABLE, no probation)
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
@@ -39,44 +51,16 @@
 #include "log.h"
 #include "params.h"
 #include "rt.h"
+#include "rules.h"
+#include "sup.h"
 
 #define TICK_PULSE (_PULSE_CODE_MINAVAIL + 1)
 #define RECOVER_TICKS CANARY_TIMING_T_RECOVER_TICKS /* T_recover */
-#define REOPEN_INTERVAL_TICKS 100  /* retry a lost connection once per second */
+#define REOPEN_INTERVAL_TICKS 100  /* retry a lost ctrl_safe / actuator connection once per second */
+#define T_PROB_TICKS (CANARY_SHADOW_T_PROB_MS / (CANARY_TIMING_PERIOD_NS / 1000000))
 
-static const double K[4] = CANARY_LQR_K;
-static const double P[4][4] = CANARY_LQR_P;
 static cp_params_t g_cp;
-
-/* Lyapunov-like value V(x) = x^T P x, P from the LQR Riccati solution. */
-static double lyap(const double x[4])
-{
-    double v = 0.0;
-    for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 4; j++) v += x[i] * P[i][j] * x[j];
-    return v;
-}
-
-/*
- * Section 4.5 validation of an AI output for state x. Returns CANARY_V_* bits
- * (0 = valid). V4 predicts x_{k+1} = f(x_k, u) with the shared cart-pole model
- * (common/cartpole.c, the same code plant_sim runs): bounded, no allocation.
- */
-static uint32_t validate(int err, double u, double u_prev, const double x[4])
-{
-    if (err != 0) return CANARY_V_DEADLINE;
-    if (!isfinite(u) || fabs(u) > CANARY_PLANT_U_MAX) return CANARY_V_RANGE;
-    uint32_t v = 0;
-    if (fabs(u - u_prev) > CANARY_ENVELOPE_DU_MAX) v |= CANARY_V_RATE;
-    double xh[4];
-    memcpy(xh, x, sizeof xh);
-    cp_step(&g_cp, xh, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
-    if (lyap(xh) > CANARY_LQR_C_MAX || fabs(xh[CP_TH]) > CANARY_ENVELOPE_THETA_MAX ||
-        fabs(xh[CP_X]) > CANARY_ENVELOPE_X_MAX) {
-        v |= CANARY_V_ENVELOPE;
-    }
-    return v;
-}
+static sup_shared_t g_sh;
 
 typedef struct {
     const char *name;
@@ -85,35 +69,45 @@ typedef struct {
 } link_t;
 
 typedef struct {
-    link_t safe, act, ai;
-    int have_ai;
+    link_t safe, act;
+    int active;  /* slot of the active model, -1 none */
+    int standby; /* slot of the previous model (hot standby), -1 none */
+    int ai_cmd;  /* 1: the AI commands (mode AI/PROBATION), 0: ctrl_safe (SAFE) */
+    int prev_in_env;
     const canary_shm_t *plant_shm;
     canary_shm_t *shm;
     canary_sup_metrics_t m; /* private copy, published every tick */
     canary_plant_state_t st;
     uint32_t seq;
     uint32_t good_ai;
+    int late_ticks; /* consecutive ticks whose AI call timed out (V1 blame debounce) */
     uint64_t prev_wake;
     double u_prev;
 } sup_t;
 
-static double clamp_u(double u)
+static const char *slot_ver(int i)
 {
-    if (u > CANARY_PLANT_U_MAX) return CANARY_PLANT_U_MAX;
-    if (u < -CANARY_PLANT_U_MAX) return -CANARY_PLANT_U_MAX;
-    return u;
+    return i >= 0 ? g_sh.slots[i].ver : "";
 }
 
-/* Local copy of the LQR law: last line of defense if ctrl_safe itself fails. */
-static double local_lqr(const double x[4])
+static void set_ver(char dst[CANARY_VER_LEN], int slot)
 {
-    double u = 0.0;
-    for (int i = 0; i < 4; i++) u -= K[i] * x[i];
-    return clamp_u(u);
+    ver_copy(dst, slot >= 0 ? g_sh.slots[slot].ver : "");
 }
 
-/* Re-open a lost connection, at most once per REOPEN_INTERVAL_TICKS. This is
- * only on the failure path; SUP-8 moves it out of the 10 ms thread. */
+static void ev(sup_t *s, uint16_t type, uint16_t rule, uint32_t bits, double value, int slot)
+{
+    canary_event_push(&s->m.events, s->m.tick, type, rule, bits, value, slot >= 0 ? slot_ver(slot) : NULL);
+}
+
+static void refresh_roles(sup_t *s)
+{
+    set_ver(s->m.active_ver, s->active);
+    set_ver(s->m.standby_ver, s->standby);
+}
+
+/* Re-open a lost ctrl_safe / actuator connection, at most once per
+ * REOPEN_INTERVAL_TICKS (failure path only; these are trusted processes). */
 static void link_maybe_open(link_t *l, uint64_t tick)
 {
     if (l->coid != -1) return;
@@ -133,21 +127,104 @@ static void link_fail(link_t *l, int err)
 }
 
 /* One request/reply with a deadline. Returns 0 and *u on success, else errno. */
-static int ask(link_t *l, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt)
+static int ask_coid(int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt)
 {
-    if (l->coid == -1) return ENOTCONN;
+    if (coid == -1) return ENOTCONN;
     canary_ctrl_rep_t rep;
     uint64_t t0 = rt_now_ns();
-    long r = ipc_send_deadline(l->coid, req, sizeof *req, &rep, sizeof rep, deadline_ns);
+    long r = ipc_send_deadline(coid, req, sizeof *req, &rep, sizeof rep, deadline_ns);
     *rtt = rt_now_ns() - t0;
-    if (r == -1) {
-        int e = errno;
-        link_fail(l, e);
-        return e;
-    }
+    if (r == -1) return errno;
     if (rep.seq != req->seq || rep.status != 0) return EBADMSG;
     *u = rep.u;
     return 0;
+}
+
+/* Hand a broken AI connection to the eval thread (it closes and re-opens). */
+static void slot_drop_coid(sup_t *s, int slot, int coid, int err)
+{
+    int expect = coid;
+    if (atomic_compare_exchange_strong(&g_sh.slots[slot].coid, &expect, -1)) {
+        atomic_store(&g_sh.slots[slot].stale_coid, coid);
+        ev(s, CANARY_EV_LOST, 0, (uint32_t)err, 0.0, slot);
+        LOGW("supervisor: lost %s (errno %d)", g_sh.slots[slot].name, err);
+    }
+}
+
+static void to_safe(sup_t *s, uint32_t viol, uint32_t guilty, int rule)
+{
+    canary_sup_metrics_t *m = &s->m;
+    s->ai_cmd = 0;
+    s->good_ai = 0;
+    m->switch_tick = m->tick;
+    m->switch_reason = viol;
+    m->switches++;
+    if (!guilty && (viol & CANARY_V_OUTSIDE)) m->authority_switches++;
+    ev(s, CANARY_EV_SAFE, (uint16_t)(guilty ? rule : 0), viol, m->v_now, s->active);
+}
+
+/* Roll the active model back to the standby (or to ctrl_safe only). The
+ * caller has already applied u_safe in this tick; the previous model takes
+ * over after the recovery hysteresis. */
+static void rollback(sup_t *s, int rule, uint32_t bits)
+{
+    canary_sup_metrics_t *m = &s->m;
+    int bad = s->active;
+    if (bad < 0) return;
+    if (s->ai_cmd) to_safe(s, bits, bits, rule);
+    ev(s, CANARY_EV_ROLLBACK, (uint16_t)rule, bits, m->v_now, bad);
+    LOGW("supervisor: ROLLBACK %s -> %s (rule %c, bits 0x%x) at tick %llu", slot_ver(bad),
+         s->standby >= 0 ? slot_ver(s->standby) : "ctrl_safe", rule ? 'a' + rule - 1 : 'm', bits,
+         (unsigned long long)m->tick);
+    atomic_store(&g_sh.slots[bad].dead, 1);
+    s->active = s->standby;
+    s->standby = -1;
+    m->life = s->active >= 0 ? CANARY_LIFE_STABLE : CANARY_LIFE_NONE;
+    m->rollbacks++;
+    s->good_ai = 0;
+    s->late_ticks = 0;
+    refresh_roles(s);
+}
+
+static void promote(sup_t *s, int slot)
+{
+    canary_sup_metrics_t *m = &s->m;
+    if (s->standby >= 0) atomic_store(&g_sh.slots[s->standby].dead, 1);
+    s->standby = s->active;
+    s->active = slot;
+    m->life = CANARY_LIFE_PROBATION;
+    m->prob_start_tick = m->tick;
+    m->promotions++;
+    s->good_ai = 0;
+    s->late_ticks = 0;
+    refresh_roles(s);
+    ev(s, CANARY_EV_PROMOTE, 0, 0, 0.0, slot);
+    LOGI("supervisor: PROMOTED %s (standby %s), probation %d ticks, %s at tick %llu", slot_ver(slot),
+         s->standby >= 0 ? slot_ver(s->standby) : "none", T_PROB_TICKS, s->ai_cmd ? "commanding" : "SAFE until recovery",
+         (unsigned long long)m->tick);
+}
+
+static void apply_eval_decisions(sup_t *s)
+{
+    int p = atomic_exchange(&g_sh.promote_slot, -1);
+    if (p >= 0) promote(s, p);
+    int g = atomic_exchange(&g_sh.guilty_c_slot, -1);
+    if (g >= 0) {
+        s->m.guilty[RULE_C]++;
+        s->m.last_guilty_rule = RULE_C;
+        if (g == s->active && s->m.life == CANARY_LIFE_PROBATION) {
+            rollback(s, RULE_C, 0);
+        } else {
+            LOGW("supervisor: rule (c) found %s guilty; %s, no rollback", slot_ver(g),
+                 g == s->active ? "active model is STABLE" : "no longer active");
+        }
+    }
+}
+
+static uint32_t mode_of(const sup_t *s)
+{
+    if (!s->ai_cmd) return CANARY_MODE_SAFE;
+    return s->m.life == CANARY_LIFE_PROBATION ? CANARY_MODE_PROBATION : CANARY_MODE_AI;
 }
 
 static void on_tick(sup_t *s)
@@ -167,9 +244,9 @@ static void on_tick(sup_t *s)
     }
     s->prev_wake = wake;
 
+    apply_eval_decisions(s);
     link_maybe_open(&s->safe, m->tick);
     link_maybe_open(&s->act, m->tick);
-    if (s->have_ai) link_maybe_open(&s->ai, m->tick);
 
     /* 2. state */
     if (s->plant_shm == NULL) {
@@ -178,70 +255,115 @@ static void on_tick(sup_t *s)
     if (s->plant_shm == NULL || canary_seq_read(s->plant_shm, &s->st, sizeof s->st, 8) != 0) {
         m->stale_state++;
     }
+    const double *x = s->st.x;
+    const int in_env = rules_in_env(x);
+    m->in_env = (uint32_t)in_env;
+    m->v_now = rules_V(x);
+    if (!in_env) m->outside_ticks++;
 
     canary_ctrl_req_t req;
     req.type = CANARY_MSG_CTRL_REQ;
     req.flags = 0;
     req.seq = ++s->seq;
-    memcpy(req.x, s->st.x, sizeof req.x);
+    memcpy(req.x, x, sizeof req.x);
 
     /* 3. safe controller */
-    double u_safe;
-    int e = ask(&s->safe, &req, CANARY_TIMING_D_SAFE_NS, &u_safe, &rtt);
+    double u_safe = 0.0;
+    int e = 0;
+    if (s->safe.coid == -1) {
+        e = ENOTCONN;
+    } else {
+        canary_ctrl_rep_t rep;
+        uint64_t t0 = rt_now_ns();
+        long r = ipc_send_deadline(s->safe.coid, &req, sizeof req, &rep, sizeof rep, CANARY_TIMING_D_SAFE_NS);
+        rtt = rt_now_ns() - t0;
+        if (r == -1) {
+            e = errno;
+            link_fail(&s->safe, e);
+        } else if (rep.seq != req.seq || rep.status != 0) {
+            e = EBADMSG;
+        } else {
+            u_safe = rep.u;
+        }
+    }
     if (e == 0) {
         if (rtt > m->safe_rtt_max_ns) m->safe_rtt_max_ns = rtt;
-        u_safe = clamp_u(u_safe);
+        if (u_safe > CANARY_PLANT_U_MAX) u_safe = CANARY_PLANT_U_MAX;
+        if (u_safe < -CANARY_PLANT_U_MAX) u_safe = -CANARY_PLANT_U_MAX;
     } else {
         m->miss_safe++;
         m->last_err_safe = (uint32_t)e;
-        u_safe = local_lqr(s->st.x);
+        u_safe = rules_lqr(x); /* last line of defense: local copy of the LQR law */
     }
 
-    /* 4-5. AI with deadline, validated with V1-V4 (SUP-3) */
+    /* x_k just left E: rule (c) job for the eval thread (active and shadow) */
+    if (s->prev_in_env && !in_env) {
+        job_t j = {m->tick, {x[0], x[1], x[2], x[3]}, s->active, 0};
+        sl_write(&g_sh.job_seq, &g_sh.job, &j, sizeof j);
+        m->excursions++;
+        ev(s, CANARY_EV_EXCURSION, 0, 0, m->v_now, s->active);
+    }
+    s->prev_in_env = in_env;
+
+    /* 4-5. AI with deadline, authority and blame (section 4.5) */
     double u_ai = NAN;
     double u_applied = u_safe;
-    m->v_now = lyap(s->st.x);
-    if (s->have_ai) {
+    if (s->active >= 0) {
+        const int slot = s->active;
         double u = NAN;
-        e = ask(&s->ai, &req, CANARY_TIMING_D_AI_NS, &u, &rtt);
+        int coid = atomic_load(&g_sh.slots[slot].coid);
+        e = ask_coid(coid, &req, CANARY_TIMING_D_AI_NS, &u, &rtt);
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
         if (e != 0) m->miss_ai++;
+        if (e == ESRCH || e == EBADF) slot_drop_coid(s, slot, coid, e);
         if (e == 0) u_ai = u;
-        uint32_t viol = validate(e, u, s->u_prev, s->st.x);
-        if (viol) {
-            m->last_viol = viol;
+        s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
+        rules_check_t chk = rules_check(&g_cp, e, s->late_ticks, u, s->u_prev, x, u_safe);
+        if (chk.viol & ~CANARY_V_OUTSIDE) {
+            m->last_viol = chk.viol;
             for (int i = 0; i < 4; i++)
-                if (viol & (1u << i)) m->viol[i]++;
+                if (chk.viol & (1u << i)) m->viol[i]++;
+        }
+        if (chk.guilty) {
+            m->guilty[chk.rule]++;
+            m->last_guilty = chk.guilty;
+            m->last_guilty_rule = (uint32_t)chk.rule;
         }
 
-        if (m->mode == CANARY_MODE_AI) {
-            if (viol == 0) {
+        if (s->ai_cmd) {
+            if (chk.viol == 0) {
                 u_applied = u;
             } else {
                 /* Switch in this very tick: u_safe is applied below. */
-                m->mode = CANARY_MODE_SAFE;
-                m->switch_tick = m->tick;
-                m->switch_reason = viol;
-                m->switches++;
+                to_safe(s, chk.viol, chk.guilty, chk.rule);
                 m->ai_fallbacks++;
-                s->good_ai = 0;
-                LOGW("supervisor: AI rejected (V-bits 0x%x, errno %d, u=%f) at tick %llu -> SAFE", viol, e, u,
-                     (unsigned long long)m->tick);
+                LOGW("supervisor: %s -> SAFE (bits 0x%x, %s, errno %d, u=%f, V=%.1f) at tick %llu", slot_ver(slot),
+                     chk.viol, chk.guilty ? (chk.rule == RULE_A ? "guilty (a)" : "guilty (b)") : "not blamed", e, u,
+                     m->v_now, (unsigned long long)m->tick);
             }
         } else {
-            /* SUP-4: hand control back only after T_recover ticks in which the AI
-             * kept producing valid outputs AND the plant is well inside the
-             * envelope (V(x) < c_in < c_max: hysteresis). */
+            /* SUP-4 hysteresis: valid outputs AND V(x) < c_in (< c_max) for T_recover ticks */
             m->ai_fallbacks++;
-            s->good_ai = (viol == 0 && m->v_now < CANARY_LQR_C_IN) ? s->good_ai + 1 : 0;
+            s->good_ai = (chk.viol == 0 && m->v_now < CANARY_LQR_C_IN) ? s->good_ai + 1 : 0;
             if (s->good_ai >= RECOVER_TICKS) {
-                m->mode = CANARY_MODE_AI;
+                s->ai_cmd = 1;
                 m->recover_tick = m->tick;
-                LOGI("supervisor: AI valid and V(x) < c_in for %d ticks -> AI at tick %llu", RECOVER_TICKS,
-                     (unsigned long long)m->tick);
+                ev(s, CANARY_EV_RECOVER, 0, 0, m->v_now, slot);
+                LOGI("supervisor: %s valid and V(x) < c_in for %d ticks -> AI at tick %llu", slot_ver(slot),
+                     RECOVER_TICKS, (unsigned long long)m->tick);
             }
         }
+        /* Probation: a guilty violation (a)/(b) rolls back in this tick. */
+        if (chk.guilty && m->life == CANARY_LIFE_PROBATION) rollback(s, chk.rule, chk.guilty);
     }
+
+    if (m->life == CANARY_LIFE_PROBATION && m->tick - m->prob_start_tick >= T_PROB_TICKS) {
+        m->life = CANARY_LIFE_STABLE;
+        ev(s, CANARY_EV_STABLE, 0, 0, 0.0, s->active);
+        LOGI("supervisor: %s passed probation -> STABLE at tick %llu", slot_ver(s->active),
+             (unsigned long long)m->tick);
+    }
+    m->mode = mode_of(s);
 
     /* 6. actuator */
     if (s->act.coid != -1) {
@@ -262,33 +384,82 @@ static void on_tick(sup_t *s)
     }
     s->u_prev = u_applied;
 
-    /* 8. metrics */
+    /* 8. metrics, then wake the eval thread with this tick's snapshot */
     m->u_safe = u_safe;
     m->u_ai = u_ai;
     m->u_applied = u_applied;
     m->t_ns = wake;
+    tickdata_t td = {m->tick, {x[0], x[1], x[2], x[3]}, u_safe, in_env, s->active};
+    sl_write(&g_sh.tick_seq, &g_sh.tick, &td, sizeof td);
     uint64_t loop = rt_now_ns() - wake;
     if (loop > m->loop_max_ns) m->loop_max_ns = loop;
     m->tick++;
     canary_seq_write_begin(s->shm);
     s->shm->u.sup = *m;
     canary_seq_write_end(s->shm);
+    if (atomic_exchange(&g_sh.eval_waiting, 0)) {
+        MsgSendPulse(g_sh.eval_coid, CANARY_PRIO_SUPERVISOR_EVAL, EVAL_PULSE_TICK, 0);
+    }
+}
+
+static int valid_ver(const char *v)
+{
+    size_t n = strnlen(v, CANARY_VER_LEN);
+    if (n == 0 || n >= CANARY_VER_LEN) return 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = v[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+              c == '.')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* CANARY_MSG_SUP_CMD from model_mgr, handled between ticks. */
+static void on_command(sup_t *s, rcvid_t rcvid, const canary_sup_cmd_t *c)
+{
+    canary_status_rep_t rep = {EOK, 0};
+    if (c->cmd == CANARY_SUP_CMD_SET_SHADOW) {
+        char ver[CANARY_VER_LEN];
+        memcpy(ver, c->ver, sizeof ver);
+        ver[CANARY_VER_LEN - 1] = '\0';
+        if (!valid_ver(ver)) {
+            rep.status = EINVAL;
+        } else if (atomic_load(&g_sh.req_shadow)) {
+            rep.status = EBUSY;
+        } else {
+            memcpy(g_sh.req_ver, ver, sizeof ver);
+            atomic_store_explicit(&g_sh.req_shadow, 1, memory_order_release);
+            LOGI("supervisor: SET_SHADOW %s", ver);
+        }
+    } else if (c->cmd == CANARY_SUP_CMD_ROLLBACK) {
+        if (s->active < 0) {
+            rep.status = ENOENT;
+        } else {
+            rollback(s, RULE_NONE, 0);
+            s->m.mode = mode_of(s);
+        }
+    } else {
+        rep.status = ENOSYS;
+    }
+    MsgReply(rcvid, EOK, &rep, sizeof rep);
 }
 
 int main(int argc, char **argv)
 {
     static sup_t sup;
-    static char ai_name[64];
     sup_t *s = &sup;
+    const char *initial = NULL;
     int opt;
 
     s->safe = (link_t){CANARY_NAME_CTRL_SAFE, -1, 0};
     s->act = (link_t){CANARY_NAME_ACTUATOR, -1, 0};
-    s->ai = (link_t){ai_name, -1, 0};
+    s->active = s->standby = -1;
+    s->prev_in_env = 1;
     while ((opt = getopt(argc, argv, "a:")) != -1) {
-        if (opt == 'a') {
-            snprintf(ai_name, sizeof ai_name, "%s%s", CANARY_NAME_AI_PREFIX, optarg);
-            s->have_ai = 1;
+        if (opt == 'a' && valid_ver(optarg)) {
+            initial = optarg;
         } else {
             fprintf(stderr, "usage: supervisor [-a <ai-version>]\n");
             return 2;
@@ -298,6 +469,12 @@ int main(int argc, char **argv)
     cp_params_default(&g_cp);
     log_init("supervisor");
     volatile int *stop = rt_install_stop_handler();
+    for (int i = 0; i < SUP_SLOTS; i++) {
+        atomic_store(&g_sh.slots[i].coid, -1);
+        atomic_store(&g_sh.slots[i].stale_coid, -1);
+    }
+    atomic_store(&g_sh.promote_slot, -1);
+    atomic_store(&g_sh.guilty_c_slot, -1);
 
     s->shm = ipc_shm_create(CANARY_SHM_SUP);
     if (s->shm == NULL) {
@@ -305,12 +482,29 @@ int main(int argc, char **argv)
         return 1;
     }
     memset(&s->shm->u.sup, 0, sizeof s->shm->u.sup);
-    s->m.mode = s->have_ai ? CANARY_MODE_AI : CANARY_MODE_SAFE;
+
+    if (initial) {
+        /* start-up model: slot 0, trusted (STABLE), connected before the loop */
+        slot_t *sl = &g_sh.slots[0];
+        atomic_store(&sl->in_use, 1);
+        ver_copy(sl->ver, initial);
+        snprintf(sl->name, sizeof sl->name, "%s%s", CANARY_NAME_AI_PREFIX, initial);
+        atomic_store(&sl->coid, name_open(sl->name, 0));
+        s->active = 0;
+        s->ai_cmd = 1;
+        s->m.life = CANARY_LIFE_STABLE;
+        refresh_roles(s);
+    }
+    s->m.mode = mode_of(s);
 
     name_attach_t *att = NULL;
     int chid = ipc_server_attach(CANARY_NAME_SUPERVISOR, _NTO_CHF_DISCONNECT | _NTO_CHF_COID_DISCONNECT, &att);
     if (chid == -1) {
         fprintf(stderr, "supervisor: name_attach: %s\n", strerror(errno));
+        return 1;
+    }
+    if (eval_start(&g_sh) != 0) {
+        fprintf(stderr, "supervisor: eval thread: %s\n", strerror(errno));
         return 1;
     }
     int r = rt_set_fifo(CANARY_PRIO_SUPERVISOR);
@@ -323,8 +517,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "supervisor: timer: %s\n", strerror(errno));
         return 1;
     }
-    LOGI("supervisor: started, ai=%s", s->have_ai ? ai_name : "(none)");
-    fprintf(stderr, "supervisor: running (prio %d), ai=%s\n", CANARY_PRIO_SUPERVISOR, s->have_ai ? ai_name : "none");
+    LOGI("supervisor: started, active=%s", initial ? initial : "(none)");
+    fprintf(stderr, "supervisor: running (prio %d, eval %d), active=%s\n", CANARY_PRIO_SUPERVISOR,
+            CANARY_PRIO_SUPERVISOR_EVAL, initial ? initial : "none");
 
     ipc_rxbuf_t msg;
     while (!*stop) {
@@ -339,9 +534,14 @@ int main(int argc, char **argv)
             if (msg.pulse.code == TICK_PULSE) on_tick(s);
             continue;
         }
-        MsgError(rcvid, ENOSYS); /* commands (CMD_SET_SHADOW, ...) arrive with MM-2 */
+        if (msg.type == CANARY_MSG_SUP_CMD) {
+            on_command(s, rcvid, (const canary_sup_cmd_t *)&msg);
+            continue;
+        }
+        MsgError(rcvid, ENOSYS);
     }
     timer_delete(tid);
+    eval_stop(&g_sh);
     name_detach(att, 0);
     LOGI("supervisor: stopped at tick %llu", (unsigned long long)s->m.tick);
     return 0;
