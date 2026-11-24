@@ -38,7 +38,15 @@ make run BIN=envprobe T=15 ARGS="-n 500"   # run one binary with a timeout
 ```
 
 Useful variants: `PLANT_ARGS="-t 0.3" make start` (start with the pole at 0.3 rad),
-`SUP_ARGS="-a test" make start` (use the AI served as `canary/ai/test`).
+`AI=v2 SUP_ARGS="-a v2" make start` (start a `ctrl_ai` instance for `models/v2.cnry`
+and fly it), `SUP_ARGS="-a test" make start` (use the AI served as `canary/ai/test`).
+
+HAM is not part of the QEMU image: install `com.qnx.qnx800.target.os_services.ham` in
+the SDP (QNX Software Center); `make deploy` then copies `ham`, `hamctrl` and
+`libham.so.2` to `/data/canary` on every deploy, and `make start` starts `ham` first.
+
+Demo models and calibration: `make models` (v2, v3, v4 into `build/models/`),
+`make kick-sweep` (demo kick, plot in `docs/evidence/`).
 
 On-target checks (after `make deploy`):
 
@@ -46,6 +54,7 @@ On-target checks (after `make deploy`):
 make run BIN=plant_sim T=10 ARGS="-t 0.05 -n 120" | host/.venv/bin/python tests/target/check_plant_fall.py
 ssh qnx sh /data/canary/scripts/test_sup2_hang.sh       # AI hang -> ctrl_safe in the same tick
 ssh qnx sh /data/canary/scripts/test_sup3_faults.sh     # V1-V4 validation and recovery hysteresis
+ssh qnx sh /data/canary/scripts/test_ham1.sh            # HAM restarts a crashed / hung ctrl_ai
 ```
 
 > QEMU emulates x86 on Apple Silicon (TCG), so the 10 ms timer jitters by about
@@ -78,6 +87,7 @@ Filled in as features land (requirement `QNX-2`).
 | Custom channel flags via `ChannelCreate` + `dispatch_create_channel` (no `_NTO_CHF_UNBLOCK`, optional `_NTO_CHF_FIXED_PRIORITY`) | `ipc_server_attach()` | with `_NTO_CHF_UNBLOCK` (the `name_attach` default) a hung server keeps its REPLY-blocked client blocked forever, defeating the deadline | `test_sup2_hang.sh -U` reproduces the failure (plant CRASHED) |
 | Shared memory + lock-free seqlock (`shm_open` / `mmap`) | `common/canary_shm.h`, `plant_sim`, `supervisor`, `telemetry` | readers never block the 100 Hz writers | `canary_stat` |
 | `slog2` logging | `target/lib/log.c` | event logs from inside the real-time loop without blocking I/O | `make logs` |
+| High Availability Manager (`ham_attach_self`, `ham_heartbeat`, `ham_condition`, `ham_action_restart`, `ham_action_notify_signal`) | `target/ctrl_ai/ham_hb.c`; `ham`/`libham` deployed from the SDP by `make deploy` | a crashed or hung AI instance comes back without anyone touching it (the supervisor already fell back to `ctrl_safe` in the same tick) | `target/scripts/test_ham1.sh`, `docs/evidence/2026-11-23_ham1.md` |
 
 ## License
 
