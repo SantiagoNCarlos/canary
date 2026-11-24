@@ -412,7 +412,7 @@ static void shadow_live(const tickdata_t *td, int *budget)
     /* platform fault: the main loop was late in this tick, or this thread got
      * the CPU back from the shadow's deadline more than platform_late_us late */
     int platform = td->platform_fault ||
-                   (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + CANARY_TIMING_PLATFORM_LATE_US * 1000ull);
+                   (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + CANARY_PLATFORM_LATE_US * 1000ull);
     /* V3 on the shadow's own command sequence vs the LQR's, only across consecutive ticks */
     int consecutive = g_shadow_have_prev && g_shadow_last_tick + 1 == td->tick;
     double up = consecutive ? g_shadow_u_prev : u;

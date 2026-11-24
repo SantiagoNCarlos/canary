@@ -184,8 +184,8 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)s.outside_ticks, (unsigned long long)s.authority_switches,
             (unsigned long long)s.excursions, (unsigned long long)s.guilty[1], (unsigned long long)s.guilty[2],
             (unsigned long long)s.guilty[3], (unsigned long long)s.promotions, (unsigned long long)s.rollbacks);
-        put(&o, "supervisor: platform_faults=%llu (late wake %llu, late deadline %llu) wake_late max=%.1fus hist[<0.25ms %llu <0.5 %llu <1 %llu <2 %llu <5 %llu >=5 %llu]\n",
-            (unsigned long long)s.platform_faults, (unsigned long long)s.platform_wake,
+        put(&o, "supervisor: platform_faults=%llu (profile " CANARY_PLATFORM_PROFILE " > %d us: late wake %llu, late deadline %llu) wake_late max=%.1fus hist[<0.25ms %llu <0.5 %llu <1 %llu <2 %llu <5 %llu >=5 %llu]\n",
+            (unsigned long long)s.platform_faults, CANARY_PLATFORM_LATE_US, (unsigned long long)s.platform_wake,
             (unsigned long long)s.platform_timeout, s.wake_late_max_ns / 1e3, (unsigned long long)s.wake_late_hist[0],
             (unsigned long long)s.wake_late_hist[1], (unsigned long long)s.wake_late_hist[2],
             (unsigned long long)s.wake_late_hist[3], (unsigned long long)s.wake_late_hist[4],

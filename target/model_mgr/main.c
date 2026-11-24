@@ -95,11 +95,11 @@ static int file_of(const iofunc_attr_t *a)
 static size_t config_text(char *b, size_t n)
 {
     return (size_t)snprintf(b, n,
-                            "period_ns=%d\nd_safe_ns=%d\nd_ai_ns=%d\nd_act_ns=%d\nt_recover_ticks=%d\nv1_blame_ticks=%d\n"
+                            "platform_profile=%s\nplatform_late_us=%d\nperiod_ns=%d\nd_safe_ns=%d\nd_ai_ns=%d\nd_act_ns=%d\nt_recover_ticks=%d\nv1_blame_ticks=%d\n"
                             "du_max=%g\ntheta_max=%g\nx_max=%g\nc_in=%g\nc_max=%g\nc_roa=%g\n"
                             "rollout_steps=%d\nrollout_period_ms=%d\nrho=%g\nr_min=%g\nn_min=%d\nw_eval_ms=%d\n"
                             "t_prob_ms=%d\nverdict_steps=%d\neval_steps_per_tick=%d\ndemo_kick_N=%g\ndemo_kick_ms=%d\n",
-                            CANARY_TIMING_PERIOD_NS, CANARY_TIMING_D_SAFE_NS, CANARY_TIMING_D_AI_NS,
+                            CANARY_PLATFORM_PROFILE, CANARY_PLATFORM_LATE_US, CANARY_TIMING_PERIOD_NS, CANARY_TIMING_D_SAFE_NS, CANARY_TIMING_D_AI_NS,
                             CANARY_TIMING_D_ACT_NS, CANARY_TIMING_T_RECOVER_TICKS, CANARY_TIMING_V1_BLAME_TICKS,
                             CANARY_ENVELOPE_DU_MAX, CANARY_ENVELOPE_THETA_MAX, CANARY_ENVELOPE_X_MAX, CANARY_LQR_C_IN,
                             CANARY_LQR_C_MAX, CANARY_LQR_C_ROA, CANARY_SHADOW_ROLLOUT_STEPS,

@@ -24,7 +24,7 @@
 
 int main(int argc, char **argv)
 {
-    int blocks = 30, thr_us = CANARY_TIMING_PLATFORM_LATE_US, opt;
+    int blocks = 30, thr_us = CANARY_PLATFORM_LATE_US, opt;
     while ((opt = getopt(argc, argv, "n:t:")) != -1) {
         if (opt == 'n') blocks = atoi(optarg);
         if (opt == 't') thr_us = atoi(optarg);

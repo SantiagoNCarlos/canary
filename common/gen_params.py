@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Generate common/params.h from common/params.json (stdlib only).
 
-Every leaf becomes a macro CANARY_<SECTION>_<KEY>. Numbers keep their JSON
+Every leaf becomes a macro CANARY_<SECTION>_<KEY>. The "platform" section is
+special: it holds named profiles, and only the selected one (argv[3], else
+its "profile" key) is emitted, as CANARY_PLATFORM_PROFILE and
+CANARY_PLATFORM_<KEY>. Numbers keep their JSON
 spelling (floats get full precision), lists become brace initializers and
 strings become C string literals. Keys starting with '_' are ignored.
 
@@ -27,6 +30,7 @@ def c_value(v):
 
 def main():
     src, dst = sys.argv[1], sys.argv[2]
+    chosen = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None
     with open(src) as f:
         params = json.load(f)
     lines = [
@@ -38,6 +42,11 @@ def main():
     for section, body in params.items():
         if section.startswith("_"):
             continue
+        if section == "platform":
+            name = chosen or body["profile"]
+            if name not in body["profiles"]:
+                sys.exit(f"gen_params: unknown platform profile {name!r} (have: {', '.join(body['profiles'])})")
+            body = dict(body["profiles"][name], profile=name)
         for key, value in body.items():
             if key.startswith("_"):
                 continue

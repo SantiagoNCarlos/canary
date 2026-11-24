@@ -90,7 +90,7 @@ typedef struct {
     rt_late_t lat;
 } sup_t;
 
-#define PLATFORM_LATE_NS ((uint64_t)CANARY_TIMING_PLATFORM_LATE_US * 1000u)
+#define PLATFORM_LATE_NS ((uint64_t)CANARY_PLATFORM_LATE_US * 1000u)
 
 /*
  * Wake-up lateness of this tick (rt_late_update in target/lib/rt.c: against the

@@ -64,8 +64,14 @@ all: target
 
 gen: $(PARAMS_H)
 
-$(PARAMS_H): common/params.json common/gen_params.py
-	python3 common/gen_params.py $< $@
+# Platform profile for the V1 attribution threshold (params.json "platform"):
+# qemu (default) or hw. The stamp makes params.h regenerate when it changes.
+PLATFORM ?= qemu
+PLATFORM_STAMP := $(BUILD)/platform.stamp
+$(shell scripts/platform_stamp.sh $(PLATFORM_STAMP) $(PLATFORM))
+
+$(PARAMS_H): common/params.json common/gen_params.py $(PLATFORM_STAMP)
+	python3 common/gen_params.py $< $@ $(PLATFORM)
 
 # ---------------------------------------------------------------- target ----
 target: $(TBINS)
