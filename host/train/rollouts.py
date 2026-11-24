@@ -42,10 +42,15 @@ class Envelope:
         return self.V(x) <= self.c_max and abs(x[2]) <= self.theta_max and abs(x[0]) <= self.x_max
 
     def sample(self, rho: float, rng, base=None):
-        d = rng.normal(size=4)
-        level = rng.uniform(0.0, rho) * self.c_max
-        x = d * np.sqrt(level / float(d @ self.P @ d))
-        return x if base is None else base + x
+        """Random direction, V(x0) = rho_k * c_max with rho_k ~ U(0, rho); redrawn
+        until x0 is inside the envelope (the box can be tighter than c_max)."""
+        while True:
+            d = rng.normal(size=4)
+            level = rng.uniform(0.0, rho) * self.c_max
+            x = d * np.sqrt(level / float(d @ self.P @ d))
+            x = x if base is None else base + x
+            if self.inside(x):
+                return x
 
 
 def rollout(params, controller, x0, steps=None) -> bool:

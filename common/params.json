@@ -34,6 +34,7 @@
     "du_max": 4.0,
     "theta_max": 0.35,
     "x_max": 2.0,
+    "roa_margin": 0.8,
     "c_in_ratio": 0.5
   },
   "telemetry": {
@@ -88,8 +89,10 @@
         200.76942696713456
       ]
     ],
-    "c_max": 40.9908278405367,
-    "c_in": 20.49541392026835
+    "c_max": 281.0173828125,
+    "c_in": 20.49541392026835,
+    "c_roa": 351.271728515625,
+    "c_box": 40.9908278405367
   },
   "shadow": {
     "rollout_steps": 200,
@@ -99,5 +102,19 @@
     "n_min": 10,
     "w_eval_ms": 10000,
     "t_prob_ms": 20000
+  },
+  "demo": {
+    "_comment": "AI-4 / SUP-6 demo. v4 clones an LQR designed for a pole v4_pole_factor times the real half_length (sim-to-real gap). kick_* are written by host/train/kick_sweep.py.",
+    "v4_pole_factor": 0.25,
+    "kick_ms": 100,
+    "kick_range_N": [
+      10.75,
+      24.25
+    ],
+    "kick_range_canary_N": [
+      10.75,
+      21.0
+    ],
+    "kick_N": 16.0
   }
 }

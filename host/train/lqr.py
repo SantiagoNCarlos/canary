@@ -24,6 +24,7 @@ import numpy as np
 from scipy.linalg import expm, solve_discrete_are
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from batch import BatchCartPole, ellipsoid_surface, linear, run, settled  # noqa: E402
 from cartpole import PARAMS_JSON, CartPole, load_params, simulate  # noqa: E402
 
 
@@ -50,16 +51,59 @@ def design(params: dict):
     return K.ravel(), P, eig
 
 
-def envelope_levels(params: dict, P):
-    """c_max: the largest level set {x^T P x <= c} that fits inside |theta| <= theta_max
-    and |x| <= x_max (for an ellipsoid, max of e_i^T x is sqrt(c * (P^-1)_ii)).
-    c_in = c_in_ratio * c_max gives the recovery hysteresis of section 4.5."""
+def box_level(params: dict, P) -> float:
+    """Largest level set {x^T P x <= c} that fits inside |theta| <= theta_max and
+    |x| <= x_max (for an ellipsoid, max of e_i^T x is sqrt(c * (P^-1)_ii))."""
     env = params["envelope"]
     Pinv = np.linalg.inv(P)
-    c_theta = env["theta_max"] ** 2 / Pinv[2, 2]
-    c_x = env["x_max"] ** 2 / Pinv[0, 0]
-    c_max = float(min(c_theta, c_x))
-    return c_max, float(env["c_in_ratio"] * c_max)
+    return float(min(env["theta_max"] ** 2 / Pinv[2, 2], env["x_max"] ** 2 / Pinv[0, 0]))
+
+
+def level_recovers(params: dict, K, P, c: float, n: int, seconds: float, seed: int) -> bool:
+    """True if the saturated LQR, in the nonlinear sim, brings every one of n states
+    sampled on {V = c} back to upright without leaving {V <= c} or crashing."""
+    plant = BatchCartPole(params)
+    X0 = ellipsoid_surface(P, c, n, np.random.default_rng(seed))
+    r = run(plant, X0, linear(K), int(round(seconds / plant.dt)), P=P)
+    ok = ~r["crashed"] & settled(r["X"]) & (r["max_v"] <= c * (1.0 + 1e-9))
+    return bool(ok.all())
+
+
+def roa_level(params: dict, K, P, n: int = 600, seconds: float = 5.0, seed: int = 7,
+              lo: float = 1.0, hi: float = 5000.0, iters: int = 14) -> float:
+    """c_roa: empirical region of attraction of ctrl_safe (section 4.5), as the
+    largest invariant level set of V from which the LQR recovers, by bisection
+    on c (deterministic: fixed seed and sample count)."""
+    if not level_recovers(params, K, P, lo, n, seconds, seed):
+        raise RuntimeError("LQR does not recover even from the smallest level")
+    while level_recovers(params, K, P, hi, n, seconds, seed):
+        lo, hi = hi, hi * 2.0
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        if level_recovers(params, K, P, mid, n, seconds, seed):
+            lo = mid
+        else:
+            hi = mid
+    return float(lo)
+
+
+def envelope_levels(params: dict, P, K=None):
+    """Envelope levels of section 4.5.
+
+    c_roa  empirical region of attraction of the LQR (recoverable set R)
+    c_max  = roa_margin * c_roa: the V bound of the envelope E (E also has the
+           |theta| <= theta_max, |x| <= x_max box)
+    c_box  largest level set inside that box
+    c_in   = c_in_ratio * min(c_max, c_box): the AI only gets control back once
+           the state is well inside the box (recovery hysteresis)
+    """
+    env = params["envelope"]
+    K = np.asarray(params["lqr"]["K"] if K is None else K, float)
+    c_roa = roa_level(params, K, P)
+    c_max = float(env["roa_margin"] * c_roa)
+    c_box = box_level(params, P)
+    c_in = float(env["c_in_ratio"] * min(c_max, c_box))
+    return {"c_roa": c_roa, "c_max": c_max, "c_box": c_box, "c_in": c_in}
 
 
 def lqr_controller(K):
@@ -99,12 +143,11 @@ def main():
         print("ERROR: LQR does not stabilize from theta0 = 0.3 rad", file=sys.stderr)
         return 1
 
-    c_max, c_in = envelope_levels(params, P)
-    print(f"envelope: c_max={c_max:.3f} c_in={c_in:.3f}  V(theta=0.3)={P[2, 2] * 0.09:.3f}")
+    lv = envelope_levels(params, P, K)
+    print("envelope: " + " ".join(f"{k}={v:.3f}" for k, v in lv.items()) + f"  V(theta=0.3)={P[2, 2] * 0.09:.3f}")
 
     if not args.no_write:
-        params["lqr"]["c_max"] = c_max
-        params["lqr"]["c_in"] = c_in
+        params["lqr"].update(lv)
         params["lqr"]["K"] = [float(k) for k in K]
         params["lqr"]["P"] = [[float(v) for v in row] for row in P]
         with open(PARAMS_JSON, "w") as f:

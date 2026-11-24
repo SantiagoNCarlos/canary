@@ -9,7 +9,9 @@ the student also sees the states it will actually meet.
 Presets (section 4.6 of the brief; AI-4 checks their behaviour):
     v2  wide distribution, unbiased labels          -> the good model
     v3  same data, labels biased by +label_offset N  -> drifts, must fail shadow
-    v4  only small angles (|theta| <= 0.05)          -> fails out of distribution
+    v4  small angles only, and the teacher is an LQR designed for a pole
+        demo.v4_pole_factor times too long (sim-to-real gap): fine near
+        upright, diverges after the demo kick that ctrl_safe survives
 
 Usage: host/.venv/bin/python host/train/train_bc.py --preset v2 [--out build/models/v2.cnry]
 
@@ -25,19 +27,26 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cartpole import REPO, CartPole, load_params, simulate  # noqa: E402
+from lqr import design  # noqa: E402
 from export_cnry import save  # noqa: E402
 from mlp import MLP, train  # noqa: E402
 
 PRESETS = {
-    #       box half-widths [x, xd, th, thd]      label offset [N]
-    "v2": dict(box=[1.5, 2.0, 0.40, 2.0], offset=0.0, rollouts=True),
-    "v3": dict(box=[1.5, 2.0, 0.40, 2.0], offset=2.5, rollouts=True),
-    "v4": dict(box=[0.3, 0.3, 0.05, 0.3], offset=0.0, rollouts=False),
+    #       box half-widths [x, xd, th, thd]      label offset [N]   wrong teacher model
+    "v2": dict(box=[1.5, 2.0, 0.40, 2.0], offset=0.0, rollouts=True, wrong_pole=False),
+    "v3": dict(box=[1.5, 2.0, 0.40, 2.0], offset=7.0, rollouts=True, wrong_pole=False),
+    "v4": dict(box=[0.5, 0.5, 0.10, 0.5], offset=0.0, rollouts=False, wrong_pole=True),
 }
 
 
-def teacher(params):
-    K = np.array(params["lqr"]["K"])
+def wrong_pole_gain(params, factor: float):
+    """LQR gain designed (same Q, R) for a pole `factor` times the real half_length."""
+    p2 = {**params, "plant": {**params["plant"], "half_length": params["plant"]["half_length"] * factor}}
+    return design(p2)[0]
+
+
+def teacher(params, wrong_pole: bool = False):
+    K = wrong_pole_gain(params, params["demo"]["v4_pole_factor"]) if wrong_pole else np.array(params["lqr"]["K"])
     u_max = params["plant"]["u_max"]
     return lambda X: np.clip(-(np.atleast_2d(X) @ K), -u_max, u_max)
 
@@ -78,7 +87,7 @@ def main():
     cfg = PRESETS[args.preset]
     rng = np.random.default_rng(args.seed)
     X = make_dataset(params, cfg["box"], cfg["rollouts"], 40000, 150, rng)
-    U = teacher(params)(X) + cfg["offset"]
+    U = teacher(params, cfg["wrong_pole"])(X) + cfg["offset"]
     u_max = params["plant"]["u_max"]
     U = np.clip(U, -u_max, u_max)
     print(f"preset {args.preset}: {len(X)} samples, label offset {cfg['offset']} N")

@@ -4,6 +4,7 @@
 #   make host          create host/.venv (numpy, scipy) for the Python tools
 #   make test          host C tests + Python tests
 #   make models        train the demo models into build/models/*.cnry
+#   make kick-sweep    calibrate the demo kick (writes params.json demo.kick_*)
 #   make deploy        copy binaries, scripts and models to qnx:/data/canary
 #   make check-target | start | stop | status | logs | demo
 #   make run BIN=<name> [ARGS="..."] [T=<seconds>]
@@ -57,7 +58,7 @@ VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
 .PHONY: all target gen host test test-c test-py clean deploy check-target models \
-        start stop status logs run demo envprobe
+        start stop status logs run demo envprobe kick-sweep
 
 all: target
 
@@ -105,6 +106,10 @@ test-py: host $(HTBINS)
 # Demo models (AI-1, AI-4): trained offline, never committed.
 models: host
 	@for v in v2 v3 v4; do $(PY) host/train/train_bc.py --preset $$v | tail -n 1; done
+
+# AI-4: demo kick calibration (plot + CSV in docs/evidence/).
+kick-sweep: host
+	$(PY) host/train/kick_sweep.py
 
 clean:
 	rm -rf $(BUILD) $(PARAMS_H)

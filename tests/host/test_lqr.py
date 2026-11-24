@@ -12,7 +12,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "host" / "train"))
 
 from cartpole import CartPole, load_params  # noqa: E402
-from lqr import design, envelope_levels, settles  # noqa: E402
+from lqr import design, envelope_levels, level_recovers, settles  # noqa: E402
 
 
 class TestLqr(unittest.TestCase):
@@ -26,10 +26,19 @@ class TestLqr(unittest.TestCase):
         np.testing.assert_allclose(np.array(self.params["lqr"]["P"]), P, rtol=1e-9)
 
     def test_envelope_levels_are_current(self):
-        c_max, c_in = envelope_levels(self.params, np.array(self.params["lqr"]["P"]))
-        self.assertAlmostEqual(self.params["lqr"]["c_max"], c_max, places=9)
-        self.assertAlmostEqual(self.params["lqr"]["c_in"], c_in, places=9)
-        self.assertLess(c_in, c_max)
+        """c_roa (empirical region of attraction), c_max, c_box, c_in in params.json
+        match a fresh computation (section 4.5)."""
+        lv = envelope_levels(self.params, np.array(self.params["lqr"]["P"]), self.K)
+        for k, v in lv.items():
+            self.assertAlmostEqual(self.params["lqr"][k], v, places=9, msg=k)
+        self.assertLess(lv["c_in"], lv["c_max"])
+        self.assertLess(lv["c_max"], lv["c_roa"])
+
+    def test_recovers_inside_roa_but_not_far_beyond(self):
+        """The LQR recovers from states on V = c_max; at 2 c_roa it no longer always does."""
+        P = np.array(self.params["lqr"]["P"])
+        self.assertTrue(level_recovers(self.params, self.K, P, self.params["lqr"]["c_max"], 300, 5.0, seed=99))
+        self.assertFalse(level_recovers(self.params, self.K, P, 2 * self.params["lqr"]["c_roa"], 300, 5.0, seed=99))
 
     def test_stabilizes_from_0_3_rad(self):
         ok, _, _ = settles(self.params, self.K, [0.0, 0.0, 0.3, 0.0])

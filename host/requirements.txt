@@ -1,2 +1,3 @@
 numpy
 scipy
+matplotlib  # plots for docs/evidence (kick_sweep.py)
