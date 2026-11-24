@@ -1,0 +1,209 @@
+/*
+ * test_rules - host tests for common/rules.c (SUP-3 authority/blame, rule c).
+ *
+ *   test_rules                              run the C self-checks
+ *   test_rules --scenario model.cnry F [ms] the supervisor's 10 ms decision
+ *       logic on the nominal plant, with `model` as the active AI and a kick
+ *       of F newtons for ms (default demo.kick_ms) from upright; prints one
+ *       line per event (switch, guilty, excursion verdict, recover, crash).
+ *       Used by test_rules.py to check the SUP-5/SUP-6 predictions.
+ *
+ * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ */
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cartpole.h"
+#include "cnry.h"
+#include "params.h"
+#include "rules.h"
+
+static int failures;
+static cp_params_t cp;
+
+#define CHECK(cond, ...)                                         \
+    do {                                                         \
+        if (!(cond)) {                                           \
+            failures++;                                          \
+            fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__); \
+            fprintf(stderr, __VA_ARGS__);                        \
+            fprintf(stderr, "\n");                               \
+        }                                                        \
+    } while (0)
+
+/* Positive feedback: pushes the pole further down. */
+static int bad_ctl(void *ctx, const double x[4], double *u)
+{
+    (void)ctx;
+    *u = -rules_lqr(x);
+    return 0;
+}
+
+static int dead_ctl(void *ctx, const double x[4], double *u)
+{
+    (void)ctx;
+    (void)x;
+    *u = 0.0;
+    return 110; /* any errno */
+}
+
+static void self_checks(void)
+{
+    const double zero[4] = {0, 0, 0, 0};
+    CHECK(rules_V(zero) == 0.0, "V(0) = 0");
+    CHECK(rules_in_env(zero), "0 in E");
+    const double tilt[4] = {0, 0, CANARY_ENVELOPE_THETA_MAX + 0.01, 0};
+    CHECK(!rules_in_env(tilt), "theta > theta_max is outside E");
+    const double nanx[4] = {NAN, 0, 0, 0};
+    CHECK(!rules_in_env(nanx), "NaN is outside E");
+
+    /* (a) always */
+    rules_check_t r = rules_check(&cp, ESRCH, 1, 0.0, 0.0, zero, 0.0);
+    CHECK(r.viol == RULES_V_DEADLINE && r.guilty == RULES_V_DEADLINE && r.rule == RULE_A, "V1 instance gone: guilty (a)");
+    r = rules_check(&cp, ETIMEDOUT, 1, 0.0, 0.0, zero, 0.0);
+    CHECK(r.viol == RULES_V_DEADLINE && r.guilty == 0, "an isolated timeout: authority, not blamed");
+    r = rules_check(&cp, ETIMEDOUT, CANARY_TIMING_V1_BLAME_TICKS, 0.0, 0.0, zero, 0.0);
+    CHECK(r.guilty == RULES_V_DEADLINE && r.rule == RULE_A, "consecutive timeouts: guilty (a)");
+    r = rules_check(&cp, 0, 0, NAN, 0.0, zero, 0.0);
+    CHECK(r.viol == RULES_V_RANGE && r.guilty == RULES_V_RANGE && r.rule == RULE_A, "V2 guilty (a)");
+    r = rules_check(&cp, 0, 0, 5.0, 0.0, zero, 0.0);
+    CHECK((r.guilty & RULES_V_RATE) && r.rule == RULE_A, "V3 guilty (a)");
+    r = rules_check(&cp, 0, 0, rules_lqr(zero), 0.0, zero, 0.0);
+    CHECK(r.viol == 0 && r.guilty == 0 && r.rule == RULE_NONE, "LQR at 0 is valid");
+
+    /* (b): find a state in E, near the theta edge and falling, where the LQR's
+     * one-step prediction stays in E: full push the wrong way must be guilty. */
+    int found_b = 0, found_cf = 0;
+    uint64_t rng = 7;
+    for (int i = 0; i < 20000 && !(found_b && found_cf); i++) {
+        double x[4];
+        if (rules_perturbed_start(&rng, (const double[4]){0, 0, 0, 0}, 1.0, x) != 0) continue;
+        if (rules_V(x) < 0.9 * CANARY_LQR_C_MAX) continue; /* near the edge of E */
+        double us = rules_lqr(x);
+        for (int s = -1; s <= 1; s += 2) {
+            rules_check_t c = rules_check(&cp, 0, 0, s * CANARY_PLANT_U_MAX, us, x, us);
+            if ((c.viol & RULES_V_ENVELOPE) && (c.guilty & RULES_V_ENVELOPE)) found_b = 1;
+        }
+        rules_check_t c = rules_check(&cp, 0, 0, us, us, x, us);
+        if ((c.viol & RULES_V_ENVELOPE) && !(c.guilty & RULES_V_ENVELOPE)) found_cf = 1;
+    }
+    CHECK(found_b, "a wrong push from inside E (LQR stays in E) is guilty by (b)");
+    CHECK(found_cf, "when u_safe also leaves E, V4 is not blamed (counterfactual)");
+
+    /* outside E: V4 never blamed, authority bit set */
+    double out[4] = {0, 0, 0.40, 0};
+    r = rules_check(&cp, 0, 0, rules_lqr(out), rules_lqr(out), out, rules_lqr(out));
+    CHECK((r.viol & RULES_A_OUTSIDE) && !(r.guilty & RULES_V_ENVELOPE), "outside E: authority, no (b) blame");
+
+    /* (c) */
+    double ex[4] = {0, 0, 0.30, 0.5};
+    CHECK(!rules_in_env(ex), "excursion state outside E (V=%.0f)", rules_V(ex));
+    CHECK(rules_rollout_recovers(&cp, ex, 100, rules_lqr_ctl, NULL) == 1, "LQR recovers from the excursion");
+    CHECK(rules_verdict_c(&cp, ex, 100, rules_lqr_ctl, NULL) == VERDICT_NOT_GUILTY, "LQR-like AI not guilty");
+    CHECK(rules_verdict_c(&cp, ex, 100, bad_ctl, NULL) == VERDICT_GUILTY, "positive feedback guilty");
+    CHECK(rules_verdict_c(&cp, ex, 100, dead_ctl, NULL) == VERDICT_INCONCLUSIVE, "no answer: inconclusive");
+    double far[4] = {0, 0, 1.3, 2.0};
+    CHECK(rules_verdict_c(&cp, far, 100, bad_ctl, NULL) == VERDICT_INCIDENT, "unrecoverable: incident");
+
+    /* twin rollout start states */
+    rng = 42;
+    int ok = 1;
+    for (int i = 0; i < 1000; i++) {
+        double s[4];
+        if (rules_perturbed_start(&rng, zero, CANARY_SHADOW_RHO, s) != 0 || !rules_in_env(s) ||
+            rules_V(s) > CANARY_SHADOW_RHO * CANARY_LQR_C_MAX * (1 + 1e-9)) {
+            ok = 0;
+        }
+    }
+    CHECK(ok, "perturbed starts are in E with V <= rho c_max");
+    double s0[4];
+    rules_perturbed_start(&rng, zero, CANARY_SHADOW_RHO, s0);
+    CHECK(rules_rollout_in_env(&cp, s0, CANARY_SHADOW_ROLLOUT_STEPS, rules_lqr_ctl, NULL) == 1,
+          "LQR twin rollout stays in E");
+    CHECK(rules_rollout_in_env(&cp, s0, CANARY_SHADOW_ROLLOUT_STEPS, bad_ctl, NULL) == 0,
+          "destabilizing twin rollout leaves E");
+}
+
+static cnry_model_t g_model;
+static uint8_t g_buf[256 * 1024];
+
+static int model_ctl(void *ctx, const double x[4], double *u)
+{
+    (void)ctx;
+    *u = cnry_eval(&g_model, x);
+    return 0;
+}
+
+static const char *vname(int v)
+{
+    static const char *n[] = {"NOT_GUILTY", "GUILTY", "INCIDENT", "INCONCLUSIVE"};
+    return n[v & 3];
+}
+
+static int scenario(const char *path, double F, int ms)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        perror(path);
+        return 2;
+    }
+    size_t n = fread(g_buf, 1, sizeof g_buf, f);
+    fclose(f);
+    if (cnry_parse(g_buf, n, 4, 1, &g_model) != CNRY_OK) {
+        fprintf(stderr, "%s: invalid model\n", path);
+        return 2;
+    }
+    const int ticks = (ms + 9) / 10;
+    double x[4] = {0, 0, 0, 0}, u_prev = 0.0;
+    int ai_mode = 1, prev_in = 1, good = 0;
+    for (int k = 0; k < 500; k++) {
+        int in = rules_in_env(x);
+        double us = rules_lqr(x), ua = cnry_eval(&g_model, x);
+        rules_check_t c = rules_check(&cp, 0, 0, ua, u_prev, x, us);
+        if (c.guilty) printf("tick %d guilty rule %d bits 0x%x\n", k, c.rule, c.guilty);
+        if (ai_mode && c.viol) {
+            ai_mode = 0;
+            good = 0;
+            printf("tick %d safe bits 0x%x\n", k, c.viol);
+        } else if (!ai_mode) {
+            good = (c.viol == 0 && rules_V(x) < CANARY_LQR_C_IN) ? good + 1 : 0;
+            if (good >= CANARY_TIMING_T_RECOVER_TICKS) {
+                ai_mode = 1;
+                printf("tick %d recover\n", k);
+            }
+        }
+        if (prev_in && !in) {
+            int v = rules_verdict_c(&cp, x, 100, model_ctl, NULL);
+            printf("tick %d excursion V %.1f verdict %s\n", k, rules_V(x), vname(v));
+        }
+        prev_in = in;
+        double u = ai_mode ? ua : us;
+        u_prev = u;
+        if (k < ticks) u += F;
+        cp_step(&cp, x, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
+        if (!(fabs(x[CP_TH]) < CANARY_PLANT_THETA_LIMIT && fabs(x[CP_X]) < CANARY_PLANT_X_LIMIT)) {
+            printf("tick %d crash\n", k);
+            return 0;
+        }
+    }
+    printf("end theta %.4f x %.4f\n", x[CP_TH], x[CP_X]);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    cp_params_default(&cp);
+    if (argc >= 4 && strcmp(argv[1], "--scenario") == 0) {
+        return scenario(argv[2], atof(argv[3]), argc >= 5 ? atoi(argv[4]) : CANARY_DEMO_KICK_MS);
+    }
+    self_checks();
+    if (failures) {
+        fprintf(stderr, "test_rules: %d failure(s)\n", failures);
+        return 1;
+    }
+    printf("test_rules: all checks passed\n");
+    return 0;
+}

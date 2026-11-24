@@ -17,7 +17,8 @@
     "d_ai_ns": 3000000,
     "d_act_ns": 2000000,
     "stale_ns": 30000000,
-    "t_recover_ticks": 100
+    "t_recover_ticks": 100,
+    "v1_blame_ticks": 3
   },
   "prio": {
     "plant_sim": 60,
@@ -101,7 +102,10 @@
     "r_min": 0.95,
     "n_min": 10,
     "w_eval_ms": 10000,
-    "t_prob_ms": 20000
+    "t_prob_ms": 20000,
+    "verdict_steps": 100,
+    "reopen_ms": 100,
+    "eval_steps_per_tick": 20
   },
   "demo": {
     "_comment": "AI-4 / SUP-6 demo. v4 clones an LQR designed for a pole v4_pole_factor times the real half_length (sim-to-real gap). kick_* are written by host/train/kick_sweep.py.",
