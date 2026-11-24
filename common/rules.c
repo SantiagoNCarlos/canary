@@ -62,46 +62,46 @@ static int predict_in_env(const cp_params_t *cp, const double x[CP_NX], double u
     return rules_in_env(xh);
 }
 
-rules_check_t rules_check(const cp_params_t *cp, int err, int late_ticks, double u, double u_prev,
-                          const double x[CP_NX], double u_safe)
+rules_check_t rules_check(const cp_params_t *cp, const rules_in_t *in)
 {
     rules_check_t r = {0, 0, RULE_NONE};
-    if (err != 0) {
+    const double u = in->u, *x = in->x;
+    if (in->err != 0) {
         r.viol = RULES_V_DEADLINE;
-        /* (a) for V1: a missing instance or a bad reply at once; a late reply
-         * only after v1_blame_ticks consecutive late ticks (an isolated miss
-         * is as likely the platform's jitter as the model's) */
-        if (err != ETIMEDOUT || late_ticks >= CANARY_TIMING_V1_BLAME_TICKS) {
+        if (in->err != ETIMEDOUT || in->late_ticks >= CANARY_TIMING_V1_BLAME_TICKS) {
             r.guilty = RULES_V_DEADLINE;
             r.rule = RULE_A;
         }
-        return r;
-    }
-    if (!isfinite(u) || fabs(u) > CANARY_PLANT_U_MAX) {
+    } else if (!isfinite(u) || fabs(u) > CANARY_PLANT_U_MAX) {
         r.viol = r.guilty = RULES_V_RANGE;
         r.rule = RULE_A;
-        return r;
-    }
-    if (fabs(u - u_prev) > CANARY_ENVELOPE_DU_MAX) {
-        r.viol |= RULES_V_RATE;
-        /* (a) for V3, counterfactual like (b): a disturbance makes any good
-         * controller jump (the LQR moves ~3-4 N per tick during a 16 N kick);
-         * blame the AI only if u_safe stayed within du_max of u_prev */
-        if (fabs(u_safe - u_prev) <= CANARY_ENVELOPE_DU_MAX) {
-            r.guilty |= RULES_V_RATE;
-            r.rule = RULE_A;
+    } else {
+        const double du = fabs(u - in->u_prev);
+        if (du > CANARY_ENVELOPE_DU_MAX) {
+            r.viol |= RULES_V_RATE;
+            /* relative blame: during a kick the LQR itself moves 3-4 N per
+             * tick; the AI is guilty if it jumps clearly more than that */
+            if (du > fabs(in->u_safe - in->u_safe_prev) + CANARY_TIMING_V3_MARGIN_N) {
+                r.guilty |= RULES_V_RATE;
+                r.rule = RULE_A;
+            }
         }
-    }
-    int in_env = rules_in_env(x);
-    if (!predict_in_env(cp, x, u)) {
-        r.viol |= RULES_V_ENVELOPE;
-        /* (b): only from inside E, and only if u_safe would have stayed in E */
-        if (in_env && predict_in_env(cp, x, u_safe)) {
-            r.guilty |= RULES_V_ENVELOPE;
-            if (r.rule == RULE_NONE) r.rule = RULE_B;
+        int in_env = rules_in_env(x);
+        if (!predict_in_env(cp, x, u)) {
+            r.viol |= RULES_V_ENVELOPE;
+            /* (b): only from inside E, and only if u_safe would have stayed in E */
+            if (in_env && predict_in_env(cp, x, in->u_safe)) {
+                r.guilty |= RULES_V_ENVELOPE;
+                if (r.rule == RULE_NONE) r.rule = RULE_B;
+            }
         }
+        if (!in_env) r.viol |= RULES_A_OUTSIDE;
     }
-    if (!in_env) r.viol |= RULES_A_OUTSIDE;
+    if (in->platform_fault) {
+        /* the platform, not the model: authority as usual, nobody blamed */
+        r.guilty = 0;
+        r.rule = RULE_NONE;
+    }
     return r;
 }
 

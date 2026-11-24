@@ -50,6 +50,30 @@ static int dead_ctl(void *ctx, const double x[4], double *u)
     return 110; /* any errno */
 }
 
+static rules_check_t chk(int err, int late, int plat, double u, double up, const double *x, double us, double usp)
+{
+    rules_in_t in = {err, late, plat, u, up, us, usp, x};
+    return rules_check(&cp, &in);
+}
+
+static int loop_run(int (*ctl)(void *, const double[4], double *), void *ctx, double F, int ms, int print,
+                    int *guilty_v3_in_kick);
+
+/* LQR, except during the kick where it bangs between -u_max and +u_max:
+ * a 20 N jump per tick while the LQR moves 3-4 N. */
+static int g_jumpy_kick_ticks, g_jumpy_k;
+static int jumpy_ctl(void *ctx, const double x[4], double *u)
+{
+    (void)ctx;
+    *u = g_jumpy_k < g_jumpy_kick_ticks ? ((g_jumpy_k & 1) ? CANARY_PLANT_U_MAX : -CANARY_PLANT_U_MAX) : rules_lqr(x);
+    return 0;
+}
+
+static int lqr_ctl_loop(void *ctx, const double x[4], double *u)
+{
+    return rules_lqr_ctl(ctx, x, u);
+}
+
 static void self_checks(void)
 {
     const double zero[4] = {0, 0, 0, 0};
@@ -60,21 +84,40 @@ static void self_checks(void)
     const double nanx[4] = {NAN, 0, 0, 0};
     CHECK(!rules_in_env(nanx), "NaN is outside E");
 
-    /* (a) always */
-    rules_check_t r = rules_check(&cp, ESRCH, 1, 0.0, 0.0, zero, 0.0);
+    /* (a) */
+    rules_check_t r = chk(ESRCH, 1, 0, 0.0, 0.0, zero, 0.0, 0.0);
     CHECK(r.viol == RULES_V_DEADLINE && r.guilty == RULES_V_DEADLINE && r.rule == RULE_A, "V1 instance gone: guilty (a)");
-    r = rules_check(&cp, ETIMEDOUT, 1, 0.0, 0.0, zero, 0.0);
-    CHECK(r.viol == RULES_V_DEADLINE && r.guilty == 0, "an isolated timeout: authority, not blamed");
-    r = rules_check(&cp, ETIMEDOUT, CANARY_TIMING_V1_BLAME_TICKS, 0.0, 0.0, zero, 0.0);
-    CHECK(r.guilty == RULES_V_DEADLINE && r.rule == RULE_A, "consecutive timeouts: guilty (a)");
-    r = rules_check(&cp, 0, 0, NAN, 0.0, zero, 0.0);
+    r = chk(ETIMEDOUT, CANARY_TIMING_V1_BLAME_TICKS, 0, 0.0, 0.0, zero, 0.0, 0.0);
+    CHECK(r.viol == RULES_V_DEADLINE && r.guilty == RULES_V_DEADLINE,
+          "timeouts with the supervisor on time: guilty from v1_blame_ticks (%d) on", CANARY_TIMING_V1_BLAME_TICKS);
+    if (CANARY_TIMING_V1_BLAME_TICKS > 1) {
+        r = chk(ETIMEDOUT, 1, 0, 0.0, 0.0, zero, 0.0, 0.0);
+        CHECK(r.guilty == 0, "fewer late ticks than v1_blame_ticks: not blamed");
+    }
+    r = chk(ETIMEDOUT, 1, 1, 0.0, 0.0, zero, 0.0, 0.0);
+    CHECK(r.viol == RULES_V_DEADLINE && r.guilty == 0 && r.rule == RULE_NONE, "platform fault: authority, nobody blamed");
+    r = chk(0, 0, 1, NAN, 0.0, zero, 0.0, 0.0);
+    CHECK(r.viol == RULES_V_RANGE && r.guilty == 0, "platform fault suppresses any blame in that tick");
+    r = chk(0, 0, 0, NAN, 0.0, zero, 0.0, 0.0);
     CHECK(r.viol == RULES_V_RANGE && r.guilty == RULES_V_RANGE && r.rule == RULE_A, "V2 guilty (a)");
-    r = rules_check(&cp, 0, 0, 5.0, 0.0, zero, 0.0);
-    CHECK((r.guilty & RULES_V_RATE) && r.rule == RULE_A, "V3 spike with u_safe steady: guilty (a)");
-    r = rules_check(&cp, 0, 0, 5.0, 0.0, zero, 4.5);
-    CHECK((r.viol & RULES_V_RATE) && !(r.guilty & RULES_V_RATE), "V3 when u_safe jumps too: authority, not blamed");
-    r = rules_check(&cp, 0, 0, rules_lqr(zero), 0.0, zero, 0.0);
+    r = chk(0, 0, 0, 5.0, 0.0, zero, 0.0, 0.0);
+    CHECK((r.guilty & RULES_V_RATE) && r.rule == RULE_A, "V3: 5 N jump, LQR steady: guilty");
+    r = chk(0, 0, 0, 5.0, 0.0, zero, 4.5, 0.0);
+    CHECK((r.viol & RULES_V_RATE) && !(r.guilty & RULES_V_RATE), "V3: 5 N jump while the LQR jumps 4.5 N: not blamed");
+    r = chk(0, 0, 0, -10.0, 10.0, zero, 4.0, 0.5);
+    CHECK((r.guilty & RULES_V_RATE) && r.rule == RULE_A, "V3: 20 N jump while the LQR jumps 3.5 N: guilty (no blanket exemption)");
+    r = chk(0, 0, 0, rules_lqr(zero), 0.0, zero, 0.0, 0.0);
     CHECK(r.viol == 0 && r.guilty == 0 && r.rule == RULE_NONE, "LQR at 0 is valid");
+
+    /* a model that jumps 20 N during the 16 N demo kick (closed loop, nominal
+     * plant): guilty by V3; the LQR itself in the same loop is never blamed */
+    int g_jumpy = 0, g_lqr = 0;
+    g_jumpy_kick_ticks = (CANARY_DEMO_KICK_MS + 9) / 10;
+    loop_run(jumpy_ctl, NULL, CANARY_DEMO_KICK_N, CANARY_DEMO_KICK_MS, 0, &g_jumpy);
+    loop_run(lqr_ctl_loop, NULL, CANARY_DEMO_KICK_N, CANARY_DEMO_KICK_MS, 0, &g_lqr);
+    CHECK(g_jumpy > 0, "a 20 N jump during the 16 N kick is guilty by V3 (%d ticks)", g_jumpy);
+    CHECK(g_lqr == 0, "the LQR during the same kick is never blamed by V3 (%d ticks)", g_lqr);
+    printf("V3 relative rule, 16 N kick: jumpy model guilty in %d kick ticks, LQR in %d\n", g_jumpy, g_lqr);
 
     /* (b): find a state in E, near the theta edge and falling, where the LQR's
      * one-step prediction stays in E: full push the wrong way must be guilty. */
@@ -86,10 +129,10 @@ static void self_checks(void)
         if (rules_V(x) < 0.9 * CANARY_LQR_C_MAX) continue; /* near the edge of E */
         double us = rules_lqr(x);
         for (int s = -1; s <= 1; s += 2) {
-            rules_check_t c = rules_check(&cp, 0, 0, s * CANARY_PLANT_U_MAX, us, x, us);
+            rules_check_t c = chk(0, 0, 0, s * CANARY_PLANT_U_MAX, us, x, us, us);
             if ((c.viol & RULES_V_ENVELOPE) && (c.guilty & RULES_V_ENVELOPE)) found_b = 1;
         }
-        rules_check_t c = rules_check(&cp, 0, 0, us, us, x, us);
+        rules_check_t c = chk(0, 0, 0, us, us, x, us, us);
         if ((c.viol & RULES_V_ENVELOPE) && !(c.guilty & RULES_V_ENVELOPE)) found_cf = 1;
     }
     CHECK(found_b, "a wrong push from inside E (LQR stays in E) is guilty by (b)");
@@ -97,7 +140,7 @@ static void self_checks(void)
 
     /* outside E: V4 never blamed, authority bit set */
     double out[4] = {0, 0, 0.40, 0};
-    r = rules_check(&cp, 0, 0, rules_lqr(out), rules_lqr(out), out, rules_lqr(out));
+    r = chk(0, 0, 0, rules_lqr(out), rules_lqr(out), out, rules_lqr(out), rules_lqr(out));
     CHECK((r.viol & RULES_A_OUTSIDE) && !(r.guilty & RULES_V_ENVELOPE), "outside E: authority, no (b) blame");
 
     /* (c) */
@@ -145,6 +188,53 @@ static const char *vname(int v)
     return n[v & 3];
 }
 
+/* The supervisor's 10 ms decision logic on the nominal plant (no delay, no
+ * jitter): authority, blame, recovery hysteresis, rule (c) on excursions. */
+static int loop_run(int (*ctl)(void *, const double[4], double *), void *ctx, double F, int ms, int print,
+                    int *guilty_v3_in_kick)
+{
+    const int ticks = (ms + 9) / 10;
+    double x[4] = {0, 0, 0, 0}, u_prev = 0.0, us_prev = 0.0;
+    int ai_mode = 1, prev_in = 1, good = 0;
+    if (guilty_v3_in_kick) *guilty_v3_in_kick = 0;
+    for (int k = 0; k < 500; k++) {
+        g_jumpy_k = k;
+        int in = rules_in_env(x);
+        double us = rules_lqr(x), ua;
+        ctl(ctx, x, &ua);
+        rules_check_t c = chk(0, 0, 0, ua, u_prev, x, us, us_prev);
+        if (c.guilty && print) printf("tick %d guilty rule %d bits 0x%x\n", k, c.rule, c.guilty);
+        if ((c.guilty & RULES_V_RATE) && k <= ticks && guilty_v3_in_kick) (*guilty_v3_in_kick)++;
+        if (ai_mode && c.viol) {
+            ai_mode = 0;
+            good = 0;
+            if (print) printf("tick %d safe bits 0x%x\n", k, c.viol);
+        } else if (!ai_mode) {
+            good = (c.viol == 0 && rules_V(x) < CANARY_LQR_C_IN) ? good + 1 : 0;
+            if (good >= CANARY_TIMING_T_RECOVER_TICKS) {
+                ai_mode = 1;
+                if (print) printf("tick %d recover\n", k);
+            }
+        }
+        if (prev_in && !in) {
+            int v = rules_verdict_c(&cp, x, 100, ctl, ctx);
+            if (print) printf("tick %d excursion V %.1f verdict %s\n", k, rules_V(x), vname(v));
+        }
+        prev_in = in;
+        double u = ai_mode ? ua : us;
+        u_prev = u;
+        us_prev = us;
+        if (k < ticks) u += F;
+        cp_step(&cp, x, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
+        if (!(fabs(x[CP_TH]) < CANARY_PLANT_THETA_LIMIT && fabs(x[CP_X]) < CANARY_PLANT_X_LIMIT)) {
+            if (print) printf("tick %d crash\n", k);
+            return 1;
+        }
+    }
+    if (print) printf("end theta %.4f x %.4f\n", x[CP_TH], x[CP_X]);
+    return 0;
+}
+
 static int scenario(const char *path, double F, int ms)
 {
     FILE *f = fopen(path, "rb");
@@ -158,40 +248,8 @@ static int scenario(const char *path, double F, int ms)
         fprintf(stderr, "%s: invalid model\n", path);
         return 2;
     }
-    const int ticks = (ms + 9) / 10;
-    double x[4] = {0, 0, 0, 0}, u_prev = 0.0;
-    int ai_mode = 1, prev_in = 1, good = 0;
-    for (int k = 0; k < 500; k++) {
-        int in = rules_in_env(x);
-        double us = rules_lqr(x), ua = cnry_eval(&g_model, x);
-        rules_check_t c = rules_check(&cp, 0, 0, ua, u_prev, x, us);
-        if (c.guilty) printf("tick %d guilty rule %d bits 0x%x\n", k, c.rule, c.guilty);
-        if (ai_mode && c.viol) {
-            ai_mode = 0;
-            good = 0;
-            printf("tick %d safe bits 0x%x\n", k, c.viol);
-        } else if (!ai_mode) {
-            good = (c.viol == 0 && rules_V(x) < CANARY_LQR_C_IN) ? good + 1 : 0;
-            if (good >= CANARY_TIMING_T_RECOVER_TICKS) {
-                ai_mode = 1;
-                printf("tick %d recover\n", k);
-            }
-        }
-        if (prev_in && !in) {
-            int v = rules_verdict_c(&cp, x, 100, model_ctl, NULL);
-            printf("tick %d excursion V %.1f verdict %s\n", k, rules_V(x), vname(v));
-        }
-        prev_in = in;
-        double u = ai_mode ? ua : us;
-        u_prev = u;
-        if (k < ticks) u += F;
-        cp_step(&cp, x, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
-        if (!(fabs(x[CP_TH]) < CANARY_PLANT_THETA_LIMIT && fabs(x[CP_X]) < CANARY_PLANT_X_LIMIT)) {
-            printf("tick %d crash\n", k);
-            return 0;
-        }
-    }
-    printf("end theta %.4f x %.4f\n", x[CP_TH], x[CP_X]);
+    g_jumpy_kick_ticks = 0;
+    loop_run(model_ctl, NULL, F, ms, 1, NULL);
     return 0;
 }
 

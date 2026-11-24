@@ -83,6 +83,7 @@ static uint32_t g_seq;
 static uint64_t g_now;               /* latest supervisor tick seen */
 static int g_shadow = -1;            /* slot of the shadow, -1 none */
 static double g_shadow_u_prev;
+static double g_shadow_usafe_prev;
 static uint64_t g_shadow_last_tick;
 static int g_shadow_have_prev;
 static int g_shadow_late; /* consecutive late live checks (V1 blame debounce) */
@@ -407,11 +408,15 @@ static void shadow_live(const tickdata_t *td, int *budget)
     }
     g_shadow_late = (e == ETIMEDOUT) ? g_shadow_late + 1 : 0;
     /* V3 on the shadow's own command sequence, only across consecutive ticks */
-    double up = (g_shadow_have_prev && g_shadow_last_tick + 1 == td->tick) ? g_shadow_u_prev : u;
-    rules_check_t chk = rules_check(&g_cp, e, g_shadow_late, u, up, td->x, td->u_safe);
+    int consecutive = g_shadow_have_prev && g_shadow_last_tick + 1 == td->tick;
+    double up = consecutive ? g_shadow_u_prev : u;
+    double usp = consecutive ? g_shadow_usafe_prev : td->u_safe;
+    rules_in_t rin = {e, g_shadow_late, 0, u, up, td->u_safe, usp, td->x};
+    rules_check_t chk = rules_check(&g_cp, &rin);
     g_shadow_last_tick = td->tick;
     g_shadow_have_prev = (e == 0 && isfinite(u));
     if (g_shadow_have_prev) g_shadow_u_prev = u;
+    g_shadow_usafe_prev = td->u_safe;
     em.live_n++;
     for (int b = 0; b < 5; b++)
         if (chk.viol & (1u << b)) em.live_viol[b]++;

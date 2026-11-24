@@ -83,6 +83,7 @@ typedef struct {
     int late_ticks; /* consecutive ticks whose AI call timed out (V1 blame debounce) */
     uint64_t prev_wake;
     double u_prev;
+    double u_safe_prev;
 } sup_t;
 
 static const char *slot_ver(int i)
@@ -318,7 +319,8 @@ static void on_tick(sup_t *s)
         if (e == ESRCH || e == EBADF) slot_drop_coid(s, slot, coid, e);
         if (e == 0) u_ai = u;
         s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
-        rules_check_t chk = rules_check(&g_cp, e, s->late_ticks, u, s->u_prev, x, u_safe);
+        rules_in_t rin = {e, s->late_ticks, 0, u, s->u_prev, u_safe, s->u_safe_prev, x};
+        rules_check_t chk = rules_check(&g_cp, &rin);
         if (chk.viol & ~CANARY_V_OUTSIDE) {
             m->last_viol = chk.viol;
             for (int i = 0; i < 4; i++)
@@ -383,6 +385,7 @@ static void on_tick(sup_t *s)
         m->miss_act++;
     }
     s->u_prev = u_applied;
+    s->u_safe_prev = u_safe;
 
     /* 8. metrics, then wake the eval thread with this tick's snapshot */
     m->u_safe = u_safe;

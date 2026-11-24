@@ -8,9 +8,10 @@
  *
  * Authority: outside E ctrl_safe always commands. Blame (what counts against a
  * model for shadow rejection and probation rollback):
- *   (a) V1 deadline, V2 range, V3 rate: always, except that a timeout counts
- *       only after v1_blame_ticks consecutive late ticks and a rate violation
- *       only if u_safe did not jump by more than du_max as well (rules_check)
+ *   (a) V1 deadline, V2 range, V3 rate, with two refinements (rules_check):
+ *       nothing is blamed in a tick where the supervisor itself was late
+ *       (platform fault), and V3 is blamed only if the AI's jump exceeds the
+ *       LQR's own jump by more than v3_margin_n
  *   (b) V4: only if x_k is in E, the AI's one-step prediction leaves E and the
  *       one-step prediction with u_safe does not (counterfactual)
  *   (c) when x_k leaves E: twin rollouts from x_k with the AI and with the LQR;
@@ -61,16 +62,30 @@ int rules_in_env(const double x[CP_NX]); /* x in E */
 /* Saturated local copy of the LQR law u = -Kx. */
 double rules_lqr(const double x[CP_NX]);
 
+/* Inputs of one check. */
+typedef struct {
+    int err;            /* errno of the AI call, 0 if it answered */
+    int late_ticks;     /* consecutive ticks (this one included) whose call timed out */
+    int platform_fault; /* the supervisor itself was late in this tick */
+    double u;           /* AI output */
+    double u_prev;      /* previous command of this AI sequence (applied command for the active model) */
+    double u_safe;      /* LQR command of this tick */
+    double u_safe_prev; /* LQR command of the previous tick */
+    const double *x;    /* state x_k, 4 values */
+} rules_in_t;
+
 /*
- * Check one AI output u (err = errno of the call, 0 if it answered) for state
- * x, previous command u_prev and the safe command u_safe of this tick.
- * late_ticks = consecutive ticks (this one included) whose call timed out:
- * a timeout is always a V1 violation (authority), but it counts against the
- * model only from timing.v1_blame_ticks consecutive late ticks on; any other
- * error (instance gone, bad reply) counts at once.
+ * Check one AI output. Authority uses `viol` (any bit: ctrl_safe commands this
+ * tick); blame uses `guilty`:
+ *   - platform_fault: nothing is blamed (the supervisor woke up, or got
+ *     control back from a deadline, more than timing.platform_late_us late)
+ *   - V1: a timeout counts from timing.v1_blame_ticks consecutive late ticks
+ *     (default 1, i.e. at once); a missing instance or a bad reply at once
+ *   - V2: always
+ *   - V3: only if |u - u_prev| > |u_safe - u_safe_prev| + timing.v3_margin_n
+ *   - V4: rule (b), counterfactual with u_safe
  */
-rules_check_t rules_check(const cp_params_t *cp, int err, int late_ticks, double u, double u_prev,
-                          const double x[CP_NX], double u_safe);
+rules_check_t rules_check(const cp_params_t *cp, const rules_in_t *in);
 
 /*
  * Rule (c) rollout: `steps` ticks of the nominal model from x0 under `ctl`.
