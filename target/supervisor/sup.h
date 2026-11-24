@@ -55,7 +55,9 @@ typedef struct {
     double x[4];
     double u_safe;
     int32_t in_env;
-    int32_t active; /* slot of the active model, -1 none */
+    int32_t active;         /* slot of the active model, -1 none */
+    int32_t platform_fault; /* the supervisor was late in this tick */
+    int32_t reserved;
 } tickdata_t;
 
 /* Rule (c) job: x_k just left E. */

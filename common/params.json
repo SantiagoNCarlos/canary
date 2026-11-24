@@ -18,7 +18,8 @@
     "d_act_ns": 2000000,
     "stale_ns": 30000000,
     "t_recover_ticks": 100,
-    "v1_blame_ticks": 3,
+    "v1_blame_ticks": 1,
+    "platform_late_us": 2000,
     "v3_margin_n": 4.0
   },
   "prio": {

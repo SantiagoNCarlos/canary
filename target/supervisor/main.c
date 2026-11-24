@@ -84,7 +84,37 @@ typedef struct {
     uint64_t prev_wake;
     double u_prev;
     double u_safe_prev;
+    timer_t tid;
+    int have_timer;
+    uint64_t t0_ns; /* first expiration of the tick timer (absolute) */
+    rt_late_t lat;
 } sup_t;
+
+#define PLATFORM_LATE_NS ((uint64_t)CANARY_TIMING_PLATFORM_LATE_US * 1000u)
+
+/*
+ * Wake-up lateness of this tick (rt_late_update in target/lib/rt.c: against the
+ * timer's own phase, the best wake-up of the last second). Lateness of a whole
+ * period or more is caught by the measured time between wake-ups.
+ */
+static uint64_t wake_lateness(sup_t *s, uint64_t wake)
+{
+    uint64_t late = s->have_timer ? rt_late_update(&s->lat, wake) : 0;
+    if (s->prev_wake != 0 && wake - s->prev_wake > CANARY_TIMING_PERIOD_NS + CANARY_TIMING_PERIOD_NS / 2) {
+        uint64_t over = wake - s->prev_wake - CANARY_TIMING_PERIOD_NS;
+        if (over > late) late = over;
+    }
+    return late;
+}
+
+static void late_hist(canary_sup_metrics_t *m, uint64_t late)
+{
+    static const uint64_t edges[5] = {250000, 500000, 1000000, 2000000, 5000000};
+    int b = 0;
+    while (b < 5 && late >= edges[b]) b++;
+    m->wake_late_hist[b]++;
+    if (late > m->wake_late_max_ns) m->wake_late_max_ns = late;
+}
 
 static const char *slot_ver(int i)
 {
@@ -233,6 +263,10 @@ static void on_tick(sup_t *s)
     canary_sup_metrics_t *m = &s->m;
     const uint64_t wake = rt_now_ns();
     uint64_t rtt;
+    const uint64_t late = wake_lateness(s, wake);
+    late_hist(m, late);
+    int platform = late > PLATFORM_LATE_NS;
+    int platform_why = platform ? 1 : 0;
 
     /* period statistics */
     if (s->prev_wake != 0) {
@@ -319,7 +353,12 @@ static void on_tick(sup_t *s)
         if (e == ESRCH || e == EBADF) slot_drop_coid(s, slot, coid, e);
         if (e == 0) u_ai = u;
         s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
-        rules_in_t rin = {e, s->late_ticks, 0, u, s->u_prev, u_safe, s->u_safe_prev, x};
+        /* the deadline itself fired late: the supervisor did not get the CPU back in time */
+        if (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + PLATFORM_LATE_NS) {
+            platform = 1;
+            platform_why |= 2;
+        }
+        rules_in_t rin = {e, s->late_ticks, platform, u, s->u_prev, u_safe, s->u_safe_prev, x};
         rules_check_t chk = rules_check(&g_cp, &rin);
         if (chk.viol & ~CANARY_V_OUTSIDE) {
             m->last_viol = chk.viol;
@@ -386,13 +425,21 @@ static void on_tick(sup_t *s)
     }
     s->u_prev = u_applied;
     s->u_safe_prev = u_safe;
+    if (platform) {
+        m->platform_faults++;
+        if (platform_why & 1) m->platform_wake++;
+        if (platform_why & 2) m->platform_timeout++;
+        LOGW("supervisor: platform fault at tick %llu (woke %llu us late%s): authority as usual, nothing blamed",
+             (unsigned long long)m->tick, (unsigned long long)(late / 1000),
+             (platform_why & 2) ? ", AI deadline fired late" : "");
+    }
 
     /* 8. metrics, then wake the eval thread with this tick's snapshot */
     m->u_safe = u_safe;
     m->u_ai = u_ai;
     m->u_applied = u_applied;
     m->t_ns = wake;
-    tickdata_t td = {m->tick, {x[0], x[1], x[2], x[3]}, u_safe, in_env, s->active};
+    tickdata_t td = {m->tick, {x[0], x[1], x[2], x[3]}, u_safe, in_env, s->active, platform, 0};
     sl_write(&g_sh.tick_seq, &g_sh.tick, &td, sizeof td);
     uint64_t loop = rt_now_ns() - wake;
     if (loop > m->loop_max_ns) m->loop_max_ns = loop;
@@ -516,10 +563,14 @@ int main(int argc, char **argv)
     }
     timer_t tid;
     int tcoid;
-    if (rt_periodic_pulse_timer(chid, TICK_PULSE, CANARY_PRIO_SUPERVISOR, CANARY_TIMING_PERIOD_NS, &tid, &tcoid) != 0) {
+    if (rt_periodic_pulse_timer_abs(chid, TICK_PULSE, CANARY_PRIO_SUPERVISOR, CANARY_TIMING_PERIOD_NS, &tid, &tcoid,
+                                    &s->t0_ns) != 0) {
         fprintf(stderr, "supervisor: timer: %s\n", strerror(errno));
         return 1;
     }
+    s->tid = tid;
+    s->have_timer = 1;
+    rt_late_init(&s->lat, s->t0_ns, CANARY_TIMING_PERIOD_NS);
     LOGI("supervisor: started, active=%s", initial ? initial : "(none)");
     fprintf(stderr, "supervisor: running (prio %d, eval %d), active=%s\n", CANARY_PRIO_SUPERVISOR,
             CANARY_PRIO_SUPERVISOR_EVAL, initial ? initial : "none");

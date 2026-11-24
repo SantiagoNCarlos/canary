@@ -184,6 +184,12 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)s.outside_ticks, (unsigned long long)s.authority_switches,
             (unsigned long long)s.excursions, (unsigned long long)s.guilty[1], (unsigned long long)s.guilty[2],
             (unsigned long long)s.guilty[3], (unsigned long long)s.promotions, (unsigned long long)s.rollbacks);
+        put(&o, "supervisor: platform_faults=%llu (late wake %llu, late deadline %llu) wake_late max=%.1fus hist[<0.25ms %llu <0.5 %llu <1 %llu <2 %llu <5 %llu >=5 %llu]\n",
+            (unsigned long long)s.platform_faults, (unsigned long long)s.platform_wake,
+            (unsigned long long)s.platform_timeout, s.wake_late_max_ns / 1e3, (unsigned long long)s.wake_late_hist[0],
+            (unsigned long long)s.wake_late_hist[1], (unsigned long long)s.wake_late_hist[2],
+            (unsigned long long)s.wake_late_hist[3], (unsigned long long)s.wake_late_hist[4],
+            (unsigned long long)s.wake_late_hist[5]);
     } else {
         put(&o, "supervisor: (no shm %s)\n", CANARY_SHM_SUP);
     }
@@ -197,12 +203,13 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)e.guilty[1], (unsigned long long)e.guilty[2], (unsigned long long)e.guilty[3]);
         if (e.shadow_state == CANARY_SHADOW_REJECTED) put(&o, " reject=%s/0x%x", rule_name(e.reject_rule), e.reject_bits);
         put(&o, "\n");
-        put(&o, "eval: verdict_jobs=%llu active[ng=%llu g=%llu inc=%llu ?=%llu] shadow[ng=%llu g=%llu inc=%llu ?=%llu] reopens=%llu ham_events=%llu",
+        put(&o, "eval: verdict_jobs=%llu active[ng=%llu g=%llu inc=%llu ?=%llu] shadow[ng=%llu g=%llu inc=%llu ?=%llu] reopens=%llu ham_events=%llu shadow_platform_faults=%llu",
             (unsigned long long)e.verdict_jobs, (unsigned long long)e.verdicts_active[0],
             (unsigned long long)e.verdicts_active[1], (unsigned long long)e.verdicts_active[2],
             (unsigned long long)e.verdicts_active[3], (unsigned long long)e.verdicts_shadow[0],
             (unsigned long long)e.verdicts_shadow[1], (unsigned long long)e.verdicts_shadow[2],
-            (unsigned long long)e.verdicts_shadow[3], (unsigned long long)e.reopens, (unsigned long long)e.ham_events);
+            (unsigned long long)e.verdicts_shadow[3], (unsigned long long)e.reopens, (unsigned long long)e.ham_events,
+            (unsigned long long)e.platform_faults);
         if (e.last_verdict_ver[0]) {
             put(&o, " last=%s %s V(x0)=%.1f +%u ticks", e.last_verdict_ver, verdict_name(e.last_verdict),
                 e.last_verdict_v, e.last_verdict_ticks);

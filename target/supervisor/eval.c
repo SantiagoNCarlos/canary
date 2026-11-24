@@ -401,23 +401,30 @@ static void shadow_live(const tickdata_t *td, int *budget)
     int coid = atomic_load(&g_sh->slots[g_shadow].coid);
     double u = NAN;
     (*budget)--;
+    uint64_t t0 = rt_now_ns();
     int e = ask_ai(coid, td->x, 0, &u);
+    uint64_t rtt = rt_now_ns() - t0;
     if (e == ESRCH || e == EBADF) {
         shadow_reject(CANARY_REJECT_LOST, (uint32_t)e, 0.0, "instance lost");
         return;
     }
     g_shadow_late = (e == ETIMEDOUT) ? g_shadow_late + 1 : 0;
-    /* V3 on the shadow's own command sequence, only across consecutive ticks */
+    /* platform fault: the main loop was late in this tick, or this thread got
+     * the CPU back from the shadow's deadline more than platform_late_us late */
+    int platform = td->platform_fault ||
+                   (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + CANARY_TIMING_PLATFORM_LATE_US * 1000ull);
+    /* V3 on the shadow's own command sequence vs the LQR's, only across consecutive ticks */
     int consecutive = g_shadow_have_prev && g_shadow_last_tick + 1 == td->tick;
     double up = consecutive ? g_shadow_u_prev : u;
     double usp = consecutive ? g_shadow_usafe_prev : td->u_safe;
-    rules_in_t rin = {e, g_shadow_late, 0, u, up, td->u_safe, usp, td->x};
+    rules_in_t rin = {e, g_shadow_late, platform, u, up, td->u_safe, usp, td->x};
     rules_check_t chk = rules_check(&g_cp, &rin);
     g_shadow_last_tick = td->tick;
     g_shadow_have_prev = (e == 0 && isfinite(u));
     if (g_shadow_have_prev) g_shadow_u_prev = u;
     g_shadow_usafe_prev = td->u_safe;
     em.live_n++;
+    if (platform && chk.viol) em.platform_faults++;
     for (int b = 0; b < 5; b++)
         if (chk.viol & (1u << b)) em.live_viol[b]++;
     if (chk.guilty) {

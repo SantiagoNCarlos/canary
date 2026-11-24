@@ -5,8 +5,9 @@
  *   /dev/canary/status    r   modes, models, shadow score, counters, events
  *                             (the same text as canary_stat, target/lib/status.c)
  *   /dev/canary/deploy    w   path to a .cnry: validate it, spawn ctrl_ai for
- *                             it (unless canary/ai/<ver> already runs) and put
- *                             it in shadow (CMD_SET_SHADOW to the supervisor)
+ *                             it (unless canary/ai/<ver> already runs), warm it
+ *                             up (5 on-time replies in a row) and put it in
+ *                             shadow (CMD_SET_SHADOW to the supervisor)
  *   /dev/canary/rollback  w   "1": manual rollback of the active model
  *   /dev/canary/kick      w   "<newtons> [ms]": force impulse on the plant
  *   /dev/canary/fault     w   "<ver> hang|clear|crash": fault injection into a
@@ -218,6 +219,35 @@ static int spawn_instance(const char *model, const char *ver, pid_t *out)
     return r;
 }
 
+/*
+ * Warm-up before the shadow starts: a freshly spawned instance answers its
+ * first requests late (cold start, HAM attach in the serving thread). With V1
+ * blamed at once (timing.v1_blame_ticks = 1) that would reject a good model in
+ * its first live check. Send TWIN requests until WARM_OK consecutive replies
+ * arrive within D_ai (at most WARM_MAX_MS); otherwise the deploy fails.
+ */
+#define WARM_OK 5
+#define WARM_MAX_MS 2000
+static int warm_up(const char *ver, int *tries_out)
+{
+    char name[64];
+    snprintf(name, sizeof name, "%s%s", CANARY_NAME_AI_PREFIX, ver);
+    int coid = name_open(name, 0);
+    if (coid == -1) return errno;
+    int ok = 0, tries = 0;
+    uint64_t t_end = rt_now_ns() + (uint64_t)WARM_MAX_MS * 1000000ull;
+    while (ok < WARM_OK && rt_now_ns() < t_end) {
+        canary_ctrl_req_t req = {CANARY_MSG_CTRL_REQ, CANARY_CTRL_F_TWIN, (uint32_t)++tries, {0, 0, 0, 0}};
+        canary_ctrl_rep_t rep;
+        long r = ipc_send_deadline(coid, &req, sizeof req, &rep, sizeof rep, CANARY_TIMING_D_AI_NS);
+        ok = (r != -1 && rep.status == 0 && rep.seq == req.seq) ? ok + 1 : 0;
+        usleep(10000);
+    }
+    name_close(coid);
+    *tries_out = tries;
+    return ok >= WARM_OK ? 0 : ETIMEDOUT;
+}
+
 static int do_deploy(char *arg)
 {
     char path[PATH_MAX];
@@ -255,6 +285,13 @@ static int do_deploy(char *arg)
         }
         LOGI("model_mgr: spawned ctrl_ai %s (pid %d, prio %d) in %d ms", ver, (int)pid, CANARY_PRIO_CTRL_AI, waited);
     }
+    int tries = 0;
+    e = warm_up(ver, &tries);
+    if (e) {
+        LOGE("model_mgr: %s did not answer %d requests in a row within D_ai (%d tries)", ver, WARM_OK, tries);
+        return e;
+    }
+    LOGI("model_mgr: %s warm: %d consecutive on-time replies after %d requests", ver, WARM_OK, tries);
     e = ipc_sup_cmd(CANARY_SUP_CMD_SET_SHADOW, ver);
     if (e) {
         LOGE("model_mgr: SET_SHADOW %s: %s", ver, strerror(e));

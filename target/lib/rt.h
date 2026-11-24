@@ -23,6 +23,31 @@ int rt_set_fifo(int prio);
 int rt_periodic_pulse_timer(int chid, int pulse_code, int pulse_prio,
                             uint64_t period_ns, timer_t *out_timer, int *out_coid);
 
+/*
+ * Same, but the first expiration is at the absolute CLOCK_MONOTONIC time
+ * *start_ns (rounded up to a whole ms and at least one period from now) and
+ * the timer is TIMER_PRECISE, so expiration n is due at exactly
+ * *start_ns + n * period_ns: the caller can measure its own wake-up lateness.
+ */
+int rt_periodic_pulse_timer_abs(int chid, int pulse_code, int pulse_prio, uint64_t period_ns,
+                                timer_t *out_timer, int *out_coid, uint64_t *start_ns);
+
+/*
+ * Wake-up lateness of a periodic timer, in O(1) per tick. Measured against the
+ * timer's own phase, not against t0 + n * period: after a long stall the QNX
+ * periodic timer may keep a later phase (seen on QEMU), and the first
+ * expiration lands on a 1 ms clock tick anyway. The reference phase is the
+ * best (earliest) wake-up of the previous block of 100 ticks; an earlier
+ * wake-up moves it at once. Lateness = how much later than that this tick
+ * woke up, so a constant offset is not counted, only jitter and stalls.
+ */
+typedef struct {
+    uint64_t t0, period, base, blk_min;
+    uint32_t n;
+} rt_late_t;
+void rt_late_init(rt_late_t *l, uint64_t t0, uint64_t period);
+uint64_t rt_late_update(rt_late_t *l, uint64_t now);
+
 /* Install SIGTERM/SIGINT handlers that set the returned flag to 1. */
 volatile int *rt_install_stop_handler(void);
 

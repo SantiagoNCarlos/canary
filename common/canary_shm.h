@@ -139,6 +139,13 @@ typedef struct {
     uint32_t last_guilty;     /* CANARY_V_* bits of the last guilty violation */
     uint32_t last_guilty_rule;
     uint64_t promotions, rollbacks;
+    /* platform faults (V1 attribution): ticks where the supervisor itself was
+     * late, so nothing was blamed in them */
+    uint64_t platform_faults;  /* ticks marked as platform fault */
+    uint64_t platform_wake;    /* ... because the tick woke > platform_late_us late */
+    uint64_t platform_timeout; /* ... because the AI deadline fired > platform_late_us late */
+    uint64_t wake_late_max_ns; /* worst wake-up lateness against the timer schedule */
+    uint64_t wake_late_hist[6]; /* lateness < 0.25, < 0.5, < 1, < 2, < 5, >= 5 ms */
     canary_events_t events;
 } canary_sup_metrics_t;
 
@@ -165,6 +172,7 @@ typedef struct {
     uint64_t last_verdict_tick;
     uint64_t reopens;         /* AI connections re-opened (SUP-8) */
     uint64_t ham_events;      /* HAM notifications (HAM-2) */
+    uint64_t platform_faults; /* shadow live checks not blamed: platform fault */
     canary_events_t events;
 } canary_eval_metrics_t;
 
