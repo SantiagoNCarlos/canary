@@ -79,6 +79,8 @@ $(foreach a,$(APPS),$(eval $(call APP_RULE,$(a))))
 
 # Processes that talk to HAM (HAM-1): ctrl_ai self-attaches with a heartbeat.
 $(TBUILD)/ctrl_ai: TLDLIBS += $(HAM_LDLIBS)
+# HAM-2: the supervisor adds notify-pulse conditions to the ctrl_ai entities.
+$(TBUILD)/supervisor: TLDLIBS += $(HAM_LDLIBS)
 
 $(TBUILD)/%: target/tools/%.c $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
 	@mkdir -p $(TBUILD)

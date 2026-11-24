@@ -76,7 +76,6 @@ typedef struct {
 
     _Atomic int eval_waiting; /* eval thread is (about to be) blocked in MsgReceivePulse */
     int eval_coid;            /* side-channel connection to the eval thread's channel */
-    int eval_chid_for_ham;    /* the eval thread's channel: HAM-2 pulses are delivered there */
 
     /* main -> eval: new shadow request */
     _Atomic int req_shadow;

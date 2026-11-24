@@ -72,6 +72,7 @@ ssh qnx sh /data/canary/scripts/test_sup2_hang.sh       # AI hang -> ctrl_safe i
 ssh qnx sh /data/canary/scripts/test_sup3_faults.sh     # V1-V4 validation and recovery hysteresis
 ssh qnx sh /data/canary/scripts/test_ham1.sh            # HAM restarts a crashed / hung ctrl_ai
 ssh qnx DEPLOY=1 sh /data/canary/scripts/test_sup56.sh  # shadow, promotion, probation, rollback via /dev/canary
+ssh qnx sh /data/canary/scripts/test_sup8_ham2.sh       # HAM-2 pulses and automatic reconnection
 ```
 
 > QEMU emulates x86 on Apple Silicon (TCG), so the 10 ms timer jitters by about
@@ -105,7 +106,8 @@ Filled in as features land (requirement `QNX-2`).
 | Shared memory + lock-free seqlock (`shm_open` / `mmap`) | `common/canary_shm.h`, `plant_sim`, `supervisor`, `telemetry` | readers never block the 100 Hz writers | `canary_stat` |
 | `slog2` logging | `target/lib/log.c` | event logs from inside the real-time loop without blocking I/O | `make logs` |
 | Two threads with explicit priorities (`pthread_attr_setinheritsched(PTHREAD_EXPLICIT_SCHED)`, `SCHED_FIFO` 55 and 25) | `target/supervisor/main.c`, `eval.c` | twin rollouts and rule (c) verdicts never delay the 10 ms loop; the eval thread runs below everything on the control path | `test_sup56.sh`: `loop_max` and AI misses in `cat /dev/canary/status` |
-| Private channel + `MsgSendPulse` between the threads, no mutex (`ChannelCreate(_NTO_CHF_PRIVATE)`, `ConnectAttach(_NTO_SIDE_CHANNEL)`) | `eval_start()` in `target/supervisor/eval.c` | the 10 ms loop wakes the eval thread without blocking (pulses are non-blocking) and never waits on a lock held by a prio-25 thread | `test_sup56.sh` |
+| `MsgSendPulse` between the threads, no mutex (`ChannelCreate(_NTO_CHF_FIXED_PRIORITY)`, `ConnectAttach(_NTO_SIDE_CHANNEL)`) | `eval_start()` in `target/supervisor/eval.c` | the 10 ms loop wakes the eval thread without blocking (pulses are non-blocking) and never waits on a lock held by a prio-25 thread; fixed priority so no pulse changes the eval thread's priority | `test_sup56.sh` |
+| HAM notify-pulse conditions on another process's entity (`ham_entity_handle`, `ham_condition(CONDDEATH / CONDHBEATMISSEDHIGH)`, `ham_action_notify_pulse`) | `target/supervisor/ham_notify.c` | HAM tells the supervisor when an AI instance died or stopped beating (HAM-2); re-armed on every restarted instance; the supervisor re-opens the connection by itself (SUP-8) | `target/scripts/test_sup8_ham2.sh` |
 | Resource manager (`resmgr_attach`, `iofunc_*`, `dispatch_*`) | `target/model_mgr/main.c` | `/dev/canary/{status,deploy,rollback,kick,fault,config}`: the whole lifecycle from a shell with `cat`/`echo`, permissions from the path manager | `ls -l /dev/canary`, `DEPLOY=1 test_sup56.sh` |
 | `posix_spawn` with `POSIX_SPAWN_SETSCHEDULER` / `SETSCHEDPARAM` | `spawn_instance()` in `model_mgr` | a deployed model starts as its own process, directly at `SCHED_FIFO` 20 | `pidin -p ctrl_ai -F "%a %p %N"` |
 | `ConnectServerInfo()` | `instance_pid()` in `model_mgr` | finds the pid serving `canary/ai/<ver>` even after HAM restarted it under a new pid (fault injection) | `echo "v2 crash" > /dev/canary/fault` |

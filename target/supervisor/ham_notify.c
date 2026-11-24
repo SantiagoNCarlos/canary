@@ -1,15 +1,101 @@
-/* HAM-2 placeholder: no notification yet (the supervisor still detects every
- * failure itself, in the same tick). Copyright 2026 The Canary authors.
- * SPDX-License-Identifier: Apache-2.0 */
+/*
+ * ham_notify.c - HAM-2: HAM tells the supervisor by pulse when an AI instance
+ * dies or misses its heartbeat.
+ *
+ * Every ctrl_ai self-attaches to HAM as entity canary_ai_<ver> (HAM-1,
+ * target/ctrl_ai/ham_hb.c). For each connected slot, the eval thread adds two
+ * conditions of its own to that entity, named after the supervisor's pid so
+ * they never clash with the instance's own conditions or with a previous
+ * supervisor's:
+ *
+ *   sup<pid>_death   CONDDEATH            -> pulse EVAL_PULSE_HAM, value slot | 1 << 8
+ *   sup<pid>_hbmiss  CONDHBEATMISSEDHIGH  -> pulse EVAL_PULSE_HAM, value slot | 2 << 8
+ *
+ * The pulse goes to the eval thread's channel. It is informational: the 10 ms
+ * loop already switched to ctrl_safe in the tick the instance stopped
+ * answering. It feeds the events ring (and the black box, BB-1), and lets the
+ * eval thread reject a shadow at once. When the restarted instance attaches
+ * again, the entity is new, so the eval thread re-arms the notification after
+ * it reconnects.
+ *
+ * HAM API (SDP 8.0 docs):
+ *   ham_connect()          https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_connect.html
+ *   ham_entity_handle()    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_entity_handle.html
+ *   ham_condition()        https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_condition.html
+ *   ham_action_notify_pulse() (topid, chid, pulsecode, value; HREARMAFTERRESTART)
+ *                          https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_action_notify_pulse.html
+ *   ham_condition_remove() https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_condition_remove.html
+ *
+ * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ */
 #include "ham_notify.h"
 
-void ham_notify_init(void) {}
-int ham_notify_attach(int slot, const char *ver, int chid)
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <ha/ham.h>
+
+#include "log.h"
+#include "sup.h"
+
+static int g_connected;
+static ham_entity_t *g_ent[SUP_SLOTS];
+static ham_condition_t *g_cond[SUP_SLOTS][2];
+
+void ham_notify_init(void)
 {
-    (void)slot;
-    (void)ver;
-    (void)chid;
-    return -1;
+    g_connected = ham_connect(0) == 0;
+    if (!g_connected) LOGW("supervisor: HAM not reachable (%s): no HAM notifications", strerror(errno));
 }
-void ham_notify_detach(int slot) { (void)slot; }
-void ham_notify_fini(void) {}
+
+void ham_notify_detach(int slot)
+{
+    for (int k = 0; k < 2; k++) {
+        if (g_cond[slot][k]) {
+            ham_condition_remove(g_cond[slot][k], 0);
+            ham_condition_handle_free(g_cond[slot][k]);
+            g_cond[slot][k] = NULL;
+        }
+    }
+    if (g_ent[slot]) {
+        ham_entity_handle_free(g_ent[slot]);
+        g_ent[slot] = NULL;
+    }
+}
+
+int ham_notify_attach(int slot, const char *ver, int chid, int code)
+{
+    if (!g_connected) {
+        g_connected = ham_connect(0) == 0;
+        if (!g_connected) return -1;
+    }
+    ham_notify_detach(slot);
+    char ename[48], cname[32];
+    snprintf(ename, sizeof ename, "canary_ai_%s", ver);
+    g_ent[slot] = ham_entity_handle(0, ename, 0);
+    if (g_ent[slot] == NULL) return -1; /* not attached (yet): retried later */
+
+    static const int types[2] = {CONDDEATH, CONDHBEATMISSEDHIGH};
+    static const char *suffix[2] = {"death", "hbmiss"};
+    for (int k = 0; k < 2; k++) {
+        snprintf(cname, sizeof cname, "sup%d_%s", (int)getpid(), suffix[k]);
+        g_cond[slot][k] = ham_condition(g_ent[slot], types[k], cname, HREARMAFTERRESTART);
+        if (g_cond[slot][k] == NULL ||
+            ham_action_notify_pulse(g_cond[slot][k], "pulse", 0, getpid(), chid, code, slot | ((k + 1) << 8),
+                                    HREARMAFTERRESTART) == NULL) {
+            LOGW("supervisor: HAM notification for %s (%s): %s", ename, cname, strerror(errno));
+            ham_notify_detach(slot);
+            return -1;
+        }
+    }
+    LOGI("supervisor: HAM will notify death / missed heartbeat of %s (HAM-2)", ename);
+    return 0;
+}
+
+void ham_notify_fini(void)
+{
+    for (int i = 0; i < SUP_SLOTS; i++) ham_notify_detach(i);
+    if (g_connected) ham_disconnect(0);
+    g_connected = 0;
+}

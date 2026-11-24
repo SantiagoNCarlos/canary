@@ -70,7 +70,7 @@ enum canary_event_type {
     CANARY_EV_REJECT,    /* shadow ver rejected. rule: a/b/c/CANARY_REJECT_*, bits, value: rollout rate */
     CANARY_EV_LOST,      /* connection to ver lost (errno in bits) */
     CANARY_EV_RECONNECT, /* connection to ver re-opened (SUP-8) */
-    CANARY_EV_HAM,       /* HAM notified that ver died or missed its heartbeat (HAM-2) */
+    CANARY_EV_HAM,       /* HAM notified that ver died (bits 1) or missed its heartbeat (bits 2) (HAM-2) */
 };
 
 typedef struct {

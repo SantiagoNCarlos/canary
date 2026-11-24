@@ -33,7 +33,10 @@
  * eval_steps_per_tick AI calls per wake-up, so it never bursts.
  *
  * QNX calls (SDP 8.0 docs):
- *   ChannelCreate(_NTO_CHF_PRIVATE): only this process can connect
+ *   ChannelCreate(_NTO_CHF_FIXED_PRIORITY): the channel is not private
+ *     because HAM delivers its HAM-2 pulses to it from its own process; fixed
+ *     priority so no pulse changes the eval thread's priority (25). A STOP
+ *     pulse is honoured only together with the stop flag.
  *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
  *   MsgSendPulse() is non-blocking for the sender ("Blocking states: None")
  *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsendpulse.html
@@ -86,6 +89,8 @@ static int g_shadow_late; /* consecutive late live checks (V1 blame debounce) */
 static uint64_t g_last_rollout_tick;
 static uint32_t g_job_seen;
 static uint64_t g_last_open_try[SUP_SLOTS];
+static uint64_t g_last_ham_try[SUP_SLOTS];
+#define HAM_RETRY_TICKS 100 /* re-try arming the HAM-2 notification once per second */
 
 static void ev(uint16_t type, uint16_t rule, uint32_t bits, double value, const char *ver)
 {
@@ -162,12 +167,14 @@ static void housekeeping(void)
             if (c != -1) {
                 atomic_store(&s->coid, c);
                 em.reopens++;
+                atomic_store(&s->ham_armed, 0); /* a restarted instance is a new HAM entity */
                 ev(CANARY_EV_RECONNECT, 0, 0, 0.0, s->ver);
                 LOGI("eval: re-opened %s (SUP-8)", s->name);
             }
         }
-        if (!atomic_load(&s->ham_armed) && atomic_load(&s->coid) != -1) {
-            if (ham_notify_attach(i, s->ver, g_sh->eval_chid_for_ham) == 0) atomic_store(&s->ham_armed, 1);
+        if (!atomic_load(&s->ham_armed) && atomic_load(&s->coid) != -1 && g_now - g_last_ham_try[i] >= HAM_RETRY_TICKS) {
+            g_last_ham_try[i] = g_now;
+            if (ham_notify_attach(i, s->ver, g_chid, EVAL_PULSE_HAM) == 0) atomic_store(&s->ham_armed, 1);
         }
     }
 }
@@ -479,13 +486,17 @@ static void *eval_thread(void *arg)
         atomic_store(&g_sh->eval_waiting, 1);
         struct _pulse p;
         if (MsgReceivePulse(g_chid, &p, sizeof p, NULL) == -1) continue;
-        if (p.code == EVAL_PULSE_STOP) break;
+        if (p.code == EVAL_PULSE_STOP && atomic_load(&g_sh->stop)) break;
         if (p.code == EVAL_PULSE_HAM) {
-            int slot = (int)p.value.sival_int;
+            int slot = p.value.sival_int & 0xff, kind = p.value.sival_int >> 8;
             em.ham_events++;
-            if (slot >= 0 && slot < SUP_SLOTS) {
-                ev(CANARY_EV_HAM, 0, 0, 0.0, g_sh->slots[slot].ver);
-                LOGW("eval: HAM reports that %s died or missed its heartbeat (HAM-2)", g_sh->slots[slot].ver);
+            if (slot >= 0 && slot < SUP_SLOTS && atomic_load(&g_sh->slots[slot].in_use)) {
+                slot_t *s = &g_sh->slots[slot];
+                ev(CANARY_EV_HAM, 0, (uint32_t)kind, 0.0, s->ver);
+                LOGW("eval: HAM-2: %s %s at tick %llu", s->ver, kind == 1 ? "died" : "missed its heartbeat",
+                     (unsigned long long)g_now);
+                if (kind == 1) atomic_store(&s->ham_armed, 0); /* re-arm on the restarted instance */
+                if (kind == 1 && slot == g_shadow) shadow_reject(CANARY_REJECT_LOST, 0, 0.0, "HAM: instance died");
             }
         }
         step();
@@ -498,11 +509,10 @@ int eval_start(sup_shared_t *sh)
     g_sh = sh;
     cp_params_default(&g_cp);
     for (int i = 0; i < SUP_SLOTS; i++) g_last_open_try[i] = 0;
-    g_chid = ChannelCreate(_NTO_CHF_PRIVATE);
+    g_chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY);
     if (g_chid == -1) return -1;
     sh->eval_coid = ConnectAttach(0, 0, g_chid, _NTO_SIDE_CHANNEL, 0);
     if (sh->eval_coid == -1) return -1;
-    sh->eval_chid_for_ham = g_chid;
     g_shm = ipc_shm_create(CANARY_SHM_EVAL);
     if (g_shm == NULL) return -1;
     memset(&g_shm->u.eval, 0, sizeof g_shm->u.eval);

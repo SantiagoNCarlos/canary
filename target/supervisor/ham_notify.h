@@ -5,9 +5,9 @@
 #define CANARY_HAM_NOTIFY_H
 
 void ham_notify_init(void);
-/* Attach the notification for the entity canary_ai_<ver> to pulse `chid` with
- * value `slot`. 0 on success, -1 if HAM or the entity is not there yet. */
-int ham_notify_attach(int slot, const char *ver, int chid);
+/* Attach the notification for the entity canary_ai_<ver>: pulse `code` on
+ * channel `chid` of this process, value slot | kind << 8 (1 death, 2 heartbeat). 0 on success, -1 if HAM or the entity is not there yet. */
+int ham_notify_attach(int slot, const char *ver, int chid, int code);
 void ham_notify_detach(int slot);
 void ham_notify_fini(void);
 
