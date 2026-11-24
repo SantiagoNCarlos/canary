@@ -200,12 +200,16 @@ static int spawn_instance(const char *model, const char *ver, pid_t *out)
     char bin[PATH_MAX + 16], logp[PATH_MAX + 32];
     snprintf(bin, sizeof bin, "%s/bin/ctrl_ai", g_dir);
     snprintf(logp, sizeof logp, "%s/log/ctrl_ai_%s.log", g_dir, ver);
-    char *argv[] = {bin, "-m", (char *)model, "-n", (char *)ver, NULL};
+    char prio_s[8];
+    snprintf(prio_s, sizeof prio_s, "%d", CANARY_PRIO_CTRL_AI_LOAD);
+    char *argv[] = {bin, "-m", (char *)model, "-n", (char *)ver, "-p", prio_s, NULL};
 
     posix_spawnattr_t a;
     posix_spawn_file_actions_t fa;
     posix_spawnattr_init(&a);
-    struct sched_param sp = {.sched_priority = CANARY_PRIO_CTRL_AI};
+    /* load and warm up below the active model (prio.ctrl_ai_load < prio.ctrl_ai), so a
+     * new instance's start-up cannot take CPU from the model in command */
+    struct sched_param sp = {.sched_priority = CANARY_PRIO_CTRL_AI_LOAD};
     posix_spawnattr_setschedpolicy(&a, SCHED_FIFO);
     posix_spawnattr_setschedparam(&a, &sp);
     posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM);
@@ -248,6 +252,26 @@ static int warm_up(const char *ver, int *tries_out)
     return ok >= WARM_OK ? 0 : ETIMEDOUT;
 }
 
+/*
+ * Raise every thread of the instance to prio.ctrl_ai when its shadow starts.
+ * SchedSet(pid, tid, SCHED_FIFO, ...) sets another process's thread:
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/schedset.html
+ * Thread ids start at 1; stop at the first id that does not exist (ESRCH).
+ */
+static int raise_instance(pid_t pid)
+{
+    struct sched_param sp = {.sched_priority = CANARY_PRIO_CTRL_AI};
+    int n = 0;
+    for (int tid = 1; tid <= 8; tid++) {
+        if (SchedSet(pid, tid, SCHED_FIFO, &sp) == -1) {
+            if (errno == ESRCH) break;
+            return errno;
+        }
+        n++;
+    }
+    return n > 0 ? 0 : ESRCH;
+}
+
 static int do_deploy(char *arg)
 {
     char path[PATH_MAX];
@@ -264,6 +288,7 @@ static int do_deploy(char *arg)
     int e = validate_model(path);
     if (e) return e;
 
+    pid_t spawned = -1;
     if (name_exists(ver)) {
         LOGI("model_mgr: %s already running (pid %d), reusing it", ver, (int)instance_pid(ver));
     } else {
@@ -283,7 +308,8 @@ static int do_deploy(char *arg)
             kill(pid, SIGTERM);
             return ETIMEDOUT;
         }
-        LOGI("model_mgr: spawned ctrl_ai %s (pid %d, prio %d) in %d ms", ver, (int)pid, CANARY_PRIO_CTRL_AI, waited);
+        LOGI("model_mgr: spawned ctrl_ai %s (pid %d, prio %d) in %d ms", ver, (int)pid, CANARY_PRIO_CTRL_AI_LOAD, waited);
+        spawned = pid;
     }
     int tries = 0;
     e = warm_up(ver, &tries);
@@ -292,6 +318,14 @@ static int do_deploy(char *arg)
         return e;
     }
     LOGI("model_mgr: %s warm: %d consecutive on-time replies after %d requests", ver, WARM_OK, tries);
+    if (spawned > 0) {
+        e = raise_instance(spawned);
+        if (e) {
+            LOGE("model_mgr: raising %s (pid %d) to prio %d: %s", ver, (int)spawned, CANARY_PRIO_CTRL_AI, strerror(e));
+            return e;
+        }
+        LOGI("model_mgr: %s raised from prio %d to %d for its shadow", ver, CANARY_PRIO_CTRL_AI_LOAD, CANARY_PRIO_CTRL_AI);
+    }
     e = ipc_sup_cmd(CANARY_SUP_CMD_SET_SHADOW, ver);
     if (e) {
         LOGE("model_mgr: SET_SHADOW %s: %s", ver, strerror(e));

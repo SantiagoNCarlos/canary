@@ -23,7 +23,9 @@
  * Test fault until AI-5 lands: SIGUSR1 = hang inside the next request
  * (SIGUSR2 clears it). A crash is `kill -SEGV <pid>`.
  *
- * Usage: ctrl_ai -m <model.cnry> -n <ver> [-N]
+ * Usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio]
+ *   -p: start priority (default and maximum: prio.ctrl_ai). model_mgr starts a
+ *       new instance at prio.ctrl_ai_load and raises it when the shadow starts.
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
@@ -83,14 +85,15 @@ static int load_model(const char *path)
 int main(int argc, char **argv)
 {
     const char *path = NULL, *ver = NULL;
-    int opt, use_ham = 1;
-    while ((opt = getopt(argc, argv, "m:n:N")) != -1) {
+    int opt, use_ham = 1, prio = CANARY_PRIO_CTRL_AI;
+    while ((opt = getopt(argc, argv, "m:n:Np:")) != -1) {
         if (opt == 'm') path = optarg;
+        else if (opt == 'p') prio = atoi(optarg);
         else if (opt == 'n') ver = optarg;
         else if (opt == 'N') use_ham = 0;
     }
     if (path == NULL || ver == NULL || strlen(ver) > 16) {
-        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N]\n");
+        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio]\n");
         return 2;
     }
     log_init("ctrl_ai");
@@ -107,8 +110,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "ctrl_ai: name_attach(%s): %s\n", name, strerror(errno));
         return 1;
     }
-    int r = rt_set_fifo(CANARY_PRIO_CTRL_AI);
-    if (r != 0) fprintf(stderr, "ctrl_ai: SCHED_FIFO %d: %s\n", CANARY_PRIO_CTRL_AI, strerror(r));
+    if (prio < 1 || prio > CANARY_PRIO_CTRL_AI) prio = CANARY_PRIO_CTRL_AI; /* never above the AI priority */
+    int r = rt_set_fifo(prio);
+    if (r != 0) fprintf(stderr, "ctrl_ai: SCHED_FIFO %d: %s\n", prio, strerror(r));
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -145,8 +149,7 @@ int main(int argc, char **argv)
     }
 
     LOGI("ctrl_ai: %s serving %s (%u layers, crc %08x)", ver, name, (unsigned)g_model.n_layers, (unsigned)g_model.crc);
-    fprintf(stderr, "ctrl_ai: model %s (crc %08x) serving %s at prio %d\n", path, (unsigned)g_model.crc, name,
-            CANARY_PRIO_CTRL_AI);
+    fprintf(stderr, "ctrl_ai: model %s (crc %08x) serving %s at prio %d\n", path, (unsigned)g_model.crc, name, prio);
 
     ipc_rxbuf_t msg;
     uint64_t served = 0, twin = 0;
