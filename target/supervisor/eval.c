@@ -322,6 +322,7 @@ static void rollout_done(task_t *tk, int r, int err)
 /* Run the head task for at most *budget AI calls. */
 static void task_run(int *budget)
 {
+    atomic_store(&g_sh->twin_busy, g_qn > 0);
     while (g_qn > 0 && *budget > 0) {
         task_t *tk = &g_q[0];
         slot_t *s = &g_sh->slots[tk->slot];
@@ -487,6 +488,7 @@ static void step(void)
         if (g_shadow >= 0 && td.in_env) shadow_schedule_rollout(&td);
     }
     task_run(&budget);
+    atomic_store(&g_sh->twin_busy, 0);
     shadow_criterion();
     publish();
 }

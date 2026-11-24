@@ -15,7 +15,7 @@
 
 #include <sys/slog2.h>
 
-/* Register "canary_<proc>" (one 4-page buffer). 0 on success. */
+/* Register "canary_<proc>" (one 16-page buffer). 0 on success. */
 int log_init(const char *proc);
 
 extern slog2_buffer_t g_log;

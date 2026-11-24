@@ -20,7 +20,7 @@ int log_init(const char *proc)
     cfg.buffer_set_name = name;
     cfg.verbosity_level = SLOG2_INFO;
     cfg.buffer_config[0].buffer_name = "main";
-    cfg.buffer_config[0].num_pages = 4;
+    cfg.buffer_config[0].num_pages = 16;
     if (slog2_register(&cfg, &g_log, 0) == -1) {
         return -1;
     }

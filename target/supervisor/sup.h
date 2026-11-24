@@ -87,6 +87,7 @@ typedef struct {
     _Atomic int promote_slot; /* -1 none */
     _Atomic int guilty_c_slot; /* rule (c) found this slot guilty, -1 none */
 
+    _Atomic int twin_busy; /* eval thread is running twin work in this wake-up (diagnostics) */
     _Atomic int stop;
 } sup_shared_t;
 

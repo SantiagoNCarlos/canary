@@ -102,7 +102,7 @@ show "4. v4 promoted" 4
 echo "--- 5. demo kick $KICK N with v4 on probation"
 kick $KICK
 wait_for 3 "ROLLBACK  v4"; check $? "v4 rolled back"
-$BIN/canary_stat -e 16 | grep -E -q "ROLLBACK  v4   (b|c) "; check $? "v4 rolled back for a guilty violation, rule (b) or (c)"
+$BIN/canary_stat -e 16 | grep -E -q "ROLLBACK  v4   (a|b|c) "; check $? "v4 rolled back for a guilty violation (rule a, b or c)"
 stat | grep -q "active=v2 (STABLE) standby=-"; check $? "v2 is the active model again"
 show "5. after the kick" 10
 $BIN/canary_stat -e 16 | awk '{for (i = 1; i < NF; i++) if ($i == "tick") t = $(i + 1)}

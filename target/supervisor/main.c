@@ -87,6 +87,8 @@ typedef struct {
     timer_t tid;
     int have_timer;
     uint64_t t0_ns; /* first expiration of the tick timer (absolute) */
+    uint32_t pf_n, prev_guilty;  /* platform faults since the last summary line; last tick's guilty bits */
+    uint64_t pf_late_max, pf_log_tick;
     rt_late_t lat;
 } sup_t;
 
@@ -370,6 +372,16 @@ static void on_tick(sup_t *s)
             m->last_guilty = chk.guilty;
             m->last_guilty_rule = (uint32_t)chk.rule;
         }
+        /* diagnostics: every blamed V1 that starts an episode, in any mode */
+        if ((chk.guilty & CANARY_V_DEADLINE) && !(s->prev_guilty & CANARY_V_DEADLINE)) {
+            LOGW("supervisor: V1 blamed on %s (%s, %s): errno %d, ai_rtt %llu us, woke %llu us late, eval twin %s, "
+                 "tick %llu",
+                 slot_ver(slot), s->ai_cmd ? "commanding" : "SAFE",
+                 m->life == CANARY_LIFE_PROBATION ? "PROBATION" : "STABLE", e, (unsigned long long)(rtt / 1000),
+                 (unsigned long long)(late / 1000), atomic_load(&g_sh.twin_busy) ? "busy" : "idle",
+                 (unsigned long long)m->tick);
+        }
+        s->prev_guilty = chk.guilty;
 
         if (s->ai_cmd) {
             if (chk.viol == 0) {
@@ -378,11 +390,12 @@ static void on_tick(sup_t *s)
                 /* Switch in this very tick: u_safe is applied below. */
                 to_safe(s, chk.viol, chk.guilty, chk.rule);
                 m->ai_fallbacks++;
-                LOGW("supervisor: %s -> SAFE (bits 0x%x, %s, errno %d, u=%f, V=%.1f, ai_rtt %llu us, woke %llu us late) "
+                LOGW("supervisor: %s -> SAFE (bits 0x%x, %s, errno %d, u=%f, V=%.1f, ai_rtt %llu us, woke %llu us late, eval twin %s) "
                      "at tick %llu",
                      slot_ver(slot), chk.viol,
                      chk.guilty ? (chk.rule == RULE_A ? "guilty (a)" : "guilty (b)") : (platform ? "platform fault" : "not blamed"),
                      e, u, m->v_now, (unsigned long long)(rtt / 1000), (unsigned long long)(late / 1000),
+                     atomic_load(&g_sh.twin_busy) ? "busy" : "idle",
                      (unsigned long long)m->tick);
             }
         } else {
@@ -432,9 +445,17 @@ static void on_tick(sup_t *s)
         m->platform_faults++;
         if (platform_why & 1) m->platform_wake++;
         if (platform_why & 2) m->platform_timeout++;
-        LOGW("supervisor: platform fault at tick %llu (woke %llu us late%s): authority as usual, nothing blamed",
-             (unsigned long long)m->tick, (unsigned long long)(late / 1000),
-             (platform_why & 2) ? ", AI deadline fired late" : "");
+        if (late > s->pf_late_max) s->pf_late_max = late;
+        s->pf_n++;
+    }
+    /* one summary line per second at most: at ~850 platform faults per minute
+     * under QEMU, one line each would flood the slog2 buffer */
+    if (s->pf_n && m->tick - s->pf_log_tick >= 100) {
+        LOGW("supervisor: %u platform fault tick(s) up to tick %llu (worst wake-up %llu us late): nothing blamed in them",
+             s->pf_n, (unsigned long long)m->tick, (unsigned long long)(s->pf_late_max / 1000));
+        s->pf_n = 0;
+        s->pf_late_max = 0;
+        s->pf_log_tick = m->tick;
     }
 
     /* 8. metrics, then wake the eval thread with this tick's snapshot */
