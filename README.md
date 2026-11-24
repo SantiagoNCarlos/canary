@@ -92,6 +92,8 @@ by a timeout, so it is safe to drive from scripts and CI.
 | `tests/` | host tests and on-target test scripts |
 | `docs/` | architecture, codelab, evidence |
 
+How the whole system works (processes, the 10 ms tick, blame rules, model states, safety vs. availability): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## QNX features used
 
 Filled in as features land (requirement `QNX-2`).

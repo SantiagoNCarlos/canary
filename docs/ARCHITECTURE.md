@@ -1,0 +1,95 @@
+# Canary architecture
+
+Canary lets an untrusted AI controller be replaced while the machine keeps running. A new model first runs **in shadow**: it computes, but its output is never applied. If it behaves, it is **promoted** and put **on probation**. If it misbehaves on probation, it is **rolled back** to the previous model within the same 10 ms control period. A verified LQR controller (`ctrl_safe`) is always computed alongside and takes over whenever the AI cannot be trusted. Everything runs as separate QNX 8.0 processes. The demo plant is a simulated inverted pendulum on a cart.
+
+## Processes and who talks to whom
+
+All processes use `SCHED_FIFO`; a higher number means higher priority.
+
+```
+           shared memory (state)              shared memory (metrics, events)
+ plant_sim ─────────────────────► supervisor ──────────────────► telemetry ── UDP ──► dashboard
+ (60, simulated world)            main 55 / eval 25                 (10)                (Mac)
+     ▲                              │  │  │
+     │ u_applied                    │  │  └── MsgSend: u = ? (twin + live checks) ──► ctrl_ai <shadow> (20)
+ actuator_drv ◄── MsgSend: u ───────┘  ├───── MsgSend: u = ? ────────────────────► ctrl_ai <active> (20)
+ (58, the only path to the actuator)   └───── MsgSend: u = ? ────────────────────► ctrl_safe (50, LQR)
+                                       ▲
+     shell: echo ... > /dev/canary/*   │ lifecycle commands (deploy, rollback)
+                  model_mgr (30) ──────┘   spawns ctrl_ai instances; serves /dev/canary
+                  ham (QNX High Availability Manager): restarts a ctrl_ai that dies or stops beating
+```
+
+- **One process per model version**, e.g. `ctrl_ai v2` and `ctrl_ai v4`. Each instance runs at priority 20, below everything on the control path. Its channel uses fixed priority, so a hung model keeps spinning at 20 and never at the supervisor's 55.
+- **Every request has a deadline.** It is a QNX `MsgSend` with `TimerTimeout`: 2 ms for `ctrl_safe`, 3 ms for the AI, 2 ms for the actuator. When the deadline expires, the call returns and the supervisor carries on in the same tick.
+- **The supervisor has two threads.**
+  - The **main thread** (55) runs the 10 ms loop and makes every decision about who commands.
+  - The **eval thread** (25) does slow work: judging the shadow, digital-twin simulations ("rollouts"), and re-opening connections to restarted instances.
+  - They share no lock. The main thread passes snapshots and wakes the eval thread with a pulse; the eval thread posts results as single atomic words.
+
+## One 10 ms tick
+
+1. A periodic timer pulse wakes the main thread. It measures how late it woke up (see V1 below).
+2. It reads the plant state x = [cart position, cart speed, pole angle, pole angular speed] from shared memory.
+3. It asks `ctrl_safe` for `u_safe` (deadline 2 ms; if that fails, it uses its own copy of the LQR law).
+4. It asks the active AI for `u_ai` (deadline 3 ms).
+5. It checks `u_ai` (rules below) and decides **authority**: who commands this tick. If the AI fails any check, `u_safe` is applied in this same tick.
+6. It decides **blame**: whether the failure counts against the model. On probation, a blamed failure rolls the model back now.
+7. It sends the chosen force to `actuator_drv` (deadline 2 ms).
+8. It publishes metrics and events in shared memory and wakes the eval thread.
+
+The worst case is bounded by design: 2 + 3 + 2 ms of deadlines, plus bookkeeping, is less than 10 ms.
+
+## The checks, authority and blame
+
+V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR design). Two sets are defined from it:
+
+- **R**, the recoverable set: V ≤ c_roa = 351. This is the largest level from which the LQR was shown in simulation to bring the pendulum back.
+- **E**, the operating envelope: V ≤ c_max = 281 (80 % of c_roa), |angle| ≤ 0.35 rad and |x| ≤ 2 m.
+
+**Authority rule.** Outside E, `ctrl_safe` always commands. Inside E, the AI commands only if its output passes all checks. After any failure, control returns to the AI only after 1 s of valid outputs close to upright (V < 20.5).
+
+**Blame** decides shadow rejection and probation rollback. It counts only failures the AI caused.
+
+**Rule (a): V1, V2 and V3.**
+
+| Check | Fails when | Blamed | Example |
+| --- | --- | --- | --- |
+| V1 deadline | the AI does not answer within 3 ms, or its process is gone | at once, unless the tick is a **platform fault**: the supervisor itself woke > 2 ms late (`qemu` profile; `hw` profile 200 µs), or the 3 ms deadline fired that late | a hung model: blamed in the same tick. QEMU stalls the virtual CPU and the supervisor wakes 4 ms late: the AI's miss is not blamed |
+| V2 range | the output is NaN, infinite or beyond ±10 N | always | a model outputs NaN |
+| V3 rate | the output jumps by more than 4 N from the previous command | only if the jump exceeds the LQR's own jump in that tick by more than 4 N | during a 16 N kick the LQR moves ~3.5 N per tick: a model moving 5 N is not blamed, a model jumping 20 N is |
+
+**Rule (b): V4, the one-step envelope check.** The supervisor predicts x one tick ahead with the plant model. V4 fails when the AI's prediction leaves E. It is blamed only if the state was inside E and `u_safe`'s prediction would have stayed inside. *Example:* v4 near the edge of E after a kick pushes out while the LQR would have held: blamed. Both actions leave E because the kick already threw the state: not blamed.
+
+**Rule (c): judgement of an excursion.** When x leaves E, the eval thread runs two 1 s simulations from that state: one with the AI and one with the LQR. A run fails if it hits the physical limits or ends outside R. The AI is guilty only if its run fails and the LQR's does not. If both fail, the state was unrecoverable and it is logged as an incident. The verdict arrives 4–5 ticks later; meanwhile `ctrl_safe` already commands. *Example:* the 16 N demo kick with v4 in command: the LQR recovers in simulation and v4 does not, so v4 is guilty and rolled back.
+
+## Model states
+
+```
+ deploy ──► SHADOW ──(10 s window passed)──► PROBATION ──(20 s, nothing blamed)──► STABLE
+              │                                  │                                   │
+        (blamed failure, or                (blamed failure)                  (a newer model is
+         twin rollouts < 95 %)                   ▼                            promoted: it becomes
+              ▼                          ROLLBACK: the previous               the hot standby)
+          REJECTED                       model is active again
+                                         (or ctrl_safe if there is none)
+```
+
+- **Deploy** (`echo .../v4.cnry > /dev/canary/deploy`). `model_mgr` checks the file (format, sizes, CRC) and starts a `ctrl_ai` process at priority 15, below the active model. It warms the instance up (5 replies in a row within the deadline), raises it to 20, and asks the supervisor to shadow it.
+- **Shadow.** Every tick the shadow's output for the real state goes through the same checks, without being applied. Every 0.5 s a 2 s twin rollout from a slightly perturbed state must stay in E. The model passes after 10 s with at least 10 rollouts, at least 95 % of them good, and no blamed failure. Any blamed failure rejects it at once.
+- **Promotion** swaps the active model between two ticks. The old model stays connected as a hot standby.
+- **Probation** lasts 20 s. A blamed failure rolls back to the standby: in the same tick for (a) and (b), in the tick the verdict arrives for (c). An unblamed excursion, such as a kick a good model handles, does not roll back.
+- **Manual rollback:** `echo 1 > /dev/canary/rollback`. Status at any time: `cat /dev/canary/status`.
+
+## What guarantees what
+
+- **Safety is the supervisor's job, every 10 ms.**
+  - Every AI request has a deadline, and a late, missing or invalid answer hands that very tick to `ctrl_safe`.
+  - Nothing the AI does can delay this. It runs at a lower fixed priority, in its own address space, and talks only through bounded message passing.
+- **Availability is HAM's job, in seconds.**
+  - HAM restarts an AI instance that crashes. It also restarts one whose heartbeat stops; the minimum heartbeat period is 1 s, so a hang is detected after about 2 s.
+  - HAM then notifies the supervisor by pulse, and the eval thread re-opens the connection.
+  - HAM is not on the safety path: during those seconds `ctrl_safe` commands.
+  - Measured on QEMU: switch to `ctrl_safe` in the same tick, restart after a crash in 85 ms, after a hang in 2.0 s.
+
+**Limit of rule (b).** It uses the plant model's one-step prediction. In this simulation that prediction is exact, because the plant and the supervisor's twin share the same code. With a real plant it would carry model error (parameters, friction, actuation delay), and (b) would need a margin sized to the measured prediction error.
