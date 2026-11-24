@@ -262,7 +262,7 @@ static void on_tick(sup_t *s)
 {
     canary_sup_metrics_t *m = &s->m;
     const uint64_t wake = rt_now_ns();
-    uint64_t rtt;
+    uint64_t rtt = 0;
     const uint64_t late = wake_lateness(s, wake);
     late_hist(m, late);
     int platform = late > PLATFORM_LATE_NS;
@@ -378,9 +378,12 @@ static void on_tick(sup_t *s)
                 /* Switch in this very tick: u_safe is applied below. */
                 to_safe(s, chk.viol, chk.guilty, chk.rule);
                 m->ai_fallbacks++;
-                LOGW("supervisor: %s -> SAFE (bits 0x%x, %s, errno %d, u=%f, V=%.1f) at tick %llu", slot_ver(slot),
-                     chk.viol, chk.guilty ? (chk.rule == RULE_A ? "guilty (a)" : "guilty (b)") : "not blamed", e, u,
-                     m->v_now, (unsigned long long)m->tick);
+                LOGW("supervisor: %s -> SAFE (bits 0x%x, %s, errno %d, u=%f, V=%.1f, ai_rtt %llu us, woke %llu us late) "
+                     "at tick %llu",
+                     slot_ver(slot), chk.viol,
+                     chk.guilty ? (chk.rule == RULE_A ? "guilty (a)" : "guilty (b)") : (platform ? "platform fault" : "not blamed"),
+                     e, u, m->v_now, (unsigned long long)(rtt / 1000), (unsigned long long)(late / 1000),
+                     (unsigned long long)m->tick);
             }
         } else {
             /* SUP-4 hysteresis: valid outputs AND V(x) < c_in (< c_max) for T_recover ticks */
