@@ -89,3 +89,27 @@ Runs 2 and 3, and the 5 minutes at rest, had no such case. The likely cause is c
 
 This is not confirmed. The SAFE log line now carries the AI RTT and the tick's lateness (after `1619f93`) to diagnose the next case. Possible mitigations: let the warm-up use a lower-priority path, or keep `v1_blame_ticks` = 2 as a fallback.
 
+
+## V1 investigation: does a new instance's start-up steal CPU? (2026-11-24, night)
+
+- **Hypothesis (human):** the deploy starts the new instance at prio 20, the same as the active model, and its initialization takes CPU from v2.
+- **Change (`3f69e14`):** `model_mgr` spawns a new `ctrl_ai` at `prio.ctrl_ai_load` = 15 and warms it up at 15. Just before `SET_SHADOW`, it raises every thread to 20 with `SchedSet()`. Checked with `pidin`: prio 20 after the raise. A reused instance is not touched.
+- **Before the change:** the unexplained case did not happen during a spawn. In that run the v4 deploy *reused* the instance started 40 s earlier; the miss came 1.01 s into the shadow, on the tick a twin rollout started.
+
+20 runs of `DEPLOY=1 test_sup56.sh` with the change:
+
+| Batch | Result | V1 blamed on a STABLE model during a deploy | V1 blamed elsewhere |
+| --- | --- | --- | --- |
+| 1 (`3f69e14`, old logging) | 8 × 17/17, 1 × 16/17, 1 × 10/17 | 0 | **1: v2 on probation, rolled back by (a) V1** at tick 3100, 65 ticks (0.65 s) after its promotion. No deploy and no shadow were running; v2 was still in SAFE, recovering. RTT and lateness are not known: that path did not log them, and the per-tick platform-fault lines (~850/min) had overwritten the slog2 buffer |
+| 2 (`823ebc0`, new logging) | 10 × 17/17 | 0 | 0 |
+
+The other non-17/17 run in batch 1 was v4 rolled back by (a) V3 instead of (b)/(c). It was a correct blame on the bad model; the test now accepts (a), (b) or (c).
+
+**Conclusion.** No V1 was seen on a STABLE model during a deploy in 20 runs, but the one false rollback happened with no deploy at all. So the spawn hypothesis does not explain it, and no rule was changed. Every blamed V1 is now logged, in any mode, with errno, AI RTT, tick lateness, mode/probation and whether the eval thread was running twin work. Platform faults are summarized once per second, and the slog2 buffer is 16 pages. The next occurrence will carry the data.
+
+**Over all 35 runs since the V1 change: 2 unexplained V1 blames on a good model, 1 of them a false rollback (about 3 %).**
+
+**How v4 was blamed in those 20 runs:**
+
+- on probation with 16 N: (c) 11, (b) 8, (a) V3 1;
+- in shadow with 22 N: (c) 20/20.
