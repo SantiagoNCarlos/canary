@@ -70,7 +70,9 @@ static void self_checks(void)
     r = rules_check(&cp, 0, 0, NAN, 0.0, zero, 0.0);
     CHECK(r.viol == RULES_V_RANGE && r.guilty == RULES_V_RANGE && r.rule == RULE_A, "V2 guilty (a)");
     r = rules_check(&cp, 0, 0, 5.0, 0.0, zero, 0.0);
-    CHECK((r.guilty & RULES_V_RATE) && r.rule == RULE_A, "V3 guilty (a)");
+    CHECK((r.guilty & RULES_V_RATE) && r.rule == RULE_A, "V3 spike with u_safe steady: guilty (a)");
+    r = rules_check(&cp, 0, 0, 5.0, 0.0, zero, 4.5);
+    CHECK((r.viol & RULES_V_RATE) && !(r.guilty & RULES_V_RATE), "V3 when u_safe jumps too: authority, not blamed");
     r = rules_check(&cp, 0, 0, rules_lqr(zero), 0.0, zero, 0.0);
     CHECK(r.viol == 0 && r.guilty == 0 && r.rule == RULE_NONE, "LQR at 0 is valid");
 

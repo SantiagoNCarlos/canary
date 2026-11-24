@@ -84,8 +84,13 @@ rules_check_t rules_check(const cp_params_t *cp, int err, int late_ticks, double
     }
     if (fabs(u - u_prev) > CANARY_ENVELOPE_DU_MAX) {
         r.viol |= RULES_V_RATE;
-        r.guilty |= RULES_V_RATE;
-        r.rule = RULE_A;
+        /* (a) for V3, counterfactual like (b): a disturbance makes any good
+         * controller jump (the LQR moves ~3-4 N per tick during a 16 N kick);
+         * blame the AI only if u_safe stayed within du_max of u_prev */
+        if (fabs(u_safe - u_prev) <= CANARY_ENVELOPE_DU_MAX) {
+            r.guilty |= RULES_V_RATE;
+            r.rule = RULE_A;
+        }
     }
     int in_env = rules_in_env(x);
     if (!predict_in_env(cp, x, u)) {

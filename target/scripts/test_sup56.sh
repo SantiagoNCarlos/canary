@@ -4,9 +4,9 @@
 #
 #   start: ctrl_ai v2, v3, v4 running, no active model (ctrl_safe commands)
 #   1. v3 in shadow                      -> REJECTED (twin rollouts / guilty)
-#   1b. v4 in shadow, kick 22 N at +3 s -> x leaves E, rule (c) GUILTY
-#                                           (ctrl_safe recovers, v4 would not):
-#                                           v4 rejected by rule (c)
+#   1b. v4 in shadow, kick 22 N at +3 s -> v4 guilty: rule (c) when x leaves E
+#                                           (ctrl_safe recovers, v4 would not), or
+#                                           rule (b) one tick earlier: rejected
 #   2. v2 in shadow, kick 22 N at +4 s   -> x leaves E, rule (c) NOT_GUILTY,
 #                                           v2 still promoted (PROBATION)
 #   3. v2 on probation, kicks 16 N, 22 N -> no rollback; v2 becomes STABLE
@@ -69,8 +69,8 @@ echo "--- 1b. v4 in shadow (ctrl_safe commands), kick $BIG N at +3 s"
 shadow v4
 sleep 3
 kick $BIG
-wait_for 3 "VERDICT   v4   rule (c): GUILTY"; check $? "kick during the v4 shadow: rule (c) GUILTY"
-wait_for 2 "shadow: v4 REJECTED"; check $? "v4 rejected in shadow"
+wait_for 3 "shadow: v4 REJECTED"; check $? "v4 rejected in shadow"
+$BIN/canary_stat -e 16 | grep -E -q "REJECT    v4   (b|c) "; check $? "kick during the v4 shadow: v4 guilty by rule (b) or (c)"
 show "1b. v4" 4
 sleep 4
 

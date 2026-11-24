@@ -8,8 +8,9 @@
  *
  * Authority: outside E ctrl_safe always commands. Blame (what counts against a
  * model for shadow rejection and probation rollback):
- *   (a) V1 deadline, V2 range, V3 rate: always (a timeout only after
- *       v1_blame_ticks consecutive late ticks, see rules_check)
+ *   (a) V1 deadline, V2 range, V3 rate: always, except that a timeout counts
+ *       only after v1_blame_ticks consecutive late ticks and a rate violation
+ *       only if u_safe did not jump by more than du_max as well (rules_check)
  *   (b) V4: only if x_k is in E, the AI's one-step prediction leaves E and the
  *       one-step prediction with u_safe does not (counterfactual)
  *   (c) when x_k leaves E: twin rollouts from x_k with the AI and with the LQR;
