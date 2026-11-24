@@ -41,6 +41,13 @@
     "port": 5555,
     "rate_hz": 50
   },
+  "ham": {
+    "_comment": "HAM-1: ctrl_ai heartbeat. HAM's minimum period is HAMHBEATMIN = 1 s (<ha/ham.h>).",
+    "hb_period_ms": 1000,
+    "beat_every_ms": 250,
+    "miss_low": 1,
+    "miss_high": 2
+  },
   "lqr": {
     "Q": [
       1.0,

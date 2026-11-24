@@ -28,4 +28,4 @@ require_target() {
 }
 
 # Process names managed by canary_start.sh / canary_stop.sh.
-CANARY_PROCS="plant_sim actuator_drv ctrl_safe supervisor telemetry model_mgr blackbox ctrl_ai"
+CANARY_PROCS="plant_sim actuator_drv ctrl_safe supervisor telemetry model_mgr blackbox ctrl_ai ham"

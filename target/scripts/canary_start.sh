@@ -12,6 +12,11 @@ mkdir -p $LOG
 # Optional extra arguments, e.g. PLANT_ARGS="-t 0.3" SUP_ARGS="-a v2"
 PLANT_ARGS=${PLANT_ARGS:-}
 SUP_ARGS=${SUP_ARGS:-}
+# AI="v2 v4": start one ctrl_ai instance per model in $DIR/models (until
+# model_mgr, MM-2, spawns them).
+AI=${AI:-}
+# hamctrl and ctrl_ai find libham.so.2 here (HAM is deployed, not in the image).
+export LD_LIBRARY_PATH=$DIR/lib:${LD_LIBRARY_PATH:-/proc/boot:/lib:/usr/lib}
 
 launch() {
     name=$1; shift
@@ -32,9 +37,29 @@ wait_name() {
     waitfor /dev/name/local/$1 3 >/dev/null 2>&1 || echo "warning: $1 did not appear"
 }
 
+# HAM first: ctrl_ai instances self-attach to it (HAM-1).
+if [ -x $BIN/ham ]; then
+    if pidin -p ham 2>/dev/null | grep -q ham; then
+        echo "ham already running"
+    else
+        nohup $BIN/ham -t shortabs </dev/null >$LOG/ham.log 2>&1 &
+        echo "started ham (pid $!)"
+        waitfor /proc/ham 3 >/dev/null 2>&1 || echo "warning: /proc/ham did not appear"
+    fi
+fi
+
 launch plant_sim $PLANT_ARGS;    [ -x $BIN/plant_sim ]    && wait_name canary/plant
 launch actuator_drv; [ -x $BIN/actuator_drv ] && wait_name canary/actuator
 launch ctrl_safe;    [ -x $BIN/ctrl_safe ]    && wait_name canary/ctrl_safe
+for v in $AI; do
+    if [ -e /dev/name/local/canary/ai/$v ]; then
+        echo "ctrl_ai $v already running"
+    else
+        nohup $BIN/ctrl_ai -m $DIR/models/$v.cnry -n $v </dev/null >$LOG/ctrl_ai_$v.log 2>&1 &
+        echo "started ctrl_ai $v (pid $!)"
+        wait_name canary/ai/$v
+    fi
+done
 launch supervisor $SUP_ARGS;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
 launch telemetry
 exit 0

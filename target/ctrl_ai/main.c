@@ -14,12 +14,23 @@
  * at 20 (QNX-3), and without _NTO_CHF_UNBLOCK, so the supervisor's
  * TimerTimeout always unblocks it (docs/evidence/2026-11-23_sup2_hang.md).
  *
- * Usage: ctrl_ai -m <model.cnry> -n <ver>
+ * HAM (HAM-1, ham_hb.c): the instance self-attaches to HAM as canary_ai_<ver>
+ * and heartbeats from the same thread that serves requests (driven by a
+ * periodic pulse on the service channel), so a model stuck inside a request
+ * stops the heartbeat; HAM then kills and restarts it. If HAM is not running
+ * the instance still serves, without liveness monitoring (-N skips HAM).
+ *
+ * Test fault until AI-5 lands: SIGUSR1 = hang inside the next request
+ * (SIGUSR2 clears it). A crash is `kill -SEGV <pid>`.
+ *
+ * Usage: ctrl_ai -m <model.cnry> -n <ver> [-N]
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,15 +39,23 @@
 
 #include "canary_msg.h"
 #include "cnry.h"
+#include "ham_hb.h"
 #include "ipc.h"
 #include "log.h"
 #include "params.h"
 #include "rt.h"
 
 #define MAX_FILE (256 * 1024)
+#define BEAT_PULSE (_PULSE_CODE_MINAVAIL + 2)
 
 static uint8_t g_file[MAX_FILE];
 static cnry_model_t g_model;
+static volatile sig_atomic_t g_hang;
+
+static void on_fault(int sig)
+{
+    g_hang = (sig == SIGUSR1);
+}
 
 static int load_model(const char *path)
 {
@@ -64,13 +83,14 @@ static int load_model(const char *path)
 int main(int argc, char **argv)
 {
     const char *path = NULL, *ver = NULL;
-    int opt;
-    while ((opt = getopt(argc, argv, "m:n:")) != -1) {
+    int opt, use_ham = 1;
+    while ((opt = getopt(argc, argv, "m:n:N")) != -1) {
         if (opt == 'm') path = optarg;
         else if (opt == 'n') ver = optarg;
+        else if (opt == 'N') use_ham = 0;
     }
     if (path == NULL || ver == NULL || strlen(ver) > 16) {
-        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver>\n");
+        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N]\n");
         return 2;
     }
     log_init("ctrl_ai");
@@ -89,6 +109,41 @@ int main(int argc, char **argv)
     }
     int r = rt_set_fifo(CANARY_PRIO_CTRL_AI);
     if (r != 0) fprintf(stderr, "ctrl_ai: SCHED_FIFO %d: %s\n", CANARY_PRIO_CTRL_AI, strerror(r));
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_fault;
+    sigaction(SIGUSR1, &sa, NULL);
+    sigaction(SIGUSR2, &sa, NULL);
+
+    /* Heartbeat tick on the service channel itself (see the header). */
+    timer_t beat_timer;
+    int beat_coid = -1;
+    if (use_ham) {
+        char exe[PATH_MAX], model[PATH_MAX], line[3 * PATH_MAX];
+        if (realpath(argv[0], exe) == NULL || realpath(path, model) == NULL) {
+            fprintf(stderr, "ctrl_ai: realpath: %s\n", strerror(errno));
+            return 1;
+        }
+        /* HAM spawns this full command line on a restart (ham_action_restart). */
+        snprintf(line, sizeof line, "%s -m %s -n %s", exe, model, ver);
+        int h = ham_hb_attach(ver, line, (uint64_t)CANARY_HAM_HB_PERIOD_MS * 1000000u, CANARY_HAM_MISS_LOW,
+                              CANARY_HAM_MISS_HIGH);
+        if (h < 0) {
+            fprintf(stderr, "ctrl_ai: HAM not available (%s), running without liveness monitoring\n",
+                    strerror(errno));
+            LOGW("ctrl_ai: HAM not available: %s", strerror(errno));
+        } else {
+            fprintf(stderr, "ctrl_ai: attached to HAM as canary_ai_%s%s\n", ver, h == 1 ? " (restarted)" : "");
+            if (rt_periodic_pulse_timer(chid, BEAT_PULSE, CANARY_PRIO_CTRL_AI,
+                                        (uint64_t)CANARY_HAM_BEAT_EVERY_MS * 1000000u, &beat_timer, &beat_coid) != 0) {
+                fprintf(stderr, "ctrl_ai: heartbeat timer: %s\n", strerror(errno));
+                return 1;
+            }
+            ham_hb_beat();
+        }
+    }
+
     LOGI("ctrl_ai: %s serving %s (%u layers, crc %08x)", ver, name, (unsigned)g_model.n_layers, (unsigned)g_model.crc);
     fprintf(stderr, "ctrl_ai: model %s (crc %08x) serving %s at prio %d\n", path, (unsigned)g_model.crc, name,
             CANARY_PRIO_CTRL_AI);
@@ -98,17 +153,28 @@ int main(int argc, char **argv)
     while (!*stop) {
         rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
         if (rcvid == -1) continue;
-        if (ipc_handle_system(rcvid, &msg) || rcvid == 0) continue;
+        if (ipc_handle_system(rcvid, &msg)) continue;
+        if (rcvid == 0) {
+            if (msg.pulse.code == BEAT_PULSE) ham_hb_beat();
+            continue;
+        }
         if (msg.type != CANARY_MSG_CTRL_REQ) {
             MsgError(rcvid, ENOSYS);
             continue;
         }
         const canary_ctrl_req_t *req = (const canary_ctrl_req_t *)&msg;
+        if (g_hang) {
+            /* Deliberate hang: no reply, and no heartbeat either. */
+            LOGW("ctrl_ai: %s hanging on request %u", ver, (unsigned)req->seq);
+            while (g_hang && !*stop) {
+            }
+        }
         canary_ctrl_rep_t rep = {0, req->seq, cnry_eval(&g_model, req->x)};
         MsgReply(rcvid, EOK, &rep, sizeof rep);
         served++;
         if (req->flags & CANARY_CTRL_F_TWIN) twin++;
     }
+    ham_hb_detach(); /* clean stop: HAM must not restart us */
     name_detach(att, 0);
     LOGI("ctrl_ai: %s stopped after %llu requests (%llu twin)", ver, (unsigned long long)served,
          (unsigned long long)twin);

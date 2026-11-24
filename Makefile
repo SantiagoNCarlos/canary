@@ -24,6 +24,14 @@ QCFLAGS  := $(CSTD) -D_QNX_SOURCE $(WARN) -O2 -g -Icommon -Itarget/lib
 HCFLAGS  := $(CSTD) -D_DEFAULT_SOURCE $(WARN) -O2 -g -Icommon
 LDLIBS   := -lm
 TLDLIBS  := -lm -lslog2 -lsocket
+# HAM (com.qnx.qnx800.target.os_services.ham) is not in the QEMU image: `make
+# deploy` copies ham, hamctrl and libham.so.2 from the SDP into $(CANARY_DIR)
+# on every deploy (/data is reset on each QEMU boot), and binaries that use
+# libham find it through this runpath.
+CANARY_DIR ?= /data/canary
+HAM_SDP  := $(HOME)/qnx800/target/qnx/x86_64
+HAM_FILES := $(HAM_SDP)/usr/sbin/ham $(HAM_SDP)/usr/sbin/hamctrl $(HAM_SDP)/usr/lib/libham.so.2
+HAM_LDLIBS := -lham -Wl,-rpath,$(CANARY_DIR)/lib
 
 BUILD    := build
 TBUILD   := $(BUILD)/x86_64
@@ -64,9 +72,12 @@ target: $(TBINS)
 define APP_RULE
 $(TBUILD)/$(1): $(wildcard target/$(1)/*.c) $(wildcard target/$(1)/*.h) $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
 	@mkdir -p $(TBUILD)
-	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $$@ $(wildcard target/$(1)/*.c) $(COMMON_SRC) $(TLIB_SRC) $(TLDLIBS)
+	source $(QNX_ENV) >/dev/null && $(QCC) $(QCFLAGS) -o $$@ $(wildcard target/$(1)/*.c) $(COMMON_SRC) $(TLIB_SRC) $$(TLDLIBS)
 endef
 $(foreach a,$(APPS),$(eval $(call APP_RULE,$(a))))
+
+# Processes that talk to HAM (HAM-1): ctrl_ai self-attaches with a heartbeat.
+$(TBUILD)/ctrl_ai: TLDLIBS += $(HAM_LDLIBS)
 
 $(TBUILD)/%: target/tools/%.c $(COMMON_SRC) $(COMMON_HDR) $(TLIB_SRC) $(TLIB_HDR)
 	@mkdir -p $(TBUILD)
@@ -103,7 +114,7 @@ check-target:
 	@scripts/check_target.sh
 
 deploy: target
-	@scripts/deploy.sh $(TBINS)
+	@HAM_FILES="$(HAM_FILES)" scripts/deploy.sh $(TBINS)
 
 start:
 	@scripts/start.sh
