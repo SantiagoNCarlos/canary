@@ -45,6 +45,22 @@ HAM is not part of the QEMU image: install `com.qnx.qnx800.target.os_services.ha
 the SDP (QNX Software Center); `make deploy` then copies `ham`, `hamctrl` and
 `libham.so.2` to `/data/canary` on every deploy, and `make start` starts `ham` first.
 
+Model lifecycle from the QNX shell (`model_mgr` serves `/dev/canary`):
+
+```sh
+cat /dev/canary/status                                # modes, models, shadow score, events
+echo /data/canary/models/v4.cnry > /dev/canary/deploy # validate, spawn ctrl_ai v4, shadow it
+echo 16 > /dev/canary/kick                            # 16 N for 100 ms ("<N> [ms]")
+echo 1 > /dev/canary/rollback                         # manual rollback of the active model
+echo "v4 hang" > /dev/canary/fault                    # hang | clear | crash
+cat /dev/canary/config                                # deadlines and thresholds
+```
+
+A deployed model is evaluated in shadow for 10 s (live checks plus digital-twin rollouts),
+promoted atomically between two ticks, kept on probation for 20 s, and rolled back to the
+previous model in the same tick if it commits a violation that is its own fault (section 4.5
+of the brief: authority vs. blame).
+
 Demo models and calibration: `make models` (v2, v3, v4 into `build/models/`),
 `make kick-sweep` (demo kick, plot in `docs/evidence/`).
 
@@ -55,6 +71,7 @@ make run BIN=plant_sim T=10 ARGS="-t 0.05 -n 120" | host/.venv/bin/python tests/
 ssh qnx sh /data/canary/scripts/test_sup2_hang.sh       # AI hang -> ctrl_safe in the same tick
 ssh qnx sh /data/canary/scripts/test_sup3_faults.sh     # V1-V4 validation and recovery hysteresis
 ssh qnx sh /data/canary/scripts/test_ham1.sh            # HAM restarts a crashed / hung ctrl_ai
+ssh qnx DEPLOY=1 sh /data/canary/scripts/test_sup56.sh  # shadow, promotion, probation, rollback via /dev/canary
 ```
 
 > QEMU emulates x86 on Apple Silicon (TCG), so the 10 ms timer jitters by about
@@ -87,6 +104,11 @@ Filled in as features land (requirement `QNX-2`).
 | Custom channel flags via `ChannelCreate` + `dispatch_create_channel` (no `_NTO_CHF_UNBLOCK`, optional `_NTO_CHF_FIXED_PRIORITY`) | `ipc_server_attach()` | with `_NTO_CHF_UNBLOCK` (the `name_attach` default) a hung server keeps its REPLY-blocked client blocked forever, defeating the deadline | `test_sup2_hang.sh -U` reproduces the failure (plant CRASHED) |
 | Shared memory + lock-free seqlock (`shm_open` / `mmap`) | `common/canary_shm.h`, `plant_sim`, `supervisor`, `telemetry` | readers never block the 100 Hz writers | `canary_stat` |
 | `slog2` logging | `target/lib/log.c` | event logs from inside the real-time loop without blocking I/O | `make logs` |
+| Two threads with explicit priorities (`pthread_attr_setinheritsched(PTHREAD_EXPLICIT_SCHED)`, `SCHED_FIFO` 55 and 25) | `target/supervisor/main.c`, `eval.c` | twin rollouts and rule (c) verdicts never delay the 10 ms loop; the eval thread runs below everything on the control path | `test_sup56.sh`: `loop_max` and AI misses in `cat /dev/canary/status` |
+| Private channel + `MsgSendPulse` between the threads, no mutex (`ChannelCreate(_NTO_CHF_PRIVATE)`, `ConnectAttach(_NTO_SIDE_CHANNEL)`) | `eval_start()` in `target/supervisor/eval.c` | the 10 ms loop wakes the eval thread without blocking (pulses are non-blocking) and never waits on a lock held by a prio-25 thread | `test_sup56.sh` |
+| Resource manager (`resmgr_attach`, `iofunc_*`, `dispatch_*`) | `target/model_mgr/main.c` | `/dev/canary/{status,deploy,rollback,kick,fault,config}`: the whole lifecycle from a shell with `cat`/`echo`, permissions from the path manager | `ls -l /dev/canary`, `DEPLOY=1 test_sup56.sh` |
+| `posix_spawn` with `POSIX_SPAWN_SETSCHEDULER` / `SETSCHEDPARAM` | `spawn_instance()` in `model_mgr` | a deployed model starts as its own process, directly at `SCHED_FIFO` 20 | `pidin -p ctrl_ai -F "%a %p %N"` |
+| `ConnectServerInfo()` | `instance_pid()` in `model_mgr` | finds the pid serving `canary/ai/<ver>` even after HAM restarted it under a new pid (fault injection) | `echo "v2 crash" > /dev/canary/fault` |
 | High Availability Manager (`ham_attach_self`, `ham_heartbeat`, `ham_condition`, `ham_action_restart`, `ham_action_notify_signal`) | `target/ctrl_ai/ham_hb.c`; `ham`/`libham` deployed from the SDP by `make deploy` | a crashed or hung AI instance comes back without anyone touching it (the supervisor already fell back to `ctrl_safe` in the same tick) | `target/scripts/test_ham1.sh`, `docs/evidence/2026-11-23_ham1.md` |
 
 ## License

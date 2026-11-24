@@ -12,8 +12,9 @@ mkdir -p $LOG
 # Optional extra arguments, e.g. PLANT_ARGS="-t 0.3" SUP_ARGS="-a v2"
 PLANT_ARGS=${PLANT_ARGS:-}
 SUP_ARGS=${SUP_ARGS:-}
-# AI="v2 v4": start one ctrl_ai instance per model in $DIR/models (until
-# model_mgr, MM-2, spawns them).
+# AI="v2 v4": start one ctrl_ai instance per model in $DIR/models before the
+# supervisor (for SUP_ARGS="-a v2"); later models go through
+# `echo $DIR/models/<ver>.cnry > /dev/canary/deploy` (model_mgr spawns them).
 AI=${AI:-}
 # hamctrl and ctrl_ai find libham.so.2 here (HAM is deployed, not in the image).
 export LD_LIBRARY_PATH=$DIR/lib:${LD_LIBRARY_PATH:-/proc/boot:/lib:/usr/lib}
@@ -61,5 +62,7 @@ for v in $AI; do
     fi
 done
 launch supervisor $SUP_ARGS;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
+# /dev/canary (MM-1): deploy, rollback, kick, fault, status, config
+launch model_mgr; [ -x $BIN/model_mgr ] && { waitfor /dev/canary/status 3 >/dev/null 2>&1 || echo "warning: /dev/canary did not appear"; }
 launch telemetry
 exit 0
