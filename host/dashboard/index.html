@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canary dashboard</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --mute:#6b7480; --line:#e3e6ea;
+          --ai:#1f9d55; --prob:#2f6fd6; --safe:#e07b00; --bad:#c9342f; --shadow:#8a8f98; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  #mode { font-size:26px; font-weight:700; padding:6px 18px; border-radius:10px; color:#fff; min-width:280px; text-align:center; }
+  .who { color:var(--mute); }
+  .who b { color:var(--ink); }
+  main { display:grid; grid-template-columns: 1.1fr 1fr; gap:14px; padding:14px 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card h2 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); font-weight:600; }
+  canvas { width:100%; display:block; }
+  #counters { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; }
+  .k { background:var(--bg); border-radius:8px; padding:6px 8px; }
+  .k .v { font-size:20px; font-weight:700; }
+  .k .l { font-size:11px; color:var(--mute); }
+  #events { list-style:none; padding:0; margin:0; font-family: ui-monospace, Menlo, monospace; font-size:12.5px; }
+  #events li { padding:3px 0; border-bottom:1px dashed var(--line); }
+  .tag { display:inline-block; min-width:84px; font-weight:700; }
+  .legend span { margin-right:14px; font-size:12px; }
+  .legend i { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:4px; }
+  #link { font-size:12px; color:var(--mute); margin-left:auto; }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<header>
+  <div id="mode">waiting for telemetry</div>
+  <div class="who">active <b id="act">-</b> &nbsp; standby <b id="sby">-</b> &nbsp; shadow <b id="sh">-</b> <span id="shs"></span></div>
+  <div id="link">no data</div>
+</header>
+<main>
+  <section class="card"><h2>Plant: cart-pole</h2><canvas id="plant" height="250"></canvas>
+    <div class="legend" id="plantinfo"></div></section>
+  <section class="card"><h2>Counters</h2><div id="counters"></div>
+    <h2 style="margin-top:14px">Latest events</h2><ul id="events"></ul></section>
+  <section class="card wide"><h2>Forces (last 10 s) and who commanded</h2>
+    <div class="legend">
+      <span><i style="background:#111"></i>u applied</span>
+      <span><i style="background:var(--prob)"></i>u AI</span>
+      <span><i style="background:var(--shadow)"></i>u shadow</span>
+      <span><i style="background:var(--safe)"></i>u ctrl_safe</span>
+      <span><i style="background:var(--ai);height:8px"></i>AI</span>
+      <span><i style="background:var(--prob);height:8px"></i>probation</span>
+      <span><i style="background:var(--safe);height:8px"></i>ctrl_safe</span>
+    </div>
+    <canvas id="chart" height="260"></canvas></section>
+</main>
+<script>
+const MODES = {0:["AI", "--ai"], 1:["SAFE: ctrl_safe", "--safe"], 2:["PROBATION", "--prob"], 3:["ESTOP", "--bad"]};
+const EVENTS = ["", "SAFE", "RECOVER", "EXCURSION", "VERDICT", "PROMOTE", "STABLE", "ROLLBACK", "SHADOW",
+                "REJECT", "LOST", "RECONNECT", "HAM", "HANG"];
+const VERDICTS = ["not guilty", "GUILTY", "incident", "inconclusive"];
+const RULES = {0:"-", 1:"a", 2:"b", 3:"c", 4:"rollouts", 5:"lost"};
+const SHSTATE = {0:"", 1:"evaluating", 2:"promoted", 3:"rejected"};
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const hist = [];           // {t, ua, us, uf, uap, mode}
+const marks = [];          // {t, label, color}
+const evlog = [];
+let last = null, lastEvn = null, lastRx = 0;
+
+function evText(s) {
+  const n = EVENTS[s.ev_type] || ("event " + s.ev_type), v = s.ev_ver === "-" ? "" : s.ev_ver;
+  if (n === "VERDICT") return `${n} ${v}: rule (c) ${VERDICTS[s.ev_bits & 3]}`;
+  if (n === "ROLLBACK") return `${n} ${v} (rule ${s.ev_rule ? RULES[s.ev_rule] : "manual"})`;
+  if (n === "REJECT") return `${n} ${v} (${RULES[s.ev_rule] || s.ev_rule})`;
+  if (n === "SAFE") return `${n} ${v} ${s.ev_rule ? "guilty (" + RULES[s.ev_rule] + ")" : "not blamed"}`;
+  if (n === "HAM") return `${n} ${v} died, restarted`;
+  if (n === "HANG") return `${n} ${v}: killed`;
+  return `${n} ${v}`;
+}
+function evColor(n) {
+  return {ROLLBACK:css("--bad"), REJECT:css("--bad"), HANG:css("--bad"), HAM:css("--bad"), PROMOTE:css("--prob"),
+          STABLE:css("--ai"), SAFE:css("--safe"), EXCURSION:css("--safe")}[n] || css("--mute");
+}
+
+function onState(s) {
+  last = s; lastRx = performance.now();
+  const t = s.t_ns / 1e9;
+  hist.push({t, ua: s.u_ai, us: s.u_shadow, uf: s.u_safe, uap: s.u_applied, mode: s.mode});
+  while (hist.length && t - hist[0].t > 10) hist.shift();
+  if (lastEvn !== null && s.evn > lastEvn) {
+    const name = EVENTS[s.ev_type] || "";
+    evlog.unshift({t: new Date().toLocaleTimeString(), text: evText(s), color: evColor(name)});
+    evlog.length = Math.min(evlog.length, 9);
+    if (["PROMOTE","ROLLBACK","REJECT","SAFE","HAM","HANG","STABLE","VERDICT"].includes(name))
+      marks.push({t, label: evText(s).split(" (")[0], color: evColor(name)});
+  }
+  lastEvn = s.evn;
+  while (marks.length && t - marks[0].t > 10) marks.shift();
+  renderHeader(s); renderCounters(s); renderEvents();
+}
+
+function renderHeader(s) {
+  const [name, color] = MODES[s.mode] || ["?", "--mute"];
+  const el = document.getElementById("mode");
+  el.style.background = css(color);
+  el.textContent = s.mode === 1 ? name : `${name} ${s.act !== "-" ? s.act : ""}`;
+  document.getElementById("act").textContent = s.act ?? "-";
+  document.getElementById("sby").textContent = s.sby ?? "-";
+  document.getElementById("sh").textContent = s.sh ?? "-";
+  const score = s.sh_n ? ` ${Math.round(100 * s.sh_ok / s.sh_n)}% of ${s.sh_n} rollouts` : "";
+  document.getElementById("shs").textContent = s.sh && s.sh !== "-" ? `(${SHSTATE[s.sh_state] || ""}${score})` : "";
+}
+
+function renderCounters(s) {
+  const k = [["switches to safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["V(x) / c_max", (s.V ?? 0).toFixed(0) + " / 281"],
+             ["guilty (a)", s.ga], ["guilty (b)", s.gb], ["guilty (c)", s.gc], ["platform faults", s.pf]];
+  document.getElementById("counters").innerHTML =
+    k.map(([l, v]) => `<div class="k"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`).join("");
+}
+
+function renderEvents() {
+  document.getElementById("events").innerHTML =
+    evlog.map(e => `<li><span class="tag" style="color:${e.color}">${e.t}</span>${e.text}</li>`).join("");
+}
+
+function fit(c) {
+  const r = window.devicePixelRatio || 1, w = c.clientWidth, h = c.getAttribute("height");
+  if (c.width !== w * r) { c.width = w * r; c.height = h * r; }
+  const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, +h];
+}
+
+function drawPlant() {
+  const c = document.getElementById("plant"), [g, w, h] = fit(c);
+  g.clearRect(0, 0, w, h);
+  if (!last) return;
+  const sx = w / 5.2, x0 = w / 2, yT = h - 40;
+  g.strokeStyle = css("--line"); g.lineWidth = 2; g.beginPath(); g.moveTo(x0 - 2.4 * sx, yT); g.lineTo(x0 + 2.4 * sx, yT); g.stroke();
+  g.fillStyle = css("--bad");
+  for (const e of [-2.4, 2.4]) g.fillRect(x0 + e * sx - 2, yT - 14, 4, 28);
+  const cx = x0 + last.x * sx, th = last.th, L = 1.0 * sx * 1.25;
+  g.fillStyle = "#39424e"; g.fillRect(cx - 34, yT - 22, 68, 26);
+  const px = cx + L * Math.sin(th), py = yT - 22 - L * Math.cos(th);
+  g.strokeStyle = last.in_env ? css("--ai") : css("--bad"); g.lineWidth = 8; g.lineCap = "round";
+  g.beginPath(); g.moveTo(cx, yT - 22); g.lineTo(px, py); g.stroke();
+  if (Math.abs(last.u_kick) > 0.01) {   // the kick, as a red arrow on the cart
+    const dir = Math.sign(last.u_kick), len = 30 + 3 * Math.abs(last.u_kick);
+    g.strokeStyle = css("--bad"); g.fillStyle = css("--bad"); g.lineWidth = 5;
+    const ax = cx - dir * (40 + len), bx = cx - dir * 40;
+    g.beginPath(); g.moveTo(ax, yT - 9); g.lineTo(bx, yT - 9); g.stroke();
+    g.beginPath(); g.moveTo(bx + dir * 8, yT - 9); g.lineTo(bx - dir * 6, yT - 19); g.lineTo(bx - dir * 6, yT + 1); g.fill();
+    g.font = "bold 13px sans-serif"; g.fillText(`kick ${last.u_kick.toFixed(0)} N`, Math.min(ax, bx), yT - 26);
+  }
+  document.getElementById("plantinfo").innerHTML =
+    `<span>x ${last.x.toFixed(2)} m</span><span>θ ${(last.th * 57.3).toFixed(1)}°</span>` +
+    `<span>${last.in_env ? "inside the envelope" : "<b style='color:var(--bad)'>outside the envelope</b>"}</span>` +
+    `<span>${(last.pflags & 2) ? "<b style='color:var(--bad)'>CRASHED</b>" : ""}</span>`;
+}
+
+function drawChart() {
+  const c = document.getElementById("chart"), [g, w, h] = fit(c);
+  g.clearRect(0, 0, w, h);
+  if (!hist.length) return;
+  const tEnd = hist[hist.length - 1].t, X = t => 40 + (w - 50) * (1 - (tEnd - t) / 10);
+  const top = 10, band = 18, ph = h - top - band - 28, Y = u => top + ph / 2 - (u / 10) * (ph / 2);
+  g.strokeStyle = css("--line"); g.lineWidth = 1; g.fillStyle = css("--mute"); g.font = "11px sans-serif";
+  for (const u of [-10, -5, 0, 5, 10]) { g.beginPath(); g.moveTo(40, Y(u)); g.lineTo(w - 10, Y(u)); g.stroke(); g.fillText(`${u} N`, 4, Y(u) + 4); }
+  const by = top + ph + 6;   // mode band
+  for (let i = 1; i < hist.length; i++) {
+    const m = hist[i].mode; g.fillStyle = css(m === 0 ? "--ai" : m === 2 ? "--prob" : "--safe");
+    g.fillRect(X(hist[i - 1].t), by, X(hist[i].t) - X(hist[i - 1].t) + 1, band);
+  }
+  const line = (key, color, width, dash) => {
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash || []); g.beginPath(); let pen = false;
+    for (const p of hist) { const v = p[key]; if (typeof v !== "number" || !isFinite(v)) { pen = false; continue; }
+      const y = Y(Math.max(-10.5, Math.min(10.5, v))); if (pen) g.lineTo(X(p.t), y); else { g.moveTo(X(p.t), y); pen = true; } }
+    g.stroke(); g.setLineDash([]);
+  };
+  line("uf", css("--safe"), 1.5); line("us", css("--shadow"), 1.5, [5, 4]); line("ua", css("--prob"), 1.5); line("uap", "#111", 2.6);
+  g.font = "bold 11px sans-serif";
+  for (const m of marks) {
+    const x = X(m.t); g.strokeStyle = m.color; g.lineWidth = 2; g.beginPath(); g.moveTo(x, top); g.lineTo(x, by + band); g.stroke();
+    g.fillStyle = m.color; g.fillText(m.label, Math.min(x + 3, w - 120), top + 12);
+  }
+}
+
+function frame() {
+  drawPlant(); drawChart();
+  const age = (performance.now() - lastRx) / 1000;
+  document.getElementById("link").textContent = last ? (age < 1 ? `live, tick ${last.stick}` : `no data for ${age.toFixed(0)} s`) : "no data";
+  requestAnimationFrame(frame);
+}
+new EventSource("/stream").onmessage = e => { const s = JSON.parse(e.data); if (s.seq !== undefined && s.seq >= 0) onState(s); };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
