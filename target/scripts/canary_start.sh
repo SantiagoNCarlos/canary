@@ -54,6 +54,8 @@ if [ -x $BIN/ham ]; then
     fi
 fi
 
+# black box persistence (BB-2): attaches to /canary_bb when the supervisor creates it
+launch blackbox
 launch plant_sim $PLANT_ARGS;    [ -x $BIN/plant_sim ]    && wait_name canary/plant
 launch actuator_drv; [ -x $BIN/actuator_drv ] && wait_name canary/actuator
 launch ctrl_safe;    [ -x $BIN/ctrl_safe ]    && wait_name canary/ctrl_safe

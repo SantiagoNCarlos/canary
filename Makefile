@@ -58,7 +58,7 @@ VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
 .PHONY: all target gen host test test-c test-py clean deploy check-target models \
-        start stop status logs run demo envprobe kick-sweep
+        start stop status logs run demo envprobe kick-sweep bbfetch
 
 all: target
 
@@ -148,6 +148,11 @@ run:
 
 demo:
 	@scripts/demo.sh
+
+# BB-2/BB-3: copy the black box dumps to build/bb/ and verify them
+bbfetch: host
+	@scripts/bbfetch.sh build/bb
+	@for f in build/bb/*.bin; do $(PY) host/bbverify.py $$f | tail -n 1; done
 
 envprobe: deploy
 	@scripts/run.sh envprobe 20 -n 300
