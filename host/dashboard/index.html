@@ -6,186 +6,330 @@
 <title>Canary dashboard</title>
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --mute:#6b7480; --line:#e3e6ea;
-          --ai:#1f9d55; --prob:#2f6fd6; --safe:#e07b00; --bad:#c9342f; --shadow:#8a8f98; }
+          --ai:#1f9d55; --prob:#2f6fd6; --safe:#e07b00; --bad:#c9342f; --shadow:#8a8f98; --warn:#d9a400; --kick:#b5179e; }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; align-items:center; gap:16px; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
-  #mode { font-size:26px; font-weight:700; padding:6px 18px; border-radius:10px; color:#fff; min-width:280px; text-align:center; }
-  .who { color:var(--mute); }
+  header { display:flex; align-items:center; gap:18px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #mode { font-size:26px; font-weight:700; padding:6px 18px; border-radius:10px; color:#fff; min-width:280px; text-align:center; background:var(--mute); }
+  .who { color:var(--mute); font-size:15px; }
   .who b { color:var(--ink); }
-  main { display:grid; grid-template-columns: 1.1fr 1fr; gap:14px; padding:14px 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .who .sep { margin:0 10px; color:var(--line); }
+  #src { margin-left:auto; text-align:right; font-size:12px; color:var(--mute); }
+  .badge { display:inline-block; font-weight:700; font-size:12px; padding:2px 8px; border-radius:6px; color:#fff; }
+  main { display:grid; grid-template-columns: 1.55fr 1fr; gap:14px; padding:14px 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-width:0; }
   .card h2 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); font-weight:600; }
+  .card h2 small { text-transform:none; letter-spacing:0; font-weight:400; }
   canvas { width:100%; display:block; }
+  #plantinfo { display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--mute); margin-top:4px; }
+  #plantinfo b { color:var(--ink); }
   #counters { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; }
   .k { background:var(--bg); border-radius:8px; padding:6px 8px; }
-  .k .v { font-size:20px; font-weight:700; }
-  .k .l { font-size:11px; color:var(--mute); }
-  #events { list-style:none; padding:0; margin:0; font-family: ui-monospace, Menlo, monospace; font-size:12.5px; }
-  #events li { padding:3px 0; border-bottom:1px dashed var(--line); }
-  .tag { display:inline-block; min-width:84px; font-weight:700; }
-  .legend span { margin-right:14px; font-size:12px; }
+  .k .v { font-size:22px; font-weight:700; }
+  .k .l { font-size:11.5px; color:var(--mute); }
+  .note { font-size:11.5px; color:var(--mute); margin-top:6px; }
+  #energy { margin-top:12px; }
+  #energy .row { display:flex; justify-content:space-between; font-size:13px; }
+  #energy .row b { font-size:15px; }
+  .bar { position:relative; height:16px; background:var(--bg); border-radius:8px; margin-top:4px; overflow:hidden; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:8px; transition:width .1s; }
+  .bar .cin { position:absolute; top:0; bottom:0; width:2px; background:var(--ink); opacity:.45; }
+  #evcard { display:flex; flex-direction:column; }
+  #events { list-style:none; padding:0; margin:0; flex:1 1 0; overflow:hidden; min-height:0;
+            -webkit-mask-image:linear-gradient(to bottom, #000 88%, transparent); mask-image:linear-gradient(to bottom, #000 88%, transparent); }
+  #events li { padding:5px 0 5px 10px; border-bottom:1px dashed var(--line); border-left:4px solid var(--mute); margin-bottom:2px; }
+  #events .t { font-family: ui-monospace, Menlo, monospace; font-size:12px; color:var(--mute); margin-right:8px; }
+  #events .ti { font-weight:700; }
+  #events .d { font-size:12.5px; color:var(--mute); margin-top:1px; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; margin-bottom:4px; }
   .legend i { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:4px; }
-  #link { font-size:12px; color:var(--mute); margin-left:auto; }
+  .legend i.band { height:10px; opacity:.35; }
   .wide { grid-column: 1 / -1; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } #mode { min-width:0; } }
 </style>
 </head>
 <body>
 <header>
   <div id="mode">waiting for telemetry</div>
-  <div class="who">active <b id="act">-</b> &nbsp; standby <b id="sby">-</b> &nbsp; shadow <b id="sh">-</b> <span id="shs"></span></div>
-  <div id="link">no data</div>
+  <div class="who">active <b id="act">-</b><span class="sep">|</span>standby <b id="sby">-</b><span class="sep">|</span>shadow <b id="sh">-</b> <span id="shs"></span></div>
+  <div id="src">no data</div>
 </header>
 <main>
-  <section class="card"><h2>Plant: cart-pole</h2><canvas id="plant" height="250"></canvas>
-    <div class="legend" id="plantinfo"></div></section>
+  <section class="card"><h2>Plant: cart-pole <small>(pole colour = who commands)</small></h2>
+    <canvas id="plant" data-h="330"></canvas>
+    <div id="plantinfo"></div></section>
   <section class="card"><h2>Counters</h2><div id="counters"></div>
-    <h2 style="margin-top:14px">Latest events</h2><ul id="events"></ul></section>
-  <section class="card wide"><h2>Forces (last 10 s) and who commanded</h2>
+    <div class="note" id="since"></div>
+    <div id="energy">
+      <div class="row"><span>Energy vs. safe limit <span class="note">V(x) / c_max</span></span><b id="epct">-</b></div>
+      <div class="bar"><div class="fill" id="efill"></div><div class="cin" id="ecin" title="the AI may take back control below this level"></div></div>
+      <div class="note" id="enote"></div>
+    </div></section>
+  <section class="card"><h2>Forces (last 10 s) and who commanded</h2>
     <div class="legend">
-      <span><i style="background:#111"></i>u applied</span>
+      <span><i style="background:#111;height:4px"></i>u applied</span>
       <span><i style="background:var(--prob)"></i>u AI</span>
-      <span><i style="background:var(--shadow)"></i>u shadow</span>
+      <span><i style="background:repeating-linear-gradient(90deg,var(--shadow) 0 5px,transparent 5px 8px)"></i>u shadow</span>
       <span><i style="background:var(--safe)"></i>u ctrl_safe</span>
-      <span><i style="background:var(--ai);height:8px"></i>AI</span>
-      <span><i style="background:var(--prob);height:8px"></i>probation</span>
-      <span><i style="background:var(--safe);height:8px"></i>ctrl_safe</span>
+      <span><i style="background:var(--kick)"></i>kick</span>
+      <span><i class="band" style="background:var(--ai)"></i>AI commands</span>
+      <span><i class="band" style="background:var(--prob)"></i>AI on probation</span>
+      <span><i class="band" style="background:var(--safe)"></i>ctrl_safe commands</span>
     </div>
-    <canvas id="chart" height="260"></canvas></section>
+    <canvas id="chart" data-h="340"></canvas></section>
+  <section class="card" id="evcard"><h2>Latest events <small>(newest first; time since the supervisor started)</small></h2><ul id="events"></ul></section>
 </main>
 <script>
-const MODES = {0:["AI", "--ai"], 1:["SAFE: ctrl_safe", "--safe"], 2:["PROBATION", "--prob"], 3:["ESTOP", "--bad"]};
-const EVENTS = ["", "SAFE", "RECOVER", "EXCURSION", "VERDICT", "PROMOTE", "STABLE", "ROLLBACK", "SHADOW",
-                "REJECT", "LOST", "RECONNECT", "HAM", "HANG"];
-const VERDICTS = ["not guilty", "GUILTY", "incident", "inconclusive"];
-const RULES = {0:"-", 1:"a", 2:"b", 3:"c", 4:"rollouts", 5:"lost"};
-const SHSTATE = {0:"", 1:"evaluating", 2:"promoted", 3:"rejected"};
+"use strict";
+// enum canary_event_type / CANARY_V_* / rules (common/canary_shm.h, common/rules.h)
+const EV = {SAFE:1, RECOVER:2, EXCURSION:3, VERDICT:4, PROMOTE:5, STABLE:6, ROLLBACK:7, SHADOW:8, REJECT:9,
+            LOST:10, RECONNECT:11, HAM:12, HANG:13};
+const V_OUTSIDE = 0x10;
+const VBITS = [[0x1, "no reply in time (V1)"], [0x2, "output out of range (V2)"], [0x4, "output changed too fast (V3)"],
+               [0x8, "output would leave the safe region (V4)"], [V_OUTSIDE, "the state left the safe region"]];
+const VERDICT = ["not guilty", "GUILTY", "incident (ctrl_safe fails too)", "inconclusive"];
+const RULE = {1:"a", 2:"b", 3:"c"};
+const MODE = {0:["AI", "--ai"], 1:["SAFE: ctrl_safe", "--safe"], 2:["PROBATION", "--prob"], 3:["ESTOP", "--bad"]};
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const hist = [];           // {t, ua, us, uf, uap, mode}
-const marks = [];          // {t, label, color}
-const evlog = [];
-let last = null, lastEvn = null, lastRx = 0;
+const modeColor = m => css((MODE[m] || ["", "--mute"])[1]);
+const $ = id => document.getElementById(id);
 
-function evText(s) {
-  const n = EVENTS[s.ev_type] || ("event " + s.ev_type), v = s.ev_ver === "-" ? "" : s.ev_ver;
-  if (n === "VERDICT") return `${n} ${v}: rule (c) ${VERDICTS[s.ev_bits & 3]}`;
-  if (n === "ROLLBACK") return `${n} ${v} (rule ${s.ev_rule ? RULES[s.ev_rule] : "manual"})`;
-  if (n === "REJECT") return `${n} ${v} (${RULES[s.ev_rule] || s.ev_rule})`;
-  if (n === "SAFE") return `${n} ${v} ${s.ev_rule ? "guilty (" + RULES[s.ev_rule] + ")" : "not blamed"}`;
-  if (n === "HAM") return `${n} ${v} died, restarted`;
-  if (n === "HANG") return `${n} ${v}: killed`;
-  return `${n} ${v}`;
-}
-function evColor(n) {
-  return {ROLLBACK:css("--bad"), REJECT:css("--bad"), HANG:css("--bad"), HAM:css("--bad"), PROMOTE:css("--prob"),
-          STABLE:css("--ai"), SAFE:css("--safe"), EXCURSION:css("--safe")}[n] || css("--mute");
-}
+let P = {x_limit:2.4, half_length:0.5, c_max:281, c_in:20.5, period_s:0.01, t_prob_s:20, r_min:0.95};
+fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
 
-function onState(s) {
-  last = s; lastRx = performance.now();
-  const t = s.t_ns / 1e9;
-  hist.push({t, ua: s.u_ai, us: s.u_shadow, uf: s.u_safe, uap: s.u_applied, mode: s.mode});
-  while (hist.length && t - hist[0].t > 10) hist.shift();
-  if (lastEvn !== null && s.evn > lastEvn) {
-    const name = EVENTS[s.ev_type] || "";
-    evlog.unshift({t: new Date().toLocaleTimeString(), text: evText(s), color: evColor(name)});
-    evlog.length = Math.min(evlog.length, 9);
-    if (["PROMOTE","ROLLBACK","REJECT","SAFE","HAM","HANG","STABLE","VERDICT"].includes(name))
-      marks.push({t, label: evText(s).split(" (")[0], color: evColor(name)});
+const hist = [];     // {t, ua, us, uf, uap, uk, mode}
+let last = null, lastRx = 0, run = null, events = [];
+
+// ---------- events: describe and group ----------
+function reasons(bits) { return VBITS.filter(([b]) => bits & b).map(([, s]) => s).join(", ") || "-"; }
+
+function describe(e) {   // one raw event -> {title, detail, color}
+  if (e.kind === "KICK") return {title:`KICK ${Math.abs(e.force).toFixed(0)} N`, detail:`disturbance pushes the cart ${e.force >= 0 ? "right" : "left"}`, color:css("--kick")};
+  if (e.kind === "RESTART") return {title:"RESTART", detail:e.why, color:css("--mute")};
+  const v = e.ver === "-" ? "" : e.ver;
+  switch (e.type) {
+  case EV.SAFE: return {title:`SAFE: ctrl_safe takes over from ${v}`, mark:`SAFE (${e.bits & 1 ? "V1" : e.bits & 2 ? "V2" : e.bits & 4 ? "V3" : e.bits & 8 ? "V4" : "outside"})`,
+                        detail:`${reasons(e.bits)}; ${e.rule ? "GUILTY, rule (" + RULE[e.rule] + ")" : "not blamed"}`, color:css("--safe")};
+  case EV.RECOVER: return {title:`RECOVER: ${v} back in command`, mark:`RECOVER ${v}`, detail:"after the recovery hysteresis", color:css("--ai")};
+  case EV.EXCURSION: return {title:"state left the safe region", detail:`energy ${pct(e.val)} of the limit`, color:css("--safe")};
+  case EV.VERDICT: return {title:`rule (c) verdict on ${v}: ${VERDICT[e.bits] || e.bits}`, mark:`verdict ${v}`, detail:"digital twin, from the excursion state", color:css(e.bits === 1 ? "--bad" : "--mute")};
+  case EV.PROMOTE: return {title:`PROMOTE ${v}`, detail:`it commands now, on probation for ${P.t_prob_s} s`, color:css("--prob")};
+  case EV.STABLE: return {title:`STABLE ${v}`, detail:"passed probation", color:css("--ai")};
+  case EV.ROLLBACK: return {title:`ROLLBACK ${v}`, detail:e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual rollback", color:css("--bad")};
+  case EV.SHADOW: return {title:`SHADOW ${v}`, detail:"deployed: runs in shadow, it does not command", color:css("--shadow")};
+  case EV.REJECT: return {title:`REJECT ${v}`, color:css("--bad"), detail:
+      e.rule === 4 ? `only ${(100 * e.val).toFixed(0)} % of its twin rollouts recover (needs ${(100 * P.r_min).toFixed(0)} %)` :
+      e.rule === 5 ? "its process went away during the evaluation" : `GUILTY in shadow, rule (${RULE[e.rule] || e.rule})`};
+  case EV.LOST: return {title:`LOST ${v}`, detail:"connection to the instance lost", color:css("--bad")};
+  case EV.RECONNECT: return {title:`RECONNECT ${v}`, detail:"connection re-opened", color:css("--mute")};
+  case EV.HAM: return {title:`HAM: ${v} died`, mark:`HAM ${v}`, detail:"restarted by the High Availability Manager", color:css("--bad")};
+  case EV.HANG: return {title:`HANG ${v}`, detail:"stopped answering: killed, HAM restarts it", color:css("--bad")};
   }
-  lastEvn = s.evn;
-  while (marks.length && t - marks[0].t > 10) marks.shift();
-  renderHeader(s); renderCounters(s); renderEvents();
+  return {title:`event ${e.type} ${v}`, detail:"", color:css("--mute")};
+}
+function pct(V) { return V == null ? "-" : `${(100 * V / P.c_max).toFixed(0)} %`; }
+
+// Raw events -> items for the list and the chart. An excursion (EXCURSION +
+// SAFE for "state left the safe region" in the same tick) absorbs the rule (c)
+// verdict on it and a rollback by rule (c) that follows within 3 s. The verdict
+// comes from the eval ring and the rollback from the supervisor's, and their
+// times are estimated from different datagrams, so the verdict may sort just
+// after the rollback: it still joins its excursion.
+function group(evs) {
+  const items = [];
+  let exc = null, lastExc = null;   // open excursion item; the latest one, open or closed
+  for (const e of evs) {
+    const isExc = e.kind === "EV" && (e.type === EV.EXCURSION || (e.type === EV.SAFE && (e.bits & V_OUTSIDE) && !e.rule));
+    if (exc && e.t - exc.t > 3) exc = null;
+    if (isExc) {
+      if (exc && e.t - exc.t < 0.05) { exc.parts.push(e); if (e.type === EV.SAFE) exc.ver = e.ver; continue; }
+      exc = lastExc = {kind:"EXC", t:e.t, ver:e.type === EV.SAFE ? e.ver : null, parts:[e], verdict:null, rollback:null};
+      items.push(exc); continue;
+    }
+    if (lastExc && e.kind === "EV" && e.type === EV.VERDICT && !lastExc.verdict && e.t - lastExc.t < 3 &&
+        (!lastExc.ver || lastExc.ver === e.ver)) { lastExc.verdict = e; continue; }
+    if (exc && e.kind === "EV" && e.type === EV.ROLLBACK && e.rule === 3 && (!exc.ver || exc.ver === e.ver)) {
+      exc.rollback = e; exc = null; continue;
+    }
+    items.push({kind:"ONE", t:e.t, ev:e});
+  }
+  return items.map(render);
+}
+function render(it) {
+  if (it.kind === "ONE") { const d = describe(it.ev); return {t:it.t, mark:d.title, ...d, marks:[]}; }
+  const exc = it.parts.find(p => p.type === EV.EXCURSION), safe = it.parts.find(p => p.type === EV.SAFE);
+  const who = safe ? safe.ver : (it.verdict ? it.verdict.ver : "");
+  if (it.rollback) {
+    const v = it.rollback.ver;
+    return {t:it.t, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
+            detail:`the switch to ctrl_safe was not blamed, but ${v}'s rollout in the digital twin ended outside the safe region and ctrl_safe's did not (rule c)`,
+            marks:[{t:it.rollback.t, color:css("--bad")}]};
+  }
+  let detail = `ctrl_safe took over${who ? " from " + who : ""}, not blamed`;
+  if (exc) detail += `; energy ${pct(exc.val)} of the limit`;
+  if (it.verdict) detail += `; rule (c): ${it.verdict.ver} ${VERDICT[it.verdict.bits] || it.verdict.bits}`;
+  return {t:it.t, color:css("--safe"), title:"SAFE: the state left the safe region", mark:"SAFE (outside)", detail, marks:[]};
+}
+
+// ---------- state ----------
+function onState(s) {
+  if (run !== s.run) { hist.length = 0; run = s.run; }
+  last = s; lastRx = performance.now(); events = s.events || [];
+  const t = s.t_ns / 1e9;
+  hist.push({t, ua:s.u_ai, us:s.u_shadow, uf:s.u_safe, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
+  while (hist.length && t - hist[0].t > 10.5) hist.shift();
+  renderHeader(s); renderCounters(s); renderEvents(s);
 }
 
 function renderHeader(s) {
-  const [name, color] = MODES[s.mode] || ["?", "--mute"];
-  const el = document.getElementById("mode");
-  el.style.background = css(color);
-  el.textContent = s.mode === 1 ? name : `${name} ${s.act !== "-" ? s.act : ""}`;
-  document.getElementById("act").textContent = s.act ?? "-";
-  document.getElementById("sby").textContent = s.sby ?? "-";
-  document.getElementById("sh").textContent = s.sh ?? "-";
-  const score = s.sh_n ? ` ${Math.round(100 * s.sh_ok / s.sh_n)}% of ${s.sh_n} rollouts` : "";
-  document.getElementById("shs").textContent = s.sh && s.sh !== "-" ? `(${SHSTATE[s.sh_state] || ""}${score})` : "";
+  const [name] = MODE[s.mode] || ["?"];
+  const el = $("mode");
+  el.style.background = modeColor(s.mode);
+  el.textContent = s.mode === 1 || s.act === "-" ? name : `${name} ${s.act}`;
+  $("act").textContent = s.act === "-" ? "none" : `${s.act}${s.life === 2 ? " (probation)" : ""}`;
+  $("sby").textContent = s.sby === "-" ? "none" : s.sby;
+  // the eval metrics keep the last shadow after it is promoted or rejected; model_mgr only
+  // keeps an instance in shadow while it is evaluated (MM-3), so only that state is shown
+  const evaluating = s.sh_state === 1 && s.sh && s.sh !== "-";
+  $("sh").textContent = evaluating ? s.sh : "none";
+  $("shs").textContent = evaluating ? `evaluating: ${s.sh_n} twin rollouts${s.sh_n ? ", " + Math.round(100 * s.sh_ok / s.sh_n) + " % recover" : ""}` : "";
 }
 
 function renderCounters(s) {
-  const k = [["switches to safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["V(x) / c_max", (s.V ?? 0).toFixed(0) + " / 281"],
-             ["guilty (a)", s.ga], ["guilty (b)", s.gb], ["guilty (c)", s.gc], ["platform faults", s.pf]];
-  document.getElementById("counters").innerHTML =
-    k.map(([l, v]) => `<div class="k"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`).join("");
+  const k = [["switches to ctrl_safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["kicks", s.kick_n],
+             ["guilty, rule (a)", s.ga], ["guilty, rule (b)", s.gb], ["guilty, rule (c)", s.gc], ["platform faults (not blamed)", s.pf]];
+  $("counters").innerHTML = k.map(([l, v]) => `<div class="k"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`).join("");
+  $("since").textContent = `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
+  const p = 100 * (s.V ?? 0) / P.c_max;
+  const col = p >= 85 ? css("--bad") : p >= 50 ? css("--warn") : css("--ai");
+  $("epct").textContent = `${p.toFixed(0)} %`; $("epct").style.color = col;
+  $("efill").style.width = `${Math.min(100, Math.max(0, p))}%`; $("efill").style.background = col;
+  $("ecin").style.left = `${100 * P.c_in / P.c_max}%`;
+  $("enote").textContent = p > 100 ? "outside the safe region: ctrl_safe has authority" :
+    p >= 85 ? "close to the limit of the safe region" : `the line marks ${(100 * P.c_in / P.c_max).toFixed(0)} %: below it the AI may take back control`;
+}
+
+function fmtT(sec) { if (!isFinite(sec) || sec < 0) return "-"; const m = Math.floor(sec / 60); return m ? `${m} min ${Math.floor(sec % 60)} s` : `${sec.toFixed(1)} s`; }
+
+function supTime(t) {   // target time -> seconds since the supervisor started
+  return t - (last.t_ns / 1e9 - last.stick * P.period_s);
 }
 
 function renderEvents() {
-  document.getElementById("events").innerHTML =
-    evlog.map(e => `<li><span class="tag" style="color:${e.color}">${e.t}</span>${e.text}</li>`).join("");
+  const items = group(events).slice(-12).reverse();
+  $("events").innerHTML = items.map(i =>
+    `<li style="border-left-color:${i.color}"><span class="t">${supTime(i.t).toFixed(1).padStart(6, " ")} s</span>` +
+    `<span class="ti" style="color:${i.color}">${i.title}</span><div class="d">${i.detail}</div></li>`).join("");
 }
 
-function fit(c) {
-  const r = window.devicePixelRatio || 1, w = c.clientWidth, h = c.getAttribute("height");
-  if (c.width !== w * r) { c.width = w * r; c.height = h * r; }
-  const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, +h];
+// ---------- drawing ----------
+function fit(c) {   // canvas size in CSS pixels comes from data-h, not from the (scaled) height attribute
+  const r = window.devicePixelRatio || 1, w = c.clientWidth, h = +c.dataset.h;
+  c.style.height = h + "px";
+  if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return [g, w, h];
 }
 
 function drawPlant() {
-  const c = document.getElementById("plant"), [g, w, h] = fit(c);
+  const c = $("plant"), [g, w, h] = fit(c);
   g.clearRect(0, 0, w, h);
-  if (!last) return;
-  const sx = w / 5.2, x0 = w / 2, yT = h - 40;
-  g.strokeStyle = css("--line"); g.lineWidth = 2; g.beginPath(); g.moveTo(x0 - 2.4 * sx, yT); g.lineTo(x0 + 2.4 * sx, yT); g.stroke();
+  const span = 2 * (P.x_limit + 0.35), sx = w / span, X = x => w / 2 + x * sx, yR = h - 44;   // fixed scale
+  // rail, end stops at the physical limit, metre ticks
+  g.fillStyle = "#d5d9de"; g.fillRect(X(-P.x_limit), yR, 2 * P.x_limit * sx, 6);
   g.fillStyle = css("--bad");
-  for (const e of [-2.4, 2.4]) g.fillRect(x0 + e * sx - 2, yT - 14, 4, 28);
-  const cx = x0 + last.x * sx, th = last.th, L = 1.0 * sx * 1.25;
-  g.fillStyle = "#39424e"; g.fillRect(cx - 34, yT - 22, 68, 26);
-  const px = cx + L * Math.sin(th), py = yT - 22 - L * Math.cos(th);
-  g.strokeStyle = last.in_env ? css("--ai") : css("--bad"); g.lineWidth = 8; g.lineCap = "round";
-  g.beginPath(); g.moveTo(cx, yT - 22); g.lineTo(px, py); g.stroke();
-  if (Math.abs(last.u_kick) > 0.01) {   // the kick, as a red arrow on the cart
-    const dir = Math.sign(last.u_kick), len = 30 + 3 * Math.abs(last.u_kick);
-    g.strokeStyle = css("--bad"); g.fillStyle = css("--bad"); g.lineWidth = 5;
-    const ax = cx - dir * (40 + len), bx = cx - dir * 40;
-    g.beginPath(); g.moveTo(ax, yT - 9); g.lineTo(bx, yT - 9); g.stroke();
-    g.beginPath(); g.moveTo(bx + dir * 8, yT - 9); g.lineTo(bx - dir * 6, yT - 19); g.lineTo(bx - dir * 6, yT + 1); g.fill();
-    g.font = "bold 13px sans-serif"; g.fillText(`kick ${last.u_kick.toFixed(0)} N`, Math.min(ax, bx), yT - 26);
+  for (const e of [-P.x_limit, P.x_limit]) g.fillRect(X(e) - 3, yR - 22, 6, 34);
+  g.fillStyle = css("--mute"); g.font = "11px sans-serif"; g.textAlign = "center";
+  for (let m = -2; m <= 2; m++) { g.fillRect(X(m) - 0.5, yR + 8, 1, 6); g.fillText(`${m} m`, X(m), yR + 26); }
+  g.textAlign = "left";
+  if (!last) return;
+  const crashed = (last.pflags & 2) !== 0, col = crashed ? css("--mute") : modeColor(last.mode);
+  const cx = X(Math.max(-P.x_limit, Math.min(P.x_limit, last.x))), cw = 0.5 * sx, ch = 26, top = yR - 8 - ch;
+  g.fillStyle = "#39424e"; g.beginPath(); g.roundRect(cx - cw / 2, top, cw, ch, 5); g.fill();
+  g.fillStyle = "#1d232b";
+  for (const k of [-0.3, 0.3]) { g.beginPath(); g.arc(cx + k * cw, yR - 2, 6, 0, 2 * Math.PI); g.fill(); }
+  const L = 2 * P.half_length * sx, px = cx + L * Math.sin(last.th), py = top - L * Math.cos(last.th);
+  g.strokeStyle = col; g.lineWidth = 7; g.lineCap = "round";
+  g.beginPath(); g.moveTo(cx, top); g.lineTo(px, py); g.stroke();
+  g.fillStyle = col; g.beginPath(); g.arc(px, py, 9, 0, 2 * Math.PI); g.fill();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(cx, top, 3, 0, 2 * Math.PI); g.fill();
+  if (Math.abs(last.u_kick) > 0.01) {   // the kick, as an arrow pushing the cart
+    const dir = Math.sign(last.u_kick), len = 30 + 3 * Math.abs(last.u_kick), y = top + ch / 2;
+    const bx = cx - dir * (cw / 2 + 6), ax = bx - dir * len;
+    g.strokeStyle = css("--kick"); g.fillStyle = css("--kick"); g.lineWidth = 5;
+    g.beginPath(); g.moveTo(ax, y); g.lineTo(bx - dir * 8, y); g.stroke();
+    g.beginPath(); g.moveTo(bx, y); g.lineTo(bx - dir * 12, y - 9); g.lineTo(bx - dir * 12, y + 9); g.fill();
+    g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(`KICK ${Math.abs(last.u_kick).toFixed(0)} N`, (ax + bx) / 2, y - 14); g.textAlign = "left";
   }
-  document.getElementById("plantinfo").innerHTML =
-    `<span>x ${last.x.toFixed(2)} m</span><span>θ ${(last.th * 57.3).toFixed(1)}°</span>` +
-    `<span>${last.in_env ? "inside the envelope" : "<b style='color:var(--bad)'>outside the envelope</b>"}</span>` +
-    `<span>${(last.pflags & 2) ? "<b style='color:var(--bad)'>CRASHED</b>" : ""}</span>`;
+  if (crashed) { g.fillStyle = css("--bad"); g.font = "bold 22px sans-serif"; g.fillText("CRASHED", 12, 30); }
+  const who = last.mode === 1 ? "ctrl_safe" : last.mode === 3 ? "nobody (ESTOP)" : `AI ${last.act}`;
+  $("plantinfo").innerHTML = `<span>x <b>${last.x.toFixed(2)} m</b></span><span>θ <b>${(last.th * 180 / Math.PI).toFixed(1)}°</b></span>` +
+    `<span>commands: <b style="color:${col}">${who}</b></span>` +
+    `<span>${last.in_env ? "inside the safe region" : "<b style='color:var(--bad)'>outside the safe region</b>"}</span>`;
 }
 
 function drawChart() {
-  const c = document.getElementById("chart"), [g, w, h] = fit(c);
+  const c = $("chart"), [g, w, h] = fit(c);
   g.clearRect(0, 0, w, h);
-  if (!hist.length) return;
-  const tEnd = hist[hist.length - 1].t, X = t => 40 + (w - 50) * (1 - (tEnd - t) / 10);
-  const top = 10, band = 18, ph = h - top - band - 28, Y = u => top + ph / 2 - (u / 10) * (ph / 2);
-  g.strokeStyle = css("--line"); g.lineWidth = 1; g.fillStyle = css("--mute"); g.font = "11px sans-serif";
-  for (const u of [-10, -5, 0, 5, 10]) { g.beginPath(); g.moveTo(40, Y(u)); g.lineTo(w - 10, Y(u)); g.stroke(); g.fillText(`${u} N`, 4, Y(u) + 4); }
-  const by = top + ph + 6;   // mode band
+  if (!hist.length || !last) return;
+  const L = 44, R = 10, rowH = 15, nRows = 3, top = 6 + rowH * nRows, strip = 12, bottom = h - 22 - strip;
+  const tEnd = hist[hist.length - 1].t, X = t => L + (w - L - R) * (1 - (tEnd - t) / 10);
+  let peak = 0;
+  for (const p of hist) for (const k of ["ua", "us", "uf", "uap", "uk"]) if (typeof p[k] === "number" && isFinite(p[k])) peak = Math.max(peak, Math.abs(p[k]));
+  const lim = Math.max(20, Math.ceil(peak / 5) * 5), ph = bottom - top, Y = u => top + ph / 2 - (u / lim) * (ph / 2);
+  g.save(); g.beginPath(); g.rect(L, 0, w - L - R, h); g.clip();   // nothing drawn over the axis labels
+  // who commanded: one tinted rectangle per run of the same mode, solid strip below the plot
+  const segs = [];
   for (let i = 1; i < hist.length; i++) {
-    const m = hist[i].mode; g.fillStyle = css(m === 0 ? "--ai" : m === 2 ? "--prob" : "--safe");
-    g.fillRect(X(hist[i - 1].t), by, X(hist[i].t) - X(hist[i - 1].t) + 1, band);
+    const m = hist[i].mode, s = segs[segs.length - 1];
+    if (s && s.mode === m) s.t1 = hist[i].t; else segs.push({mode:m, t0:hist[i - 1].t, t1:hist[i].t});
   }
+  for (const s of segs) {
+    const x0 = X(s.t0), x1 = X(s.t1), col = modeColor(s.mode);
+    g.fillStyle = col; g.globalAlpha = 0.13; g.fillRect(x0, top, x1 - x0, ph);
+    g.globalAlpha = 0.85; g.fillRect(x0, bottom + 4, x1 - x0, strip);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+  // grid: symmetric, auto scale with at least +-20 N
+  const step = lim <= 20 ? 10 : lim <= 40 ? 10 : 20;
+  g.font = "11px sans-serif"; g.lineWidth = 1;
+  for (let u = -lim; u <= lim + 1e-9; u += step) {
+    g.strokeStyle = u === 0 ? "#b9c0c8" : css("--line"); g.beginPath(); g.moveTo(L, Y(u)); g.lineTo(w - R, Y(u)); g.stroke();
+    g.fillStyle = css("--mute"); g.fillText(`${u > 0 ? "+" : ""}${u} N`, 2, Y(u) + 4);
+  }
+  g.fillStyle = css("--mute");
+  for (let s = 0; s <= 10; s += 2) g.fillText(s === 0 ? "now" : `-${s} s`, X(tEnd - s) - (s === 0 ? 22 : 10), h - 4);
   const line = (key, color, width, dash) => {
     g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash || []); g.beginPath(); let pen = false;
     for (const p of hist) { const v = p[key]; if (typeof v !== "number" || !isFinite(v)) { pen = false; continue; }
-      const y = Y(Math.max(-10.5, Math.min(10.5, v))); if (pen) g.lineTo(X(p.t), y); else { g.moveTo(X(p.t), y); pen = true; } }
+      const y = Y(Math.max(-lim, Math.min(lim, v))); if (pen) g.lineTo(X(p.t), y); else { g.moveTo(X(p.t), y); pen = true; } }
     g.stroke(); g.setLineDash([]);
   };
-  line("uf", css("--safe"), 1.5); line("us", css("--shadow"), 1.5, [5, 4]); line("ua", css("--prob"), 1.5); line("uap", "#111", 2.6);
-  g.font = "bold 11px sans-serif";
-  for (const m of marks) {
-    const x = X(m.t); g.strokeStyle = m.color; g.lineWidth = 2; g.beginPath(); g.moveTo(x, top); g.lineTo(x, by + band); g.stroke();
-    g.fillStyle = m.color; g.fillText(m.label, Math.min(x + 3, w - 120), top + 12);
+  g.save(); g.beginPath(); g.rect(L, 0, w - L - R, h); g.clip();
+  line("uk", css("--kick"), 2); line("uf", css("--safe"), 1.6); line("us", css("--shadow"), 1.6, [5, 3]); line("ua", css("--prob"), 1.6); line("uap", "#111", 2.6);
+  // event marks; labels that would overlap go to the next row
+  const items = group(events).filter(i => i.t >= tEnd - 10 && i.t <= tEnd + 0.5);
+  const rows = new Array(nRows).fill(-1e9);
+  g.font = "bold 11.5px sans-serif";
+  for (const it of items) {
+    const x = X(it.t);
+    for (const m of it.marks) { g.strokeStyle = m.color; g.lineWidth = 1.5; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(m.t), top); g.lineTo(X(m.t), bottom + 4 + strip); g.stroke(); g.setLineDash([]); }
+    g.strokeStyle = it.color; g.lineWidth = 2; g.beginPath(); g.moveTo(x, top - 2); g.lineTo(x, bottom + 4 + strip); g.stroke();
+    const tw = g.measureText(it.mark).width;
+    let r = rows.findIndex(end => end < x - 4); if (r < 0) r = rows.indexOf(Math.min(...rows));
+    const lx = Math.max(L + 2, Math.min(x + 3, w - R - tw));
+    rows[r] = lx + tw;
+    g.fillStyle = it.color; g.fillText(it.mark, lx, 4 + rowH * (r + 1) - 4);
   }
+  g.restore();
 }
 
 function frame() {
   drawPlant(); drawChart();
   const age = (performance.now() - lastRx) / 1000;
-  document.getElementById("link").textContent = last ? (age < 1 ? `live, tick ${last.stick}` : `no data for ${age.toFixed(0)} s`) : "no data";
+  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> recorded run` :
+    `<span class="badge" style="background:var(--ai)">LIVE</span>`;
+  $("src").innerHTML = last ? `${badge}<br>${age < 1 ? `supervisor tick ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : "no data";
   requestAnimationFrame(frame);
 }
 new EventSource("/stream").onmessage = e => { const s = JSON.parse(e.data); if (s.seq !== undefined && s.seq >= 0) onState(s); };
