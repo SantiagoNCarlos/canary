@@ -15,6 +15,8 @@
  *                   <seq>_supervisor-lost.bin, and pending event dumps are
  *                   flushed
  *   periodic        every PERIODIC_MS, latest.bin = the last 15 s
+ *   on stop         (SIGTERM) a pending event dump is written with what there is,
+ *                   and latest.bin once more
  *
  * External anchor (BB-3): every ANCHOR_MS the seq and hash of the newest
  * record are published outside the box, in slog2 ("blackbox: anchor seq N
@@ -299,6 +301,19 @@ int main(int argc, char **argv)
             periodic_t = now;
             dump(bb, head > LAST_RECORDS ? head - LAST_RECORDS : 0, head, "latest", "periodic");
         }
+    }
+    /* stopping (SIGTERM): write what is pending instead of losing it, e.g. a
+     * rollback seen less than 5 s ago, and a last latest.bin */
+    if (bb) {
+        const uint64_t head = atomic_load(&((canary_bb_t *)bb)->head);
+        if (pend_until) {
+            char reason[24];
+            snprintf(reason, sizeof reason, "event:%s", strchr(pend_name, '_') + 1);
+            int n = dump(bb, pend_from, head < pend_until ? head : pend_until, pend_name, reason);
+            LOGI("blackbox: stopping: pending event dump %s written early (%d records)", pend_name, n);
+            dumps++;
+        }
+        dump(bb, head > LAST_RECORDS ? head - LAST_RECORDS : 0, head, "latest", "stop");
     }
     timer_delete(tid);
     LOGI("blackbox: stopped after %lu dumps", dumps);
