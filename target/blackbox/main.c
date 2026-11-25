@@ -57,7 +57,7 @@ static canary_bb_rec_t g_buf[MAX_WINDOW];
 static const char *ev_name(unsigned t)
 {
     static const char *n[] = {"NONE", "SAFE", "RECOVER", "EXCURSION", "VERDICT", "PROMOTE", "STABLE",
-                              "ROLLBACK", "SHADOW", "REJECT", "LOST", "RECONNECT", "HAM"};
+                              "ROLLBACK", "SHADOW", "REJECT", "LOST", "RECONNECT", "HAM", "HANG"};
     return t < sizeof n / sizeof n[0] ? n[t] : "EVENT";
 }
 
@@ -68,6 +68,7 @@ static int is_trigger(const canary_bb_rec_t *r)
     case CANARY_EV_ROLLBACK:
     case CANARY_EV_REJECT:
     case CANARY_EV_HAM:
+    case CANARY_EV_HANG:
     case CANARY_EV_LOST: return 1;
     case CANARY_EV_SAFE: return r->ev.rule != 0;          /* blamed */
     case CANARY_EV_VERDICT: return (r->ev.bits & 3) == 1; /* GUILTY */

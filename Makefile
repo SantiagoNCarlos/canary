@@ -83,8 +83,9 @@ $(TBUILD)/$(1): $(wildcard target/$(1)/*.c) $(wildcard target/$(1)/*.h) $(COMMON
 endef
 $(foreach a,$(APPS),$(eval $(call APP_RULE,$(a))))
 
-# Processes that talk to HAM (HAM-1): ctrl_ai self-attaches with a heartbeat.
-$(TBUILD)/ctrl_ai: TLDLIBS += $(HAM_LDLIBS)
+# Processes that talk to HAM (HAM-1): model_mgr attaches every ctrl_ai by pid
+# with a restart action. ctrl_ai itself never talks to HAM (ISO-1).
+$(TBUILD)/model_mgr: TLDLIBS += $(HAM_LDLIBS)
 # HAM-2: the supervisor adds notify-pulse conditions to the ctrl_ai entities.
 $(TBUILD)/supervisor: TLDLIBS += $(HAM_LDLIBS)
 

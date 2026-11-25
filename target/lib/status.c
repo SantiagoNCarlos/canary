@@ -110,6 +110,7 @@ static void event_line(out_t *o, const canary_event_t *e)
         break;
     case CANARY_EV_LOST: put(o, "LOST      %-4s errno %u\n", e->ver, e->bits); break;
     case CANARY_EV_RECONNECT: put(o, "RECONNECT %-4s connection re-opened\n", e->ver); break;
+    case CANARY_EV_HANG: put(o, "HANG      %-4s pid %u: kill requested\n", e->ver, e->bits); break;
     case CANARY_EV_HAM: put(o, "HAM       %-4s %s (HAM-2 pulse)\n", e->ver, e->bits == 1 ? "died" : "missed its heartbeat"); break;
     default: put(o, "event %u\n", e->type);
     }

@@ -33,7 +33,7 @@ HASHED = 224
 MODES = {0: "AI", 1: "SAFE", 2: "PROBATION", 3: "ESTOP"}
 REC_TYPES = {1: "TICK", 2: "EVENT", 3: "START"}
 EVENTS = ["NONE", "SAFE", "RECOVER", "EXCURSION", "VERDICT", "PROMOTE", "STABLE", "ROLLBACK", "SHADOW",
-          "REJECT", "LOST", "RECONNECT", "HAM"]
+          "REJECT", "LOST", "RECONNECT", "HAM", "HANG"]
 VERDICTS = ["NOT_GUILTY", "GUILTY", "INCIDENT", "INCONCLUSIVE"]
 
 
@@ -63,6 +63,8 @@ def describe_event(r: dict) -> str:
     elif name in ("SAFE", "ROLLBACK", "REJECT"):
         rule = {0: "-", 1: "a", 2: "b", 3: "c", 4: "rollouts", 5: "lost"}.get(e["rule"], str(e["rule"]))
         extra = f" rule {rule}, bits 0x{e['bits']:x}"
+    elif name == "HANG":
+        extra = f" pid {e['bits']}: kill requested"
     elif name in ("EXCURSION", "RECOVER"):
         extra = f" V={e['value']:.1f}"
     return f"{name:<9} {e['ver']:<4}{extra}"

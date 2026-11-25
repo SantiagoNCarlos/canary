@@ -9,11 +9,14 @@
  * the start-up (stdio + HAM + the model file). 0 or errno. */
 int iso_limits(void);
 
-/* Step 2, as root, after name_attach() and the HAM self-attach:
- * setgroups(0) -> setgid(gid) -> setuid(uid), checks (no supplementary group,
- * no way back to root), then every ability denied and locked in both domains.
- * 0 or errno. */
+/* Step 2, after name_attach(): if root (a HAM restart), setgroups(0) ->
+ * setgid(gid) -> setuid(uid); then, in every case, checks (exactly uid/gid,
+ * no supplementary group, no way back to root) and every ability denied and
+ * locked in both domains. 0 or errno. */
 int iso_drop(uid_t uid, gid_t gid);
+
+/* Which check of iso_drop() failed. */
+const char *iso_why(void);
 
 /* Step 3, unprivileged, after the model is loaded: FD_CLOEXEC on every open
  * fd, no free slot, RLIMIT_NOFILE lowered to exactly the fds in use. 0 or errno. */

@@ -151,6 +151,7 @@ static int slot_alloc(const char *ver)
             atomic_store(&s->stale_coid, -1);
             atomic_store(&s->dead, 0);
             atomic_store(&s->ham_armed, 0);
+            atomic_store(&s->pid, -1);
             return i;
         }
     }
@@ -175,6 +176,7 @@ static void housekeeping(void)
             c = name_open(s->name, 0);
             if (c != -1) {
                 atomic_store(&s->coid, c);
+                atomic_store(&s->pid, ipc_coid_pid(c));
                 em.reopens++;
                 atomic_store(&s->ham_armed, 0); /* a restarted instance is a new HAM entity */
                 ev(CANARY_EV_RECONNECT, 0, 0, 0.0, s->ver);
@@ -232,6 +234,7 @@ static void shadow_take_request(void)
         return;
     }
     atomic_store(&g_sh->slots[i].coid, c);
+    atomic_store(&g_sh->slots[i].pid, ipc_coid_pid(c));
     g_shadow = i;
     ver_copy(em.shadow_ver, ver);
     em.shadow_state = CANARY_SHADOW_EVAL;

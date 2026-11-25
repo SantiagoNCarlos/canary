@@ -47,6 +47,7 @@ typedef struct {
     _Atomic int in_use;
     _Atomic int dead;       /* role dropped by the main thread: eval closes and frees */
     _Atomic int ham_armed;  /* HAM-2 notification attached */
+    _Atomic int pid;        /* pid serving the connection (kill on hang), -1 unknown */
 } slot_t;
 
 /* Per-tick snapshot, main -> eval. */

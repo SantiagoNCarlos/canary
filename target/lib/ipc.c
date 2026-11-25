@@ -181,3 +181,12 @@ const void *ipc_shm_open_ro_size(const char *name, size_t size)
     close(fd);
     return p == MAP_FAILED ? NULL : p;
 }
+
+/* ConnectServerInfo(): kernel call, no message to the server.
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/connectserverinfo.html */
+int ipc_coid_pid(int coid)
+{
+    struct _server_info info;
+    if (coid == -1 || ConnectServerInfo(0, coid, &info) != coid) return -1;
+    return (int)info.pid;
+}

@@ -60,11 +60,9 @@
     "rate_hz": 50
   },
   "ham": {
-    "_comment": "HAM-1: ctrl_ai heartbeat. HAM's minimum period is HAMHBEATMIN = 1 s (<ha/ham.h>).",
-    "hb_period_ms": 1000,
-    "beat_every_ms": 250,
-    "miss_low": 1,
-    "miss_high": 2
+    "_comment": "HAM-1: model_mgr attaches every ctrl_ai to HAM by pid (ham_attach) with a restart action; the instance has no heartbeat. A hung instance is killed by model_mgr when the supervisor reports hang_kill_v1 blamed V1 timeouts in a row (10 = 100 ms); HAM sees the death and restarts it.",
+    "hang_kill_v1": 10,
+    "hang_poll_ms": 10
   },
   "lqr": {
     "Q": [

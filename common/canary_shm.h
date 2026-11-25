@@ -71,6 +71,7 @@ enum canary_event_type {
     CANARY_EV_LOST,      /* connection to ver lost (errno in bits) */
     CANARY_EV_RECONNECT, /* connection to ver re-opened (SUP-8) */
     CANARY_EV_HAM,       /* HAM notified that ver died (bits 1) or missed its heartbeat (bits 2) (HAM-2) */
+    CANARY_EV_HANG,      /* ver hung: ham.hang_kill_v1 blamed timeouts in a row; model_mgr kills it. bits: pid */
 };
 
 typedef struct {
@@ -141,6 +142,10 @@ typedef struct {
     uint64_t promotions, rollbacks;
     /* platform faults (V1 attribution): ticks where the supervisor itself was
      * late, so nothing was blamed in them */
+    uint64_t hang_seq;         /* kill requests so far (model_mgr acts on every new value) */
+    uint32_t hang_pid;         /* pid of the hung instance */
+    uint32_t hang_streak;      /* current run of blamed V1 timeouts of the active model */
+    char hang_ver[CANARY_VER_LEN];
     uint64_t bb_head;          /* black box: records written so far (BB-1) */
     uint64_t bb_cost_max_ns, bb_cost_sum_ns, bb_cost_n; /* per-tick append cost */
     uint64_t bb_evq_dropped;   /* eval events lost (queue full) */

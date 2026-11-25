@@ -66,6 +66,10 @@ void *ipc_shm_create_size(const char *name, size_t size, int *created);
 /* Map an existing shared-memory object of `size` bytes read-only. NULL if absent. */
 const void *ipc_shm_open_ro_size(const char *name, size_t size);
 
+/* pid of the process serving connection coid, from the kernel (no message is
+ * sent, so it works on a hung server). -1 if unknown. */
+int ipc_coid_pid(int coid);
+
 /* Unmap a mapping from ipc_shm_open_ro(). */
 void ipc_shm_close_ro(const canary_shm_t *s);
 

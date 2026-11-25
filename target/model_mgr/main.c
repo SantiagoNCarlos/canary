@@ -37,13 +37,18 @@
  *   right after HAM restarted it under a new pid)
  *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/connectserverinfo.html
  *
- * Usage: model_mgr [-d <canary dir>] [-c <runmask for spawned ctrl_ai>]   (default: the parent of this binary's directory)
+ * Hang killer: kills an instance the supervisor reports as hung (HAM-1);
+ * HAM restarts it. HAM attach by pid: ham_ext.c.
+ *
+ * Usage: model_mgr [-d <canary dir>] [-c <runmask for spawned ctrl_ai>] [-s <ver>]...
+ *   -s: spawn <dir>/models/<ver>.cnry at start-up (prio 20, unprivileged, HAM)   (default: the parent of this binary's directory)
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <spawn.h>
@@ -59,6 +64,7 @@
 
 #include "canary_msg.h"
 #include "cnry.h"
+#include "ham_ext.h"
 #include "ipc.h"
 #include "log.h"
 #include "params.h"
@@ -196,33 +202,63 @@ static int validate_model(const char *path)
     return 0;
 }
 
-static int spawn_instance(const char *model, const char *ver, pid_t *out)
+/*
+ * Spawn ctrl_ai for `model` directly as the unprivileged uid/gid (ISO-1:
+ * posix_spawnattr_setcred + POSIX_SPAWN_SETCRED) at SCHED_FIFO `prio`, and
+ * attach it to HAM by pid with a restart action (HAM-1, ham_ext.c). The log
+ * file is opened here, as root, and handed to the child as stdout/stderr.
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/posix_spawnattr_setcred.html
+ */
+static int spawn_instance(const char *model, const char *ver, int prio, pid_t *out)
 {
     char bin[PATH_MAX + 16], logp[PATH_MAX + 32];
     snprintf(bin, sizeof bin, "%s/bin/ctrl_ai", g_dir);
     snprintf(logp, sizeof logp, "%s/log/ctrl_ai_%s.log", g_dir, ver);
     char prio_s[8], mask_s[24];
-    snprintf(prio_s, sizeof prio_s, "%d", CANARY_PRIO_CTRL_AI_LOAD);
+    snprintf(prio_s, sizeof prio_s, "%d", prio);
     snprintf(mask_s, sizeof mask_s, "0x%llx", (unsigned long long)g_runmask);
     char *argv[] = {bin, "-m", (char *)model, "-n", (char *)ver, "-p", prio_s, "-c", mask_s, NULL};
 
+    int logfd = open(logp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (logfd == -1) return errno;
     posix_spawnattr_t a;
     posix_spawn_file_actions_t fa;
     posix_spawnattr_init(&a);
-    /* load and warm up below the active model (prio.ctrl_ai_load < prio.ctrl_ai), so a
-     * new instance's start-up cannot take CPU from the model in command */
-    struct sched_param sp = {.sched_priority = CANARY_PRIO_CTRL_AI_LOAD};
+    struct sched_param sp = {.sched_priority = prio};
     posix_spawnattr_setschedpolicy(&a, SCHED_FIFO);
     posix_spawnattr_setschedparam(&a, &sp);
     posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM);
+    posix_spawnattr_setcred(&a, CANARY_ISO_AI_UID, CANARY_ISO_AI_GID);
+    uint32_t xf = 0;
+    posix_spawnattr_getxflags(&a, &xf);
+    posix_spawnattr_setxflags(&a, xf | POSIX_SPAWN_SETCRED);
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&fa, 1, logp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    posix_spawn_file_actions_adddup2(&fa, 1, 2);
+    posix_spawn_file_actions_adddup2(&fa, logfd, 1);
+    posix_spawn_file_actions_adddup2(&fa, logfd, 2);
+    posix_spawn_file_actions_addclose(&fa, logfd);
     int r = posix_spawn(out, bin, &fa, &a, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&a);
-    return r;
+    close(logfd);
+    if (r) return r;
+
+    /* HAM restarts it with this line, as root; ctrl_ai drops to its uid
+     * itself, and starts at the full AI priority (it may be the active one) */
+    char line[3 * PATH_MAX];
+    snprintf(line, sizeof line, "%s -m %s -n %s -c %s", bin, model, ver, mask_s);
+    ham_ext_attach(ver, *out, line);
+    return 0;
+}
+
+static int wait_name(const char *ver, int ms)
+{
+    int waited = 0;
+    while (!name_exists(ver) && waited < ms) {
+        usleep(20000);
+        waited += 20;
+    }
+    return name_exists(ver) ? waited : -1;
 }
 
 /*
@@ -295,18 +331,17 @@ static int do_deploy(char *arg)
         LOGI("model_mgr: %s already running (pid %d), reusing it", ver, (int)instance_pid(ver));
     } else {
         pid_t pid;
-        e = spawn_instance(path, ver, &pid);
+        /* load and warm up below the active model (prio.ctrl_ai_load < prio.ctrl_ai), so a
+         * new instance's start-up cannot take CPU from the model in command */
+        e = spawn_instance(path, ver, CANARY_PRIO_CTRL_AI_LOAD, &pid);
         if (e) {
             LOGE("model_mgr: posix_spawn ctrl_ai for %s: %s", ver, strerror(e));
             return e;
         }
-        int waited = 0;
-        while (!name_exists(ver) && waited < 3000) {
-            usleep(20000);
-            waited += 20;
-        }
-        if (!name_exists(ver)) {
+        int waited = wait_name(ver, 3000);
+        if (waited < 0) {
             LOGE("model_mgr: %s (pid %d) did not register in 3 s", ver, (int)pid);
+            ham_ext_detach(ver);
             kill(pid, SIGTERM);
             return ETIMEDOUT;
         }
@@ -399,13 +434,75 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     return _RESMGR_NPARTS(0);
 }
 
+/*
+ * Hang killer (HAM-1, availability). The supervisor publishes a kill request
+ * (hang_seq, hang_pid) when the active model has ham.hang_kill_v1 blamed
+ * timeouts in a row; this thread polls it every ham.hang_poll_ms, checks that
+ * the pid really is a ctrl_ai (/proc/<pid>/exefile), and sends SIGKILL. HAM
+ * sees the death and restarts the instance; the supervisor reconnects.
+ */
+static uint64_t g_kills;
+
+static int is_ctrl_ai(pid_t pid)
+{
+    char p[64], exe[PATH_MAX];
+    snprintf(p, sizeof p, "/proc/%d/exefile", (int)pid);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    size_t n = fread(exe, 1, sizeof exe - 1, f);
+    fclose(f);
+    exe[n] = '\0';
+    n = strlen(exe); /* the file may carry a trailing NUL */
+    while (n > 0 && (exe[n - 1] == ' ' || exe[n - 1] == '\n')) exe[--n] = '\0';
+    return n >= 8 && strcmp(exe + n - 8, "/ctrl_ai") == 0;
+}
+
+static void *hang_killer(void *arg)
+{
+    (void)arg;
+    rt_set_fifo(CANARY_PRIO_MODEL_MGR);
+    uint64_t seen = 0;
+    int first = 1;
+    for (;;) {
+        usleep(CANARY_HAM_HANG_POLL_MS * 1000);
+        const canary_shm_t *ss = ipc_shm_open_ro(CANARY_SHM_SUP);
+        if (!ss) continue;
+        canary_sup_metrics_t m;
+        int ok = canary_seq_read(ss, &m, sizeof m, 20) == 0;
+        ipc_shm_close_ro(ss);
+        if (!ok) continue;
+        if (first || m.hang_seq < seen) { /* (re)started supervisor: do not act on old requests */
+            seen = m.hang_seq;
+            first = 0;
+            continue;
+        }
+        if (m.hang_seq == seen) continue;
+        seen = m.hang_seq;
+        pid_t pid = (pid_t)m.hang_pid;
+        if (pid <= 0 || !is_ctrl_ai(pid)) {
+            LOGW("model_mgr: kill request #%llu for %s: pid %d is not a ctrl_ai, ignored", (unsigned long long)seen,
+                 m.hang_ver, (int)pid);
+            fprintf(stderr, "model_mgr: kill request for pid %d ignored (not a ctrl_ai)\n", (int)pid);
+            continue;
+        }
+        int r = kill(pid, SIGKILL);
+        g_kills++;
+        LOGW("model_mgr: %s (pid %d) hung: SIGKILL %s (kill #%llu); HAM restarts it", m.hang_ver, (int)pid,
+             r == 0 ? "sent" : strerror(errno), (unsigned long long)g_kills);
+    }
+    return NULL;
+}
+
 int main(int argc, char **argv)
 {
     int opt;
+    const char *startup[8];
+    int n_startup = 0;
     g_dir[0] = '\0';
-    while ((opt = getopt(argc, argv, "d:c:")) != -1) {
+    while ((opt = getopt(argc, argv, "d:c:s:")) != -1) {
         if (opt == 'd') snprintf(g_dir, sizeof g_dir, "%s", optarg);
         if (opt == 'c') g_runmask = strtoull(optarg, NULL, 0);
+        if (opt == 's' && n_startup < 8 && valid_ver(optarg)) startup[n_startup++] = optarg;
     }
     if (g_dir[0] == '\0') {
         /* <dir>/bin/model_mgr -> <dir> */
@@ -419,6 +516,29 @@ int main(int argc, char **argv)
     }
     log_init("model_mgr");
     signal(SIGCHLD, SIG_IGN); /* spawned instances are reaped automatically */
+    /* ISO-1: a child spawned with posix_spawnattr_setcred() keeps the parent's
+     * supplementary groups (measured: group 0). model_mgr is root and needs
+     * no group, so it clears its own list and every instance starts with none. */
+    if (setgroups(0, NULL) == -1) fprintf(stderr, "model_mgr: setgroups: %s\n", strerror(errno));
+
+    /* -s <ver>: instances to run from the start (e.g. the start-up active model),
+     * at the full AI priority, unprivileged and watched by HAM like any other */
+    for (int i = 0; i < n_startup; i++) {
+        char model[PATH_MAX + 64];
+        snprintf(model, sizeof model, "%s/models/%s.cnry", g_dir, startup[i]);
+        pid_t pid;
+        int e = validate_model(model);
+        if (!e) e = spawn_instance(model, startup[i], CANARY_PRIO_CTRL_AI, &pid);
+        if (e) {
+            fprintf(stderr, "model_mgr: start-up instance %s: %s\n", startup[i], strerror(e));
+            continue;
+        }
+        int waited = wait_name(startup[i], 3000);
+        LOGI("model_mgr: start-up instance %s (pid %d, prio %d, uid %d) %s in %d ms", startup[i], (int)pid,
+             CANARY_PRIO_CTRL_AI, CANARY_ISO_AI_UID, waited < 0 ? "did NOT register" : "registered", waited);
+    }
+    pthread_t killer;
+    pthread_create(&killer, NULL, hang_killer, NULL);
 
     dispatch_t *dpp = dispatch_create();
     if (dpp == NULL) {

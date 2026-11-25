@@ -89,7 +89,7 @@ typedef struct {
     timer_t tid;
     int have_timer;
     uint64_t t0_ns; /* first expiration of the tick timer (absolute) */
-    uint32_t pf_n, prev_guilty, v1_follow;  /* platform faults since the last summary line; last tick's guilty bits */
+    uint32_t pf_n, prev_guilty, v1_follow, hang_streak;  /* platform faults since the last summary line; last tick's guilty bits */
     uint64_t pf_late_max, pf_log_tick;
     rt_late_t lat;
     canary_bb_t *bb;     /* black box ring (BB-1), NULL if it could not be mapped */
@@ -273,6 +273,7 @@ static void rollback(sup_t *s, int rule, uint32_t bits)
     m->rollbacks++;
     s->good_ai = 0;
     s->late_ticks = 0;
+    s->hang_streak = 0;
     refresh_roles(s);
 }
 
@@ -287,6 +288,7 @@ static void promote(sup_t *s, int slot)
     m->promotions++;
     s->good_ai = 0;
     s->late_ticks = 0;
+    s->hang_streak = 0;
     refresh_roles(s);
     ev(s, CANARY_EV_PROMOTE, 0, 0, 0.0, slot);
     LOGI("supervisor: PROMOTED %s (standby %s), probation %d ticks, %s at tick %llu", slot_ver(slot),
@@ -429,6 +431,26 @@ static void on_tick(sup_t *s)
         rules_check_t chk = rules_check(&g_cp, &rin);
         tick_viol = chk.viol;
         tick_guilty = chk.guilty;
+        /* hang detection (HAM-1, availability): a run of blamed timeouts. A
+         * platform-fault tick neither counts nor breaks the run; a reply does.
+         * At ham.hang_kill_v1, ask model_mgr to kill the instance (HAM then
+         * restarts it). Safety does not wait for this: ctrl_safe already
+         * commands since the first late tick. */
+        if (e == ETIMEDOUT) {
+            if (chk.guilty & CANARY_V_DEADLINE) s->hang_streak++;
+        } else {
+            s->hang_streak = 0;
+        }
+        m->hang_streak = s->hang_streak;
+        if (s->hang_streak == CANARY_HAM_HANG_KILL_V1) {
+            int pid = atomic_load(&g_sh.slots[slot].pid);
+            m->hang_pid = pid > 0 ? (uint32_t)pid : 0;
+            ver_copy(m->hang_ver, slot_ver(slot));
+            m->hang_seq++;
+            ev(s, CANARY_EV_HANG, 0, m->hang_pid, 0.0, slot);
+            LOGW("supervisor: %s hung (%u blamed timeouts in a row): kill request #%llu for pid %u", slot_ver(slot),
+                 s->hang_streak, (unsigned long long)m->hang_seq, m->hang_pid);
+        }
         tick_rtt_us = (uint32_t)(rtt / 1000u);
         if (chk.viol & ~CANARY_V_OUTSIDE) {
             m->last_viol = chk.viol;
@@ -640,6 +662,7 @@ int main(int argc, char **argv)
     volatile int *stop = rt_install_stop_handler();
     for (int i = 0; i < SUP_SLOTS; i++) {
         atomic_store(&g_sh.slots[i].coid, -1);
+        atomic_store(&g_sh.slots[i].pid, -1);
         atomic_store(&g_sh.slots[i].stale_coid, -1);
     }
     atomic_store(&g_sh.promote_slot, -1);
@@ -671,6 +694,7 @@ int main(int argc, char **argv)
         ver_copy(sl->ver, initial);
         snprintf(sl->name, sizeof sl->name, "%s%s", CANARY_NAME_AI_PREFIX, initial);
         atomic_store(&sl->coid, name_open(sl->name, 0));
+        atomic_store(&sl->pid, ipc_coid_pid(atomic_load(&sl->coid)));
         s->active = 0;
         s->ai_cmd = 1;
         s->m.life = CANARY_LIFE_STABLE;

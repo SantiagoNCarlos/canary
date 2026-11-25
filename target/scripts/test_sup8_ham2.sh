@@ -6,9 +6,10 @@
 #   2. crash (echo "v2 crash" > /dev/canary/fault): SAFE in that tick, HAM restarts
 #      the instance, HAM pulse (death) in the events, the eval thread re-opens
 #      canary/ai/v2 by itself (SUP-8), v2 is validated again and commands
-#   3. hang (echo "v2 hang"): SAFE in that tick, HAM pulse (missed heartbeat),
-#      kill + restart, reconnect, back to v2: the notification was re-armed on
-#      the restarted instance
+#   3. hang (echo "v2 hang"): SAFE in that tick; after ham.hang_kill_v1 blamed
+#      timeouts the supervisor asks model_mgr to kill it (HANG event); HAM's
+#      death pulse, restart, reconnect, back to v2: the notification still
+#      works on the restarted instance
 #   4. a second crash still produces a HAM event (re-armed again)
 #   the plant never CRASHED
 #
@@ -35,7 +36,7 @@ wait_for() {
 sh $DIR/scripts/canary_stop.sh >/dev/null
 AI=v2 SUP_ARGS="-a v2" sh $DIR/scripts/canary_start.sh >/dev/null
 sleep 3
-slog2info -b canary_supervisor 2>/dev/null | grep -q "HAM will notify death / missed heartbeat of canary_ai_v2"
+slog2info -b canary_supervisor 2>/dev/null | grep -q "HAM will notify the death of canary_ai_v2"
 check $? "1. HAM-2 notification armed on canary_ai_v2"
 st | grep -q "mode=AI active=v2"; check $? "v2 commands"
 
@@ -56,9 +57,10 @@ h1=$(count ham_events)
 echo "v2 hang" > /dev/canary/fault
 sleep 0.5
 st | grep -q "mode=SAFE"; check $? "SAFE right after the hang"
-wait_for 8 "mode=AI active=v2"; check $? "after kill + restart, v2 back in command"
+wait_for 5 "mode=AI active=v2"; check $? "after kill + restart, v2 back in command"
 h2=$(count ham_events)
-[ "$h2" -gt "$h1" ]; check $? "HAM-2 pulses for the hang ($h1 -> $h2: missed heartbeat, then death)"
+[ "$h2" -gt "$h1" ]; check $? "HAM-2 death pulse after the hung instance was killed ($h1 -> $h2)"
+st | grep -q "HANG      v2"; check $? "HANG event (kill request) in the events ring"
 st | grep -E "^  t=" | tail -n 8
 
 echo "--- 4. crash again"

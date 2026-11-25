@@ -1,10 +1,13 @@
 /*
  * isolate.c - isolation of a ctrl_ai instance (ISO-1).
  *
- * Start-up sequence (main.c):
- *   root:  iso_limits()      RLIMIT_AS, RLIMIT_CORE = 0, RLIMIT_NOFILE (start-up)
- *   root:  name_attach(), HAM self-attach (HAM refuses unprivileged processes)
- *   root:  iso_drop()        setgroups(0, NULL) -> setgid() -> setuid(),
+ * Start-up sequence (main.c). model_mgr spawns the instance directly as the
+ * unprivileged uid (posix_spawnattr_setcred); only a HAM restart starts it as
+ * root, and then the drop below happens first:
+ *          iso_limits()      RLIMIT_AS, RLIMIT_CORE = 0, RLIMIT_NOFILE (start-up)
+ *          name_attach()     (allowed without privileges)
+ *          iso_drop()        as root: setgroups(0, NULL) -> setgid() -> setuid();
+ *                            either way: identity checked, no supplementary group,
  *                            then procmgr_ability(): deny + lock everything
  *   uid:   load the model    the untrusted input is read only now
  *   uid:   iso_seal_fds()    FD_CLOEXEC on every fd, RLIMIT_NOFILE = fds in use, no free slot
@@ -38,9 +41,9 @@
 
 #include "params.h"
 
-/* start-up fds: 0-2 stdio, 3 HAM (/proc/ham/.ctl), 4 the model file while it
- * is read (measured with `pidin -p ctrl_ai fds`) */
-#define NOFILE_STARTUP 5
+/* start-up fds: 0-2 stdio, 3 the model file while it is read (measured with
+ * `pidin -p ctrl_ai fds`; the instance holds no HAM connection) */
+#define NOFILE_STARTUP 4
 
 static int set_limit(int res, rlim_t v)
 {
@@ -56,19 +59,46 @@ int iso_limits(void)
     return e;
 }
 
+static const char *g_why = "";
+
+const char *iso_why(void)
+{
+    return g_why;
+}
+
+#define FAIL(e, why)  \
+    do {              \
+        g_why = why;  \
+        return (e);   \
+    } while (0)
+
 int iso_drop(uid_t uid, gid_t gid)
 {
-    if (geteuid() != 0) return EPERM; /* the sequence is meant to start as root */
-    if (setgroups(0, NULL) == -1) return errno;
-    if (setgid(gid) == -1) return errno;
-    if (setuid(uid) == -1) return errno;
-    if (getgroups(0, NULL) != 0) return EPERM; /* no supplementary group left */
-    if (getuid() != uid || geteuid() != uid || getgid() != gid || getegid() != gid) return EPERM;
-    if (setuid(0) != -1 || seteuid(0) != -1 || geteuid() == 0) return EPERM; /* no way back */
+    if (geteuid() == 0) {
+        if (setgroups(0, NULL) == -1) FAIL(errno, "setgroups");
+        if (setgid(gid) == -1) FAIL(errno, "setgid");
+        if (setuid(uid) == -1) FAIL(errno, "setuid");
+    }
+    {
+        /* a supplementary list that only repeats the primary group grants
+         * nothing extra; any other group (e.g. inherited from root) does */
+        static char why[96];
+        gid_t g[16];
+        int n = getgroups(16, g);
+        if (n < 0) FAIL(errno, "getgroups");
+        for (int i = 0; i < n; i++) {
+            if (g[i] != gid) {
+                snprintf(why, sizeof why, "supplementary group %d present (%d in the list)", (int)g[i], n);
+                FAIL(EPERM, why);
+            }
+        }
+    }
+    if (getuid() != uid || geteuid() != uid || getgid() != gid || getegid() != gid) FAIL(EPERM, "wrong uid/gid");
+    if (setuid(0) != -1 || seteuid(0) != -1 || geteuid() == 0) FAIL(EPERM, "root can be regained");
     /* deny and lock every ability, in both domains (we are non-root for good) */
     if (procmgr_ability(0, PROCMGR_ADN_NONROOT | PROCMGR_ADN_ROOT | PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK |
                                PROCMGR_AID_EOL) != EOK) {
-        return errno ? errno : EPERM;
+        FAIL(errno ? errno : EPERM, "procmgr_ability");
     }
     return 0;
 }
