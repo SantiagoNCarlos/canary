@@ -1,0 +1,62 @@
+=== phase A ( -a v2, 120s)
+supervisor: tick=12015 mode=AI active=v2 (STABLE) standby=- u_safe=+0.020 u_ai=+0.000 u_applied=+0.000
+supervisor: rtt_max_us safe=4597.8 ai=4860.3 act=4986.5 misses safe=1 ai=1 act=1 ai_fallback_ticks=101 switch_tick=6567 stale_state=7
+supervisor: platform_faults=1769 (profile qemu > 2000 us: late wake 1769, late deadline 1) wake_late max=11663.8us hist[<0.25ms 702 <0.5 1006 <1 3076 <2 5462 <5 1752 >=5 17]
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 115 <0.25 4750 <0.5 6383 <1 650 <2 85 <3 25 timeout 7]
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+--- V1 blamed (supervisor on time)
+--- ctrl_ai service times (per 10 s)
+Nov 25 00:34:16.520       canary_ctrl_ai.203640861                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 38 us (0 of 41 over 1 ms), request worst 1401 us, 20380 requests (20380 twin)
+Nov 25 00:34:34.707       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 25 us (0 of 41 over 1 ms), request worst 3155 us, 1020 requests (0 twin)
+Nov 25 00:34:44.957       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 39 us (0 of 41 over 1 ms), request worst 5192 us, 2045 requests (0 twin)
+Nov 25 00:34:54.957       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 34 us (0 of 40 over 1 ms), request worst 2336 us, 3044 requests (0 twin)
+Nov 25 00:35:05.206       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 55 us (0 of 41 over 1 ms), request worst 2310 us, 4069 requests (0 twin)
+Nov 25 00:35:15.206       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 27 us (0 of 40 over 1 ms), request worst 4170 us, 5069 requests (0 twin)
+Nov 25 00:35:25.207       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 129 us (0 of 40 over 1 ms), request worst 2368 us, 6069 requests (0 twin)
+Nov 25 00:35:35.456       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 46 us (0 of 41 over 1 ms), request worst 2830 us, 7093 requests (0 twin)
+Nov 25 00:35:45.456       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 31 us (0 of 40 over 1 ms), request worst 2039 us, 8093 requests (0 twin)
+Nov 25 00:35:55.707       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 41 us (0 of 41 over 1 ms), request worst 2468 us, 9118 requests (0 twin)
+Nov 25 00:36:05.956       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 33 us (0 of 41 over 1 ms), request worst 6475 us, 10143 requests (0 twin)
+Nov 25 00:36:15.957       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 35 us (0 of 40 over 1 ms), request worst 2796 us, 11143 requests (0 twin)
+=== phase B ( -a v2 -X v2, 120s)
+supervisor: tick=12017 mode=SAFE active=v2 (STABLE) standby=- u_safe=+0.010 u_ai=-0.009 u_applied=+0.010
+supervisor: rtt_max_us safe=3650.2 ai=1813.1 act=7414.6 misses safe=0 ai=1 act=0 ai_fallback_ticks=6 switch_tick=12011 stale_state=0
+supervisor: platform_faults=812 (profile qemu > 2000 us: late wake 812, late deadline 1) wake_late max=11001.7us hist[<0.25ms 1233 <0.5 1459 <1 3859 <2 4654 <5 806 >=5 6]
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 445 <0.25 11289 <0.5 257 <1 18 <2 7 <3 0 timeout 1]
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+eval: STRESS on v2: 1201 rollouts, 239998 twin calls
+--- V1 blamed (supervisor on time)
+--- ctrl_ai service times (per 10 s)
+Nov 25 00:36:15.957       canary_ctrl_ai.204283932                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 35 us (0 of 40 over 1 ms), request worst 2796 us, 11143 requests (0 twin)
+Nov 25 00:36:37.619       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 23 us (0 of 41 over 1 ms), request worst 993 us, 21400 requests (20380 twin)
+Nov 25 00:36:47.868       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 12 us (0 of 41 over 1 ms), request worst 615 us, 42925 requests (40880 twin)
+Nov 25 00:36:57.868       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 13 us (0 of 40 over 1 ms), request worst 1526 us, 63925 requests (60880 twin)
+Nov 25 00:37:07.868       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 12 us (0 of 40 over 1 ms), request worst 1106 us, 84925 requests (80880 twin)
+Nov 25 00:37:18.118       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 12 us (0 of 41 over 1 ms), request worst 754 us, 106447 requests (101377 twin)
+Nov 25 00:37:28.118       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 14 us (0 of 40 over 1 ms), request worst 1365 us, 127448 requests (121378 twin)
+Nov 25 00:37:38.118       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 12 us (0 of 40 over 1 ms), request worst 869 us, 148450 requests (141380 twin)
+Nov 25 00:37:48.369       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 10 us (0 of 41 over 1 ms), request worst 1166 us, 169973 requests (161878 twin)
+Nov 25 00:37:58.618       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 15 us (0 of 41 over 1 ms), request worst 4536 us, 191500 requests (182380 twin)
+Nov 25 00:38:08.618       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 16 us (0 of 40 over 1 ms), request worst 7697 us, 212399 requests (202279 twin)
+Nov 25 00:38:18.618       canary_ctrl_ai.204951580                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 18 us (0 of 40 over 1 ms), request worst 2667 us, 233400 requests (222280 twin)
+=== phase C ( -a v2 -X v4, 120s)
+supervisor: tick=12014 mode=AI active=v2 (STABLE) standby=- u_safe=+0.020 u_ai=-0.000 u_applied=-0.000
+supervisor: rtt_max_us safe=5379.1 ai=2313.9 act=1275.2 misses safe=0 ai=0 act=0 ai_fallback_ticks=0 switch_tick=0 stale_state=0
+supervisor: platform_faults=324 (profile qemu > 2000 us: late wake 324, late deadline 0) wake_late max=22816.8us hist[<0.25ms 572 <0.5 1352 <1 4961 <2 4805 <5 270 >=5 54]
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 718 <0.25 11015 <0.5 254 <1 20 <2 5 <3 2 timeout 0]
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+eval: STRESS on v4: 1201 rollouts, 240220 twin calls
+--- V1 blamed (supervisor on time)
+--- ctrl_ai service times (per 10 s)
+Nov 25 00:39:31.371       canary_ctrl_ai.205635613                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 12 us (0 of 41 over 1 ms), request worst 833 us, 121828 requests (121828 twin)
+Nov 25 00:39:31.841       canary_ctrl_ai.205619228                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 14 us (0 of 41 over 1 ms), request worst 1412 us, 6142 requests (0 twin)
+Nov 25 00:39:41.620       canary_ctrl_ai.205635613                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 19 us (0 of 41 over 1 ms), request worst 1105 us, 142280 requests (142280 twin)
+Nov 25 00:39:41.842       canary_ctrl_ai.205619228                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 17 us (0 of 40 over 1 ms), request worst 962 us, 7139 requests (0 twin)
+Nov 25 00:39:51.621       canary_ctrl_ai.205635613                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 15 us (0 of 40 over 1 ms), request worst 1174 us, 162280 requests (162280 twin)
+Nov 25 00:39:52.091       canary_ctrl_ai.205619228                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 21 us (0 of 41 over 1 ms), request worst 659 us, 8164 requests (0 twin)
+Nov 25 00:40:01.621       canary_ctrl_ai.205635613                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 20 us (0 of 40 over 1 ms), request worst 911 us, 182280 requests (182280 twin)
+Nov 25 00:40:02.341       canary_ctrl_ai.205619228                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 20 us (0 of 41 over 1 ms), request worst 603 us, 9189 requests (0 twin)
+Nov 25 00:40:11.870       canary_ctrl_ai.205635613                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 11 us (0 of 41 over 1 ms), request worst 2237 us, 202780 requests (202780 twin)
+Nov 25 00:40:12.341       canary_ctrl_ai.205619228                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 15 us (0 of 40 over 1 ms), request worst 456 us, 10189 requests (0 twin)
+Nov 25 00:40:22.120       canary_ctrl_ai.205635613                 main      0  ctrl_ai: v4 last 10 s: heartbeat worst 11 us (0 of 41 over 1 ms), request worst 952 us, 223280 requests (223280 twin)
+Nov 25 00:40:22.590       canary_ctrl_ai.205619228                 main      0  ctrl_ai: v2 last 10 s: heartbeat worst 15 us (0 of 41 over 1 ms), request worst 681 us, 11214 requests (0 twin)
