@@ -96,6 +96,14 @@ static uint64_t g_last_ham_try[SUP_SLOTS];
 static void ev(uint16_t type, uint16_t rule, uint32_t bits, double value, const char *ver)
 {
     canary_event_push(&em.events, g_now, type, rule, bits, value, ver);
+    /* hand it to the main thread for the black box (it is the only writer) */
+    uint32_t w = atomic_load_explicit(&g_sh->evq_w, memory_order_relaxed);
+    if (w - atomic_load_explicit(&g_sh->evq_r, memory_order_acquire) < EVQ_N) {
+        g_sh->evq[w % EVQ_N] = em.events.ev[(em.events.count - 1) % CANARY_EV_N];
+        atomic_store_explicit(&g_sh->evq_w, w + 1, memory_order_release);
+    } else {
+        atomic_fetch_add(&g_sh->evq_dropped, 1);
+    }
 }
 
 static int ask_ai(int coid, const double x[4], uint16_t flags, double *u)
@@ -428,6 +436,11 @@ static void shadow_live(const tickdata_t *td, int *budget)
     g_shadow_have_prev = (e == 0 && isfinite(u));
     if (g_shadow_have_prev) g_shadow_u_prev = u;
     g_shadow_usafe_prev = td->u_safe;
+    union {
+        double d;
+        uint64_t b;
+    } ub = {.d = u};
+    atomic_store(&g_sh->u_shadow_bits, ub.b);
     em.live_n++;
     if (platform && chk.viol) em.platform_faults++;
     for (int b = 0; b < 5; b++)
@@ -506,6 +519,7 @@ static void stress(const tickdata_t *td)
 
 static void publish(void)
 {
+    atomic_store(&g_sh->shadow_pub, g_shadow);
     em.tick = g_now;
     canary_seq_write_begin(g_shm);
     g_shm->u.eval = em;

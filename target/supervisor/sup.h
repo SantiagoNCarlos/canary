@@ -89,6 +89,13 @@ typedef struct {
 
     char stress_ver[CANARY_VER_LEN]; /* supervisor -X <ver>: twin rollouts in a loop (experiment), "" = off */
     uint64_t runmask;                /* CPU affinity of both threads (0 = any) */
+    /* eval -> main: events for the black box (single producer, single consumer) */
+#define EVQ_N 64
+    canary_event_t evq[EVQ_N];
+    _Atomic uint32_t evq_w, evq_r;
+    _Atomic uint32_t evq_dropped;
+    _Atomic uint64_t u_shadow_bits; /* last live u_shadow (double bits), for the black box */
+    _Atomic int shadow_pub;         /* slot of the shadow, -1 none */
     _Atomic int twin_busy; /* eval thread is running twin work in this wake-up (diagnostics) */
     _Atomic int stop;
 } sup_shared_t;

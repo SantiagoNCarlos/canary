@@ -27,6 +27,7 @@
 #include <fcntl.h>
 #include <sys/iomsg.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -148,4 +149,35 @@ int ipc_sup_cmd(uint16_t cmd, const char *ver)
     }
     name_close(coid);
     return e;
+}
+
+void *ipc_shm_create_size(const char *name, size_t size, int *created)
+{
+    int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0644);
+    *created = fd != -1;
+    if (fd == -1) fd = shm_open(name, O_RDWR, 0644);
+    if (fd == -1) return NULL;
+    struct stat st;
+    if (fstat(fd, &st) == -1 || (st.st_size < (off_t)size && ftruncate(fd, (off_t)size) == -1)) {
+        close(fd);
+        return NULL;
+    }
+    if (st.st_size < (off_t)size) *created = 1;
+    void *p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    return p == MAP_FAILED ? NULL : p;
+}
+
+const void *ipc_shm_open_ro_size(const char *name, size_t size)
+{
+    int fd = shm_open(name, O_RDONLY, 0);
+    if (fd == -1) return NULL;
+    struct stat st;
+    if (fstat(fd, &st) == -1 || st.st_size < (off_t)size) {
+        close(fd);
+        return NULL;
+    }
+    void *p = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    return p == MAP_FAILED ? NULL : p;
 }

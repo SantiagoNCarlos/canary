@@ -59,6 +59,13 @@ const canary_shm_t *ipc_shm_open_ro(const char *name);
  */
 int ipc_sup_cmd(uint16_t cmd, const char *ver);
 
+/* Create (or reuse) a shared-memory object of `size` bytes, read-write.
+ * *created = 1 if it did not exist before. */
+void *ipc_shm_create_size(const char *name, size_t size, int *created);
+
+/* Map an existing shared-memory object of `size` bytes read-only. NULL if absent. */
+const void *ipc_shm_open_ro_size(const char *name, size_t size);
+
 /* Unmap a mapping from ipc_shm_open_ro(). */
 void ipc_shm_close_ro(const canary_shm_t *s);
 

@@ -190,6 +190,11 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)s.wake_late_hist[1], (unsigned long long)s.wake_late_hist[2],
             (unsigned long long)s.wake_late_hist[3], (unsigned long long)s.wake_late_hist[4],
             (unsigned long long)s.wake_late_hist[5]);
+        put(&o, "blackbox: %llu records written, append cost max %.1f us mean %.1f us (%.2f %% of the period), eval events dropped %llu\n",
+            (unsigned long long)s.bb_head, s.bb_cost_max_ns / 1e3,
+            s.bb_cost_n ? (double)s.bb_cost_sum_ns / (double)s.bb_cost_n / 1e3 : 0.0,
+            s.bb_cost_n ? 100.0 * (double)s.bb_cost_sum_ns / (double)s.bb_cost_n / CANARY_TIMING_PERIOD_NS : 0.0,
+            (unsigned long long)s.bb_evq_dropped);
         put(&o, "supervisor: v1_blamed=%llu ai_rtt_hist[<0.1ms %llu <0.25 %llu <0.5 %llu <1 %llu <2 %llu <3 %llu timeout %llu]\n",
             (unsigned long long)s.v1_blamed, (unsigned long long)s.ai_rtt_hist[0], (unsigned long long)s.ai_rtt_hist[1],
             (unsigned long long)s.ai_rtt_hist[2], (unsigned long long)s.ai_rtt_hist[3], (unsigned long long)s.ai_rtt_hist[4],

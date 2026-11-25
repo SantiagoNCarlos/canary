@@ -26,6 +26,7 @@
 #define CANARY_SHM_PLANT "/canary_plant"
 #define CANARY_SHM_SUP   "/canary_sup"
 #define CANARY_SHM_EVAL  "/canary_eval"
+#define CANARY_SHM_BB    "/canary_bb"   /* black box ring (canary_bb.h) */
 
 enum canary_msg_type {
     CANARY_MSG_BASE = 0x4000,

@@ -141,6 +141,9 @@ typedef struct {
     uint64_t promotions, rollbacks;
     /* platform faults (V1 attribution): ticks where the supervisor itself was
      * late, so nothing was blamed in them */
+    uint64_t bb_head;          /* black box: records written so far (BB-1) */
+    uint64_t bb_cost_max_ns, bb_cost_sum_ns, bb_cost_n; /* per-tick append cost */
+    uint64_t bb_evq_dropped;   /* eval events lost (queue full) */
     uint64_t v1_blamed;        /* ticks where a V1 counted against the active model */
     uint64_t ai_rtt_hist[7];   /* active AI RTT < 0.1, < 0.25, < 0.5, < 1, < 2, < 3 ms, >= 3 ms (timeouts) */
     uint64_t platform_faults;  /* ticks marked as platform fault */
