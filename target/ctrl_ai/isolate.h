@@ -1,0 +1,26 @@
+/* Isolation of a ctrl_ai instance (ISO-1), see isolate.c.
+ * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0 */
+#ifndef CANARY_ISOLATE_H
+#define CANARY_ISOLATE_H
+
+#include <sys/types.h>
+
+/* Step 1, as root, first thing: RLIMIT_AS, RLIMIT_CORE = 0, RLIMIT_NOFILE for
+ * the start-up (stdio + HAM + the model file). 0 or errno. */
+int iso_limits(void);
+
+/* Step 2, as root, after name_attach() and the HAM self-attach:
+ * setgroups(0) -> setgid(gid) -> setuid(uid), checks (no supplementary group,
+ * no way back to root), then every ability denied and locked in both domains.
+ * 0 or errno. */
+int iso_drop(uid_t uid, gid_t gid);
+
+/* Step 3, unprivileged, after the model is loaded: FD_CLOEXEC on every open
+ * fd, no free slot, RLIMIT_NOFILE lowered to exactly the fds in use. 0 or errno. */
+int iso_seal_fds(void);
+
+/* ctrl_ai -T: probe the isolation from inside the process and print one
+ * PASS / FAIL / GAP line per check. Returns the number of FAIL lines. */
+int iso_selftest(void);
+
+#endif /* CANARY_ISOLATE_H */
