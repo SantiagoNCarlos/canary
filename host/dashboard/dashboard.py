@@ -26,6 +26,8 @@ plant and envelope constants from common/params.json (the single source).
 Usage: host/dashboard/dashboard.py [--udp 5555] [--http 8080] [--log-dir build/bb]
        host/dashboard/dashboard.py --replay docs/evidence/2026-11-25_telemetry_demo.log [--speed 1.0]
          (plays a recorded telemetry log in a loop instead of listening)
+       ssh qnx tail -f /data/canary/log/live.log | host/dashboard/dashboard.py --stdin
+         (optional, live without the Mac: datagram lines from stdin, see the README)
 
 Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 """
@@ -206,6 +208,12 @@ def udp_loop(port: int, logger: Logger, model: Model):
             last_flush = time.time()
 
 
+def stdin_loop(model: Model):
+    for line in sys.stdin:
+        feed(model, line.strip())
+    print("dashboard: end of stdin", file=sys.stderr, flush=True)
+
+
 def replay_loop(path: str, speed: float, model: Model):
     first = True
     while True:
@@ -283,12 +291,17 @@ def main():
     ap.add_argument("--tel-max-mb", type=float, default=50.0)
     ap.add_argument("--replay", help="play a telemetry log in a loop instead of listening on UDP")
     ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--stdin", action="store_true", help="read datagram lines from stdin instead of UDP (live)")
     args = ap.parse_args()
     params = load_params()
     if args.replay:
         model = Model("replay", params["period_s"])
         threading.Thread(target=replay_loop, args=(args.replay, args.speed, model), daemon=True).start()
         src = f"replay of {args.replay}"
+    elif args.stdin:
+        model = Model("live", params["period_s"])
+        threading.Thread(target=stdin_loop, args=(model,), daemon=True).start()
+        src = "stdin"
     else:
         model = Model("live", params["period_s"])
         logger = Logger(args.log_dir, args.tel_max_mb)

@@ -109,6 +109,23 @@ the safe limit and the latest events (kicks included). To record a new demo on t
 `--replay`: `sh /data/canary/scripts/rec_demo.sh` (v3 rejected, v4 promoted, kick, rollback).
 Screenshots: `docs/evidence/dashboard/`.
 
+The default destination of the telemetry is `10.0.2.2:5555` (`common/params.json` →
+`telemetry`), which is the Mac as seen from QEMU; `make start` uses it. **Optional, only to
+watch the target live from a machine QEMU's network does not reach** (for us, the build VM): a
+second telemetry instance sends to the target's loopback, `canary_udprx -a` writes the
+datagrams to a file, and ssh carries the file to a dashboard that reads stdin:
+
+```sh
+ssh -o BatchMode=yes qnx '/data/canary/bin/canary_udprx -p 5599 -a -n 100000000 -t 3600 > /data/canary/log/live.log 2>/dev/null &
+                         /data/canary/bin/telemetry -h 127.0.0.1 -p 5599 >/dev/null 2>&1 & echo $! > /data/canary/log/live_tel.pid'
+ssh -o BatchMode=yes qnx tail -f /data/canary/log/live.log | python3 host/dashboard/dashboard.py --stdin
+ssh -o BatchMode=yes qnx 'kill $(cat /data/canary/log/live_tel.pid); slay -f canary_udprx'   # when done
+```
+
+The default telemetry instance keeps sending to the Mac meanwhile. The second one doubles the
+network load on the target (measured in `docs/evidence/2026-11-25_v1_trace.md`), so it is not
+used for measurements.
+
 
 How the whole system works (processes, the 10 ms tick, blame rules, model states, safety vs. availability): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
