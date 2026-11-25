@@ -103,6 +103,13 @@ python3 host/dashboard/dashboard.py            # then open http://localhost:8080
 python3 host/dashboard/dashboard.py --replay docs/evidence/2026-11-25_telemetry_demo.log   # a recorded demo
 ```
 
+The page shows the cart-pole (pole coloured by who commands), the forces of the last 10 s over
+who commanded, the counters (the same as `/dev/canary/status`), the energy V(x)/c_max against
+the safe limit and the latest events (kicks included). To record a new demo on the target for
+`--replay`: `sh /data/canary/scripts/rec_demo.sh` (v3 rejected, v4 promoted, kick, rollback).
+Screenshots: `docs/evidence/dashboard/`.
+
+
 How the whole system works (processes, the 10 ms tick, blame rules, model states, safety vs. availability): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## QNX features used
