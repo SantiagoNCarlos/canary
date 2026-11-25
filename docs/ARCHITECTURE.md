@@ -17,7 +17,7 @@ All processes use `SCHED_FIFO`; a higher number means higher priority.
                                        ▲
      shell: echo ... > /dev/canary/*   │ lifecycle commands (deploy, rollback)
                   model_mgr (30) ──────┘   spawns ctrl_ai instances; serves /dev/canary
-                  ham (QNX High Availability Manager): restarts a ctrl_ai that dies or stops beating
+                  ham (QNX High Availability Manager): restarts a ctrl_ai that dies (watched by pid)
 ```
 
 - **One process per model version**, e.g. `ctrl_ai v2` and `ctrl_ai v4`. Each instance runs at priority 20, below everything on the control path. Its channel uses fixed priority, so a hung model keeps spinning at 20 and never at the supervisor's 55.
@@ -83,15 +83,15 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
 
 ## How a model process starts (isolation)
 
-Every `ctrl_ai` goes through the same sequence: when `model_mgr` deploys it, and when HAM restarts it, since HAM runs the same command line as root.
+`model_mgr` spawns every `ctrl_ai` **directly as uid/gid 1001**, with SCHED_FIFO priority set in the spawn. It also clears its own supplementary groups first, because a spawned child keeps the parent's (measured: group 0). The instance never talks to HAM: `model_mgr` attaches it to HAM from outside, by pid. When HAM restarts a dead instance, it runs the same command line, sometimes as root; in that case the instance drops to 1001 itself, as its first step after registering its name.
 
 | Step | Runs as | What | Why here |
 | --- | --- | --- | --- |
-| 1 | root | resource limits: address space 32 MB, no core dumps, at most 5 open files | first, so nothing that follows can exceed them |
-| 2 | root | register its service name, then attach to HAM with a heartbeat | HAM refuses an unprivileged process (measured: Permission denied), so this must happen before the drop |
-| 3 | root → 1001 | drop privileges: clear supplementary groups, then group id, then user id. It checks that it cannot become root again, then denies and locks every QNX ability | as early as possible, but after the last thing that needs root |
-| 4 | 1001 | read and validate the model file | the model is the untrusted input, so it is parsed only without privileges. If it is invalid, the process detaches from HAM before exiting, so HAM does not restart it in a loop |
-| 5 | 1001 | seal file descriptors: every open fd is closed-on-exec, no free slot is left, and the file limit is set to exactly the fds in use (4) | no new file can be opened from now on |
+| 1 | 1001 (root after a HAM restart) | resource limits: address space 32 MB, no core dumps, at most 4 open files | first, so nothing that follows can exceed them |
+| 2 | same | register its service name | allowed without privileges |
+| 3 | → 1001 | if it is root: clear supplementary groups, then set the group id, then the user id. In every case it then checks the exact uid/gid, that there is no other group, and that it cannot become root again, and denies and locks every QNX ability | right after the last setup step, before touching any input |
+| 4 | 1001 | read and validate the model file | the model is the untrusted input, so it is parsed only without privileges. If anything fails, it waits 1 s and exits, so HAM retries at most once a second |
+| 5 | 1001 | seal file descriptors: every open fd is closed-on-exec, no free slot is left, and the file limit is set to exactly the fds in use (3: stdin `/dev/null`, stdout and stderr to its log) | no new file can be opened from now on |
 
 `ctrl_ai -T` runs this sequence and then probes it from inside (`target/scripts/test_iso1.sh`). The process cannot:
 
@@ -101,10 +101,10 @@ Every `ctrl_ai` goes through the same sequence: when `model_mgr` deploys it, and
 - write to `/dev/canary`;
 - raise its limits or open files.
 
-**Two known gaps:**
+**Known gap:**
 
 - **Priority.** An unprivileged QNX thread may set any priority from 1 to 63, and abilities only control what is above 63. A compromised `ctrl_ai` could therefore raise itself above the supervisor (55) and the plant (60). The fix is either a system-wide unprivileged ceiling of 20 (`procnto -P 20`, an image change) or moving the safety path above 63.
-- **HAM connection.** The connection to HAM (`/proc/ham/.ctl`) is opened as root in step 2 and stays open for the heartbeats. HAM's permission check happens when the file is opened, so a compromised process could keep using that root-opened connection. Closing this needs either HAM-side restrictions or a security policy (ISO-3).
+- **No longer a gap: the HAM connection.** Until 25/11 the instance attached itself to HAM as root and kept that connection open for its heartbeats. A compromised process could have used it to register actions that HAM runs as root. The instance now holds no HAM connection at all.
 
 ## Black box
 
@@ -118,11 +118,25 @@ Every `ctrl_ai` goes through the same sequence: when `model_mgr` deploys it, and
 - **Safety is the supervisor's job, every 10 ms.**
   - Every AI request has a deadline, and a late, missing or invalid answer hands that very tick to `ctrl_safe`.
   - Nothing the AI does can delay this. It runs at a lower fixed priority, in its own address space, and talks only through bounded message passing.
-- **Availability is HAM's job, in seconds.**
-  - HAM restarts an AI instance that crashes. It also restarts one whose heartbeat stops; the minimum heartbeat period is 1 s, so a hang is detected after about 2 s.
-  - HAM then notifies the supervisor by pulse, and the eval thread re-opens the connection.
-  - HAM is not on the safety path: during those seconds `ctrl_safe` commands.
-  - Measured on QEMU: switch to `ctrl_safe` in the same tick, restart after a crash in 85 ms, after a hang in 2.0 s.
+- **Availability is the job of `model_mgr` + HAM, in about a second.**
+  - **Crash:** HAM watches every instance by pid (attached by `model_mgr`) and restarts it when it dies.
+  - **Hang:** there is no heartbeat. The supervisor already sees a hang as missed deadlines. After 10 blamed timeouts in a row (100 ms; platform-fault ticks neither count nor break the run), it publishes a kill request. `model_mgr` checks that the pid is a `ctrl_ai` and kills it, and HAM sees the death and restarts it.
+  - **Reconnect:** HAM notifies the supervisor of the death by pulse, and the eval thread re-opens the connection within 100 ms. Control returns to the model after the usual 1 s of valid outputs.
+  - **Off the safety path:** none of this is needed for safety, because `ctrl_safe` commands from the first late tick.
+  - **Measured on QEMU (two runs each):**
+
+| Case | Event | Time from the fault |
+| --- | --- | --- |
+| hang | ctrl_safe commands | same tick |
+| hang | kill request | +110 ms |
+| hang | SIGKILL | +1–3 ms later |
+| hang | HAM restart | +4–6 ms later |
+| hang | reconnect | +100 ms later |
+| hang | back on the model | about 1.22 s in total (before: about 3 s, with a 2 s heartbeat detection) |
+| crash | ctrl_safe commands | same tick |
+| crash | HAM death pulse | 0–6 ms |
+| crash | reconnect | 100 ms |
+| crash | back on the model | about 1.10 s in total |
 
 **Known limit of V1 on QEMU.** QEMU emulates the x86 CPUs in software here (TCG). Now and then it pauses the virtual CPU that runs a model for a few milliseconds while the supervisor's CPU keeps running. The supervisor wakes up on time and its 3 ms deadline fires on time, so it cannot tell this pause from a model that is too slow, and it blames V1. Measured: up to 6.5 ms inside `ctrl_ai` for a microsecond inference, and 1 false rollback in 35 runs.
 
