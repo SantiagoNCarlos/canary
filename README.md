@@ -96,6 +96,13 @@ by a timeout, so it is safe to drive from scripts and CI.
 | `tests/` | host tests and on-target test scripts |
 | `docs/` | architecture, codelab, evidence |
 
+Live dashboard (on the Mac, from the repo root; it listens on UDP 5555, so stop `host/anchor_log.py` first):
+
+```sh
+python3 host/dashboard/dashboard.py            # then open http://localhost:8080
+python3 host/dashboard/dashboard.py --replay docs/evidence/2026-11-25_telemetry_demo.log   # a recorded demo
+```
+
 How the whole system works (processes, the 10 ms tick, blame rules, model states, safety vs. availability): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## QNX features used
