@@ -113,6 +113,27 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
 - **Persistence.** The ring is in shared memory, so it survives a crash of the supervisor. The `blackbox` process saves windows of it to files: around important events, when the supervisor stops, and every 5 s. `host/bbverify.py` checks a file and names the first broken record.
 - **Cost.** About 50 µs per tick, 0.5 % of the period.
 
+### What survives what
+
+| Event | Ring in shared memory (last ~11 min) | Dumps in `/data/canary/bb` | External anchors (UDP, every 1 s) |
+| --- | --- | --- | --- |
+| supervisor crash or `kill -9` | survives; the `blackbox` process dumps the last 15 s at once, and a restarted supervisor continues the same chain (measured) | survive | keep flowing from `blackbox` |
+| `blackbox` crash | survives; a restarted `blackbox` reads it again | survive | stop until it restarts |
+| QNX reboot | lost: it is RAM | survive on a real target, because `/data` is a qnx6 partition on disk. **On our QEMU setup they are lost** (see below) | the host keeps everything already received |
+| power cut | lost, including everything after the last dump. The periodic `latest.bin` bounds the loss to about 5 s plus the time of the cut | a dump that exists is complete: written to a temporary file, `fsync`, then `rename`, on qnx6 (power-safe) | the host keeps everything already received |
+
+**Why `/data` comes back empty on QEMU.**
+
+- `/data` is the qnx6 partition `hd0t179` of the QEMU disk file `disk-qemu`; it is not RAM.
+- The Mac's start script runs `rsync -a --delete` from the image build folder in the VM to the Mac on every boot. That folder contains the pristine `disk-qemu` just as `mkqnximage` produced it.
+- The Mac's copy has changed while QEMU ran (different timestamp), so every boot overwrites it with the pristine disk.
+
+**On real hardware, a black box that survives a power cut would also need:**
+
+- the ring in memory that survives a reset (battery-backed SRAM or a RAM region the startup program reserves and preserves across warm resets), or written straight to non-volatile storage;
+- dumps on a power-safe file system (qnx6 is), with `fsync` before publishing them (done);
+- the external anchors sent to, and stored on, a machine the target cannot rewrite.
+
 ## What guarantees what
 
 - **Safety is the supervisor's job, every 10 ms.**
