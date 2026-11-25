@@ -88,6 +88,7 @@ typedef struct {
     _Atomic int guilty_c_slot; /* rule (c) found this slot guilty, -1 none */
 
     char stress_ver[CANARY_VER_LEN]; /* supervisor -X <ver>: twin rollouts in a loop (experiment), "" = off */
+    uint64_t runmask;                /* CPU affinity of both threads (0 = any) */
     _Atomic int twin_busy; /* eval thread is running twin work in this wake-up (diagnostics) */
     _Atomic int stop;
 } sup_shared_t;

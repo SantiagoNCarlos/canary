@@ -553,13 +553,18 @@ int main(int argc, char **argv)
     s->act = (link_t){CANARY_NAME_ACTUATOR, -1, 0};
     s->active = s->standby = -1;
     s->prev_in_env = 1;
-    while ((opt = getopt(argc, argv, "a:X:")) != -1) {
+    g_sh.runmask = CANARY_PLATFORM_RUNMASK;
+    while ((opt = getopt(argc, argv, "a:X:c:")) != -1) {
+        if (opt == 'c') {
+            g_sh.runmask = strtoull(optarg, NULL, 0);
+            continue;
+        }
         if (opt == 'a' && valid_ver(optarg)) {
             initial = optarg;
         } else if (opt == 'X' && valid_ver(optarg)) {
             ver_copy(g_sh.stress_ver, optarg); /* experiment: twin rollouts in a loop on canary/ai/<ver> */
         } else {
-            fprintf(stderr, "usage: supervisor [-a <ai-version>] [-X <stress-ver>]\n");
+            fprintf(stderr, "usage: supervisor [-a <ai-version>] [-X <stress-ver>] [-c <runmask>]\n");
             return 2;
         }
     }
@@ -609,6 +614,9 @@ int main(int argc, char **argv)
     if (r != 0) {
         fprintf(stderr, "supervisor: SCHED_FIFO %d: %s\n", CANARY_PRIO_SUPERVISOR, strerror(r));
     }
+    r = rt_set_runmask(g_sh.runmask);
+    if (r != 0) fprintf(stderr, "supervisor: runmask 0x%llx: %s\n", (unsigned long long)g_sh.runmask, strerror(r));
+    else if (g_sh.runmask) LOGI("supervisor: runmask 0x%llx (both threads)", (unsigned long long)g_sh.runmask);
     timer_t tid;
     int tcoid;
     if (rt_periodic_pulse_timer_abs(chid, TICK_PULSE, CANARY_PRIO_SUPERVISOR, CANARY_TIMING_PERIOD_NS, &tid, &tcoid,

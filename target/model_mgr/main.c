@@ -37,7 +37,7 @@
  *   right after HAM restarted it under a new pid)
  *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/connectserverinfo.html
  *
- * Usage: model_mgr [-d <canary dir>]   (default: the parent of this binary's directory)
+ * Usage: model_mgr [-d <canary dir>] [-c <runmask for spawned ctrl_ai>]   (default: the parent of this binary's directory)
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
@@ -84,6 +84,7 @@ static iofunc_attr_t g_attr[F_N];
 static char g_text[F_N][16384];
 static char g_dir[PATH_MAX];
 static uint8_t g_model_buf[256 * 1024];
+static uint64_t g_runmask = CANARY_PLATFORM_RUNMASK; /* passed to spawned ctrl_ai (-c) */
 
 static int file_of(const iofunc_attr_t *a)
 {
@@ -200,9 +201,10 @@ static int spawn_instance(const char *model, const char *ver, pid_t *out)
     char bin[PATH_MAX + 16], logp[PATH_MAX + 32];
     snprintf(bin, sizeof bin, "%s/bin/ctrl_ai", g_dir);
     snprintf(logp, sizeof logp, "%s/log/ctrl_ai_%s.log", g_dir, ver);
-    char prio_s[8];
+    char prio_s[8], mask_s[24];
     snprintf(prio_s, sizeof prio_s, "%d", CANARY_PRIO_CTRL_AI_LOAD);
-    char *argv[] = {bin, "-m", (char *)model, "-n", (char *)ver, "-p", prio_s, NULL};
+    snprintf(mask_s, sizeof mask_s, "0x%llx", (unsigned long long)g_runmask);
+    char *argv[] = {bin, "-m", (char *)model, "-n", (char *)ver, "-p", prio_s, "-c", mask_s, NULL};
 
     posix_spawnattr_t a;
     posix_spawn_file_actions_t fa;
@@ -401,8 +403,9 @@ int main(int argc, char **argv)
 {
     int opt;
     g_dir[0] = '\0';
-    while ((opt = getopt(argc, argv, "d:")) != -1) {
+    while ((opt = getopt(argc, argv, "d:c:")) != -1) {
         if (opt == 'd') snprintf(g_dir, sizeof g_dir, "%s", optarg);
+        if (opt == 'c') g_runmask = strtoull(optarg, NULL, 0);
     }
     if (g_dir[0] == '\0') {
         /* <dir>/bin/model_mgr -> <dir> */

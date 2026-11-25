@@ -23,7 +23,8 @@
  * Test fault until AI-5 lands: SIGUSR1 = hang inside the next request
  * (SIGUSR2 clears it). A crash is `kill -SEGV <pid>`.
  *
- * Usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio]
+ * Usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio] [-c runmask]
+ *   -c: CPU affinity (default: platform profile; kept across HAM restarts)
  *   -p: start priority (default and maximum: prio.ctrl_ai). model_mgr starts a
  *       new instance at prio.ctrl_ai_load and raises it when the shadow starts.
  *
@@ -86,14 +87,16 @@ int main(int argc, char **argv)
 {
     const char *path = NULL, *ver = NULL;
     int opt, use_ham = 1, prio = CANARY_PRIO_CTRL_AI;
-    while ((opt = getopt(argc, argv, "m:n:Np:")) != -1) {
+    uint64_t runmask = CANARY_PLATFORM_RUNMASK;
+    while ((opt = getopt(argc, argv, "m:n:Np:c:")) != -1) {
         if (opt == 'm') path = optarg;
+        else if (opt == 'c') runmask = strtoull(optarg, NULL, 0);
         else if (opt == 'p') prio = atoi(optarg);
         else if (opt == 'n') ver = optarg;
         else if (opt == 'N') use_ham = 0;
     }
     if (path == NULL || ver == NULL || strlen(ver) > 16) {
-        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio]\n");
+        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio] [-c runmask]\n");
         return 2;
     }
     log_init("ctrl_ai");
@@ -113,6 +116,9 @@ int main(int argc, char **argv)
     if (prio < 1 || prio > CANARY_PRIO_CTRL_AI) prio = CANARY_PRIO_CTRL_AI; /* never above the AI priority */
     int r = rt_set_fifo(prio);
     if (r != 0) fprintf(stderr, "ctrl_ai: SCHED_FIFO %d: %s\n", prio, strerror(r));
+    r = rt_set_runmask(runmask);
+    if (r != 0) fprintf(stderr, "ctrl_ai: runmask 0x%llx: %s\n", (unsigned long long)runmask, strerror(r));
+    else if (runmask) LOGI("ctrl_ai: %s runmask 0x%llx", ver, (unsigned long long)runmask);
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
@@ -130,7 +136,7 @@ int main(int argc, char **argv)
             return 1;
         }
         /* HAM spawns this full command line on a restart (ham_action_restart). */
-        snprintf(line, sizeof line, "%s -m %s -n %s", exe, model, ver);
+        snprintf(line, sizeof line, "%s -m %s -n %s -c 0x%llx", exe, model, ver, (unsigned long long)runmask);
         int h = ham_hb_attach(ver, line, (uint64_t)CANARY_HAM_HB_PERIOD_MS * 1000000u, CANARY_HAM_MISS_LOW,
                               CANARY_HAM_MISS_HIGH);
         if (h < 0) {

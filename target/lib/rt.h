@@ -48,6 +48,11 @@ typedef struct {
 void rt_late_init(rt_late_t *l, uint64_t t0, uint64_t period);
 uint64_t rt_late_update(rt_late_t *l, uint64_t now);
 
+/* Restrict the calling thread to the CPUs in mask (0: leave it alone).
+ * ThreadCtl(_NTO_TCTL_RUNMASK) acts on the calling thread only, and threads it
+ * creates do not inherit it, so every thread calls this itself. 0 or errno. */
+int rt_set_runmask(uint64_t mask);
+
 /* Install SIGTERM/SIGINT handlers that set the returned flag to 1. */
 volatile int *rt_install_stop_handler(void);
 

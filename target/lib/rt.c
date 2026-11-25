@@ -134,6 +134,17 @@ uint64_t rt_late_update(rt_late_t *l, uint64_t now)
     return d;
 }
 
+/*
+ * ThreadCtl(_NTO_TCTL_RUNMASK, (void *)mask): affinity of the calling thread
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/threadctl.html
+ */
+int rt_set_runmask(uint64_t mask)
+{
+    if (mask == 0) return 0;
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)mask) == -1) return errno;
+    return 0;
+}
+
 static volatile int g_stop;
 
 static void on_stop(int sig)

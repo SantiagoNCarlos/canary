@@ -22,14 +22,16 @@
     "v3_margin_n": 4.0
   },
   "platform": {
-    "_comment": "Platform profiles (V1 attribution, section 4.5). The threshold depends on the measured tick jitter of the platform: qemu = QEMU x86_64 TCG on an Apple Silicon host (mean wake-up lateness ~2 ms, 14 % of ticks > 2 ms at rest, docs/evidence/2026-11-24_v1_v3_attribution.md); hw = real hardware, to be validated with target/tools/timerlat. Select with `make PLATFORM=hw` (default qemu).",
+    "_comment": "Platform profiles (V1 attribution, section 4.5). The threshold depends on the measured tick jitter of the platform: qemu = QEMU x86_64 TCG on an Apple Silicon host (mean wake-up lateness ~2 ms, 14 % of ticks > 2 ms at rest, docs/evidence/2026-11-24_v1_v3_attribution.md); hw = real hardware, to be validated with target/tools/timerlat. Select with `make PLATFORM=hw` (default qemu). runmask: CPU affinity of the supervisor's threads and of every ctrl_ai (0 = any CPU); overridden per process with -c <mask>.",
     "profile": "qemu",
     "profiles": {
       "qemu": {
-        "late_us": 2000
+        "late_us": 2000,
+        "runmask": 0
       },
       "hw": {
-        "late_us": 200
+        "late_us": 200,
+        "runmask": 0
       }
     }
   },

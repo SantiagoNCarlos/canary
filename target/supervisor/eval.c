@@ -535,6 +535,8 @@ static void step(void)
 static void *eval_thread(void *arg)
 {
     (void)arg;
+    int r = rt_set_runmask(g_sh->runmask);
+    if (r != 0) LOGE("eval: runmask 0x%llx: %s", (unsigned long long)g_sh->runmask, strerror(r));
     while (!atomic_load(&g_sh->stop)) {
         atomic_store(&g_sh->eval_waiting, 1);
         struct _pulse p;

@@ -16,6 +16,11 @@ SUP_ARGS=${SUP_ARGS:-}
 # supervisor (for SUP_ARGS="-a v2"); later models go through
 # `echo $DIR/models/<ver>.cnry > /dev/canary/deploy` (model_mgr spawns them).
 AI=${AI:-}
+# RUNMASK=0x1: CPU affinity of the supervisor and of every ctrl_ai (experiment;
+# default: the platform profile compiled into the binaries)
+RUNMASK=${RUNMASK:-}
+CMASK=""
+[ -n "$RUNMASK" ] && CMASK="-c $RUNMASK"
 # hamctrl and ctrl_ai find libham.so.2 here (HAM is deployed, not in the image).
 export LD_LIBRARY_PATH=$DIR/lib:${LD_LIBRARY_PATH:-/proc/boot:/lib:/usr/lib}
 
@@ -56,13 +61,13 @@ for v in $AI; do
     if [ -e /dev/name/local/canary/ai/$v ]; then
         echo "ctrl_ai $v already running"
     else
-        nohup $BIN/ctrl_ai -m $DIR/models/$v.cnry -n $v </dev/null >$LOG/ctrl_ai_$v.log 2>&1 &
+        nohup $BIN/ctrl_ai -m $DIR/models/$v.cnry -n $v $CMASK </dev/null >$LOG/ctrl_ai_$v.log 2>&1 &
         echo "started ctrl_ai $v (pid $!)"
         wait_name canary/ai/$v
     fi
 done
-launch supervisor $SUP_ARGS;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
+launch supervisor $SUP_ARGS $CMASK;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
 # /dev/canary (MM-1): deploy, rollback, kick, fault, status, config
-launch model_mgr; [ -x $BIN/model_mgr ] && { waitfor /dev/canary/status 3 >/dev/null 2>&1 || echo "warning: /dev/canary did not appear"; }
+launch model_mgr $CMASK; [ -x $BIN/model_mgr ] && { waitfor /dev/canary/status 3 >/dev/null 2>&1 || echo "warning: /dev/canary did not appear"; }
 launch telemetry
 exit 0
