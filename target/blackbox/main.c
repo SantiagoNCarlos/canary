@@ -166,6 +166,9 @@ static int dump(const canary_bb_t *bb, uint64_t from, uint64_t to, const char *n
         return 0;
     }
     int ok = fwrite(&h, sizeof h, 1, f) == 1 && fwrite(g_buf, sizeof g_buf[0], n, f) == n;
+    /* on disk before the rename publishes it: a dump that exists is complete,
+     * also after a power cut (qnx6 is power-safe; the data still needs fsync) */
+    ok = ok && fflush(f) == 0 && fsync(fileno(f)) == 0;
     ok = (fclose(f) == 0) && ok;
     if (!ok || rename(tmp, fin) != 0) {
         LOGE("blackbox: writing %s failed: %s", fin, strerror(errno));
