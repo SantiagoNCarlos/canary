@@ -106,6 +106,13 @@ Every `ctrl_ai` goes through the same sequence: when `model_mgr` deploys it, and
 - **Priority.** An unprivileged QNX thread may set any priority from 1 to 63, and abilities only control what is above 63. A compromised `ctrl_ai` could therefore raise itself above the supervisor (55) and the plant (60). The fix is either a system-wide unprivileged ceiling of 20 (`procnto -P 20`, an image change) or moving the safety path above 63.
 - **HAM connection.** The connection to HAM (`/proc/ham/.ctl`) is opened as root in step 2 and stays open for the heartbeats. HAM's permission check happens when the file is opened, so a compromised process could keep using that root-opened connection. Closing this needs either HAM-side restrictions or a security policy (ISO-3).
 
+## Black box
+
+- **What is recorded.** Every tick, the supervisor appends a 256-byte record to a ring in shared memory: mode, model versions, state, the AI, shadow, safe and applied forces, which checks failed and which were blamed. Every event gets one more record: switch, verdict, promotion, rollback, HAM notice.
+- **Chain.** Each record carries the SHA-256 hash of the previous one, so a changed, removed or reordered record breaks the chain.
+- **Persistence.** The ring is in shared memory, so it survives a crash of the supervisor. The `blackbox` process saves windows of it to files: around important events, when the supervisor stops, and every 5 s. `host/bbverify.py` checks a file and names the first broken record.
+- **Cost.** About 50 µs per tick, 0.5 % of the period.
+
 ## What guarantees what
 
 - **Safety is the supervisor's job, every 10 ms.**
