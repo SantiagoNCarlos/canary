@@ -52,6 +52,7 @@ typedef struct {
     uint64_t cmd_count;
     double kick_force;
     int kick_ticks_left;
+    uint64_t kick_count, kick_tick;
     uint32_t flags;
     uint64_t tick;
     uint64_t stale_ticks;
@@ -71,6 +72,9 @@ static void publish(plant_t *p, uint64_t now)
     st->cmd_seq = p->cmd_seq;
     st->cmd_count = p->cmd_count;
     st->stale_ticks = p->stale_ticks;
+    st->kick_count = p->kick_count;
+    st->kick_tick = p->kick_tick;
+    st->kick_force = p->kick_force;
     canary_seq_write_end(p->shm);
 }
 
@@ -198,6 +202,8 @@ int main(int argc, char **argv)
             const canary_plant_kick_t *k = (const canary_plant_kick_t *)&msg;
             p->kick_force = isfinite(k->force) ? k->force : 0.0;
             p->kick_ticks_left = (int)((k->duration_ms + 9u) / 10u);
+            p->kick_count++;
+            p->kick_tick = p->tick;
             LOGI("plant: kick %.2f N for %u ms", p->kick_force, (unsigned)k->duration_ms);
             canary_status_rep_t rep = {0, 0};
             MsgReply(rcvid, EOK, &rep, sizeof rep);

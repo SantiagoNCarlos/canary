@@ -4,7 +4,8 @@ and telemetry, each in its own file.
 
 Both arrive on the same port (10.0.2.2:5555 from QEMU, i.e. this Mac):
   CNRYA seq=<n> tick=<t> t_ns=<ns> hash=<64 hex>    blackbox anchor, every 1 s
-  CNRY2 seq=... t_ns=... mode=... ...                telemetry, 50 Hz (TEL-1; CNRY1 too)
+  CNRY3 seq=... t_ns=... mode=... ...                telemetry state, 50 Hz (TEL-1; CNRY1/2 too)
+  CNRYE ring=s idx=... type=... ...                  telemetry event, one per event (kept with the state)
 Keeping the anchors outside the target lets host/bbverify.py --anchors detect
 a dump whose whole tail was re-chained. Telemetry is rotated at --tel-max-mb
 (the previous file is kept as <file>.1). Every 10 s one summary line is
@@ -48,7 +49,7 @@ def main():
                 anchors.write(line + "\n")
                 anchors.flush()
                 n_a += 1
-            elif line.startswith(("CNRY1 ", "CNRY2 ")):
+            elif line.startswith(("CNRY1 ", "CNRY2 ", "CNRY3 ", "CNRYE ")):
                 tel.write(line + "\n")
                 n_t += 1
                 if tel.tell() > args.tel_max_mb * 1e6:

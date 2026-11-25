@@ -32,6 +32,9 @@ typedef struct {
     uint32_t cmd_seq;   /* seq of the last command received */
     uint64_t cmd_count; /* commands received */
     uint64_t stale_ticks;
+    uint64_t kick_count; /* kicks received so far (dashboard: one KICK event per new value) */
+    uint64_t kick_tick;  /* plant tick the last kick started */
+    double kick_force;   /* force of the last kick, N */
 } canary_plant_state_t;
 
 #define CANARY_VER_LEN 16 /* model version string, e.g. "v2", NUL-terminated */
