@@ -190,6 +190,10 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)s.wake_late_hist[1], (unsigned long long)s.wake_late_hist[2],
             (unsigned long long)s.wake_late_hist[3], (unsigned long long)s.wake_late_hist[4],
             (unsigned long long)s.wake_late_hist[5]);
+        put(&o, "supervisor: v1_blamed=%llu ai_rtt_hist[<0.1ms %llu <0.25 %llu <0.5 %llu <1 %llu <2 %llu <3 %llu timeout %llu]\n",
+            (unsigned long long)s.v1_blamed, (unsigned long long)s.ai_rtt_hist[0], (unsigned long long)s.ai_rtt_hist[1],
+            (unsigned long long)s.ai_rtt_hist[2], (unsigned long long)s.ai_rtt_hist[3], (unsigned long long)s.ai_rtt_hist[4],
+            (unsigned long long)s.ai_rtt_hist[5], (unsigned long long)s.ai_rtt_hist[6]);
     } else {
         put(&o, "supervisor: (no shm %s)\n", CANARY_SHM_SUP);
     }
@@ -215,6 +219,9 @@ size_t status_format(char *buf, size_t n, int n_events)
                 e.last_verdict_v, e.last_verdict_ticks);
         }
         put(&o, "\n");
+        if (e.stress_ver[0])
+            put(&o, "eval: STRESS on %s: %llu rollouts, %llu twin calls\n", e.stress_ver,
+                (unsigned long long)e.stress_rollouts, (unsigned long long)e.stress_calls);
     } else {
         put(&o, "shadow: (no shm %s)\n", CANARY_SHM_EVAL);
     }

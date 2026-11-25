@@ -352,6 +352,12 @@ static void on_tick(sup_t *s)
         e = ask_coid(coid, &req, CANARY_TIMING_D_AI_NS, &u, &rtt);
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
         if (e != 0) m->miss_ai++;
+        if (coid != -1) {
+            static const uint64_t edges[6] = {100000, 250000, 500000, 1000000, 2000000, 3000000};
+            int b = 0;
+            while (b < 6 && rtt >= edges[b]) b++;
+            m->ai_rtt_hist[e == ETIMEDOUT ? 6 : b]++;
+        }
         if (e == ESRCH || e == EBADF) slot_drop_coid(s, slot, coid, e);
         if (e == 0) u_ai = u;
         s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
@@ -373,6 +379,7 @@ static void on_tick(sup_t *s)
             m->last_guilty_rule = (uint32_t)chk.rule;
         }
         /* diagnostics: every blamed V1 that starts an episode, in any mode */
+        if (chk.guilty & CANARY_V_DEADLINE) m->v1_blamed++;
         if ((chk.guilty & CANARY_V_DEADLINE) && !(s->prev_guilty & CANARY_V_DEADLINE)) {
             LOGW("supervisor: V1 blamed on %s (%s, %s): errno %d, ai_rtt %llu us, woke %llu us late, eval twin %s, "
                  "tick %llu",
@@ -531,11 +538,13 @@ int main(int argc, char **argv)
     s->act = (link_t){CANARY_NAME_ACTUATOR, -1, 0};
     s->active = s->standby = -1;
     s->prev_in_env = 1;
-    while ((opt = getopt(argc, argv, "a:")) != -1) {
+    while ((opt = getopt(argc, argv, "a:X:")) != -1) {
         if (opt == 'a' && valid_ver(optarg)) {
             initial = optarg;
+        } else if (opt == 'X' && valid_ver(optarg)) {
+            ver_copy(g_sh.stress_ver, optarg); /* experiment: twin rollouts in a loop on canary/ai/<ver> */
         } else {
-            fprintf(stderr, "usage: supervisor [-a <ai-version>]\n");
+            fprintf(stderr, "usage: supervisor [-a <ai-version>] [-X <stress-ver>]\n");
             return 2;
         }
     }

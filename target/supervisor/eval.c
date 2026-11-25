@@ -246,7 +246,9 @@ static void shadow_take_request(void)
  * instead of a burst of ~50 ms of CPU (measured on QEMU) that also delays the
  * active model's replies. Tasks run in FIFO order; verdicts go first.
  */
-enum { TASK_ROLLOUT = 1, TASK_VERDICT = 2 };
+enum { TASK_ROLLOUT = 1, TASK_VERDICT = 2, TASK_STRESS = 3 };
+
+static int g_stress = -1; /* slot of the stress target (supervisor -X), -1 none */
 
 typedef struct {
     int kind;
@@ -327,7 +329,7 @@ static void task_run(int *budget)
         task_t *tk = &g_q[0];
         slot_t *s = &g_sh->slots[tk->slot];
         int alive = atomic_load(&s->in_use) && !atomic_load(&s->dead) &&
-                    (tk->is_active || tk->slot == g_shadow);
+                    (tk->is_active || tk->slot == g_shadow || tk->kind == TASK_STRESS);
         if (!alive) {
             task_pop();
             continue;
@@ -338,25 +340,27 @@ static void task_run(int *budget)
             double u;
             (*budget)--;
             err = ask_ai(coid, tk->x, CANARY_CTRL_F_TWIN, &u);
+            if (tk->kind == TASK_STRESS) em.stress_calls++;
             if (err) {
                 done = 1;
                 result = -1;
                 break;
             }
-            int ok = tk->kind == TASK_ROLLOUT ? rules_step_env(&g_cp, tk->x, u) : rules_step_limits(&g_cp, tk->x, u);
+            int ok = tk->kind != TASK_VERDICT ? rules_step_env(&g_cp, tk->x, u) : rules_step_limits(&g_cp, tk->x, u);
             tk->k++;
             if (!ok) {
                 done = 1;
                 result = 0;
             } else if (tk->k >= tk->steps) {
                 done = 1;
-                result = tk->kind == TASK_ROLLOUT ? 1 : rules_recovered(tk->x);
+                result = tk->kind != TASK_VERDICT ? 1 : rules_recovered(tk->x);
             }
         }
         if (!done) return; /* budget exhausted: continue on the next tick */
         task_t fin = *tk;
         task_pop();
-        if (fin.kind == TASK_ROLLOUT) rollout_done(&fin, result, err);
+        if (fin.kind == TASK_STRESS) em.stress_rollouts++;
+        else if (fin.kind == TASK_ROLLOUT) rollout_done(&fin, result, err);
         else verdict_done(&fin, result);
     }
 }
@@ -466,6 +470,40 @@ static void shadow_criterion(void)
     g_shadow = -1; /* the main thread owns the slot from now on */
 }
 
+/*
+ * Experiment (supervisor -X <ver>): keep one twin rollout running at all times
+ * on canary/ai/<ver>, within the usual per-tick budget. With <ver> = the active
+ * model, the twin shares the instance (and connection) with the 10 ms loop;
+ * with another version, only the CPU at prio 20. Results are discarded.
+ */
+static void stress(const tickdata_t *td)
+{
+    if (!g_sh->stress_ver[0]) return;
+    if (g_stress < 0) {
+        if (td->active >= 0 && strcmp(g_sh->slots[td->active].ver, g_sh->stress_ver) == 0) {
+            g_stress = td->active;
+        } else {
+            int i = slot_alloc(g_sh->stress_ver);
+            if (i < 0) return;
+            int c = name_open(g_sh->slots[i].name, 0);
+            if (c == -1) {
+                slot_close_free(i);
+                return;
+            }
+            atomic_store(&g_sh->slots[i].coid, c);
+            g_stress = i;
+        }
+        ver_copy(em.stress_ver, g_sh->stress_ver);
+        LOGW("eval: STRESS experiment: twin rollouts in a loop on %s (slot %d, %s)", g_sh->stress_ver, g_stress,
+             g_stress == td->active ? "the active instance" : "another instance");
+    }
+    for (int i = 0; i < g_qn; i++)
+        if (g_q[i].kind == TASK_STRESS) return;
+    double x0[4];
+    if (rules_perturbed_start(&g_rng, td->x, CANARY_SHADOW_RHO, x0) != 0) return;
+    task_push(TASK_STRESS, g_stress, 0, x0, CANARY_SHADOW_ROLLOUT_STEPS, td->tick);
+}
+
 static void publish(void)
 {
     em.tick = g_now;
@@ -486,6 +524,7 @@ static void step(void)
     if (have) {
         shadow_live(&td, &budget);
         if (g_shadow >= 0 && td.in_env) shadow_schedule_rollout(&td);
+        stress(&td);
     }
     task_run(&budget);
     atomic_store(&g_sh->twin_busy, 0);

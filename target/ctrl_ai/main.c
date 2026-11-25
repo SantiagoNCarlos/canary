@@ -153,12 +153,30 @@ int main(int argc, char **argv)
 
     ipc_rxbuf_t msg;
     uint64_t served = 0, twin = 0;
+    /* diagnostics: the serving thread also sends the HAM heartbeat (a blocking
+     * call); log its worst duration and the worst request service time every 10 s */
+    uint64_t beat_max = 0, beat_over1ms = 0, beats = 0, req_max = 0, stat_t = rt_now_ns();
     while (!*stop) {
         rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
         if (rcvid == -1) continue;
         if (ipc_handle_system(rcvid, &msg)) continue;
         if (rcvid == 0) {
-            if (msg.pulse.code == BEAT_PULSE) ham_hb_beat();
+            if (msg.pulse.code == BEAT_PULSE) {
+                uint64_t t0 = rt_now_ns();
+                ham_hb_beat();
+                uint64_t d = rt_now_ns() - t0;
+                beats++;
+                if (d > beat_max) beat_max = d;
+                if (d > 1000000u) beat_over1ms++;
+            }
+            if (rt_now_ns() - stat_t > 10000000000ull) {
+                LOGI("ctrl_ai: %s last 10 s: heartbeat worst %llu us (%llu of %llu over 1 ms), request worst %llu us, "
+                     "%llu requests (%llu twin)", ver, (unsigned long long)(beat_max / 1000),
+                     (unsigned long long)beat_over1ms, (unsigned long long)beats, (unsigned long long)(req_max / 1000),
+                     (unsigned long long)served, (unsigned long long)twin);
+                beat_max = beat_over1ms = beats = req_max = 0;
+                stat_t = rt_now_ns();
+            }
             continue;
         }
         if (msg.type != CANARY_MSG_CTRL_REQ) {
@@ -172,8 +190,11 @@ int main(int argc, char **argv)
             while (g_hang && !*stop) {
             }
         }
+        uint64_t tq = rt_now_ns();
         canary_ctrl_rep_t rep = {0, req->seq, cnry_eval(&g_model, req->x)};
         MsgReply(rcvid, EOK, &rep, sizeof rep);
+        uint64_t dq = rt_now_ns() - tq;
+        if (dq > req_max) req_max = dq;
         served++;
         if (req->flags & CANARY_CTRL_F_TWIN) twin++;
     }

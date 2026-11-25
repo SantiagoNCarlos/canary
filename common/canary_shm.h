@@ -141,6 +141,8 @@ typedef struct {
     uint64_t promotions, rollbacks;
     /* platform faults (V1 attribution): ticks where the supervisor itself was
      * late, so nothing was blamed in them */
+    uint64_t v1_blamed;        /* ticks where a V1 counted against the active model */
+    uint64_t ai_rtt_hist[7];   /* active AI RTT < 0.1, < 0.25, < 0.5, < 1, < 2, < 3 ms, >= 3 ms (timeouts) */
     uint64_t platform_faults;  /* ticks marked as platform fault */
     uint64_t platform_wake;    /* ... because the tick woke > platform_late_us late */
     uint64_t platform_timeout; /* ... because the AI deadline fired > platform_late_us late */
@@ -173,6 +175,8 @@ typedef struct {
     uint64_t reopens;         /* AI connections re-opened (SUP-8) */
     uint64_t ham_events;      /* HAM notifications (HAM-2) */
     uint64_t platform_faults; /* shadow live checks not blamed: platform fault */
+    char stress_ver[CANARY_VER_LEN]; /* stress mode (supervisor -X): twin rollouts in a loop on this model */
+    uint64_t stress_rollouts, stress_calls;
     canary_events_t events;
 } canary_eval_metrics_t;
 
