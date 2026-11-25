@@ -119,14 +119,16 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
 | --- | --- | --- | --- |
 | supervisor crash or `kill -9` | survives; the `blackbox` process dumps the last 15 s at once, and a restarted supervisor continues the same chain (measured) | survive | keep flowing from `blackbox` |
 | `blackbox` crash | survives; a restarted `blackbox` reads it again | survive | stop until it restarts |
-| QNX reboot | lost: it is RAM | survive on a real target, because `/data` is a qnx6 partition on disk. **On our QEMU setup they are lost** (see below) | the host keeps everything already received |
+| QNX reboot (QEMU restart) | lost: it is RAM | **survive** (since 25/11): `/data` is a qnx6 partition on disk, and the start script no longer overwrites it (see below) | the host keeps everything already received |
+| image rebuild (`mkqnximage`) | lost | **lost**: the rebuilt disk replaces the old one | the host keeps everything already received |
 | power cut | lost, including everything after the last dump. The periodic `latest.bin` bounds the loss to about 5 s plus the time of the cut | a dump that exists is complete: written to a temporary file, `fsync`, then `rename`, on qnx6 (power-safe) | the host keeps everything already received |
 
-**Why `/data` comes back empty on QEMU.**
+**`/data` on QEMU.** `/data` is the qnx6 partition `hd0t179` of the QEMU disk file `disk-qemu`; it is not RAM.
 
-- `/data` is the qnx6 partition `hd0t179` of the QEMU disk file `disk-qemu`; it is not RAM.
-- The Mac's start script runs `rsync -a --delete` from the image build folder in the VM to the Mac on every boot. That folder contains the pristine `disk-qemu` just as `mkqnximage` produced it.
-- The Mac's copy has changed while QEMU ran (different timestamp), so every boot overwrites it with the pristine disk.
+- **Until 25/11** the Mac's start script ran `rsync -a --delete` from the image build folder on every boot. That folder holds the pristine disk just as `mkqnximage` produced it, and the Mac's copy, changed while QEMU ran, was always overwritten.
+- **Now** it runs `rsync -a -u`, which never replaces a file that is newer on the Mac. `/data` survives restarts; only a rebuilt image, which is newer, replaces it.
+- **Measured.** After a restart the deployed binaries and the black box dumps were still there. Stopping QEMU with `tmux kill-session` is as abrupt as a power cut: a file written one second earlier without `sync` was lost the first time and survived the second time, when a `sync` followed. Dumps are `fsync`ed, so they are never in that state.
+- **Option (B), kept for real hardware:** a separate disk or partition only for `/data/canary/bb`, which would also survive an image rebuild.
 
 **On real hardware, a black box that survives a power cut would also need:**
 

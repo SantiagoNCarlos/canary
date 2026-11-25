@@ -24,3 +24,10 @@ grep procnto output/build/ifs.build    # ... procnto-smp-instr -mr -d 0777 -u 07
 
 Then restart QEMU so that it boots the new `output/` (on the Mac, `boot-x86.sh` copies it), and run
 `make deploy` again: `/data` is a fresh partition after a rebuild.
+
+## Keeping `/data` across QEMU restarts
+
+The Mac's `~/qnx-qemu/boot-x86.sh` copies the image from the VM on every boot. Since 25/11 it uses
+`rsync -a -u --delete` (was `rsync -a --delete`; backup: `boot-x86.sh.bak-2026-11-25`), so the disk
+QEMU has written to is kept, and a rebuilt image, which is newer, still replaces it. `/data` (deployed
+binaries, models, black box dumps) therefore survives a restart, but not an image rebuild.
