@@ -113,6 +113,7 @@ Filled in as features land (requirement `QNX-2`).
 | Resource manager (`resmgr_attach`, `iofunc_*`, `dispatch_*`) | `target/model_mgr/main.c` | `/dev/canary/{status,deploy,rollback,kick,fault,config}`: the whole lifecycle from a shell with `cat`/`echo`, permissions from the path manager | `ls -l /dev/canary`, `DEPLOY=1 test_sup56.sh` |
 | `posix_spawn` with `POSIX_SPAWN_SETSCHEDULER` / `SETSCHEDPARAM` | `spawn_instance()` in `model_mgr` | a deployed model starts as its own process, directly at `SCHED_FIFO` 20 | `pidin -p ctrl_ai -F "%a %p %N"` |
 | `ConnectServerInfo()` | `instance_pid()` in `model_mgr` | finds the pid serving `canary/ai/<ver>` even after HAM restarted it under a new pid (fault injection) | `echo "v2 crash" > /dev/canary/fault` |
+| `setrlimit(RLIMIT_AS)` + `setregid`/`setreuid` privilege drop | `limit_memory()`, `drop_privileges()` in `target/ctrl_ai/main.c` | the untrusted model runs as uid 1001 in a 32 MB address space; it cannot write `/dev/canary/*` (0200 root) | `pidin -p ctrl_ai -F "%a %p %N %U %V"`, `pidin -p ctrl_ai rlimits` |
 | High Availability Manager (`ham_attach_self`, `ham_heartbeat`, `ham_condition`, `ham_action_restart`, `ham_action_notify_signal`) | `target/ctrl_ai/ham_hb.c`; `ham`/`libham` deployed from the SDP by `make deploy` | a crashed or hung AI instance comes back without anyone touching it (the supervisor already fell back to `ctrl_safe` in the same tick) | `target/scripts/test_ham1.sh`, `docs/evidence/2026-11-23_ham1.md` |
 
 ## License
