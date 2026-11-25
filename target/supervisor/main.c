@@ -677,7 +677,8 @@ int main(int argc, char **argv)
 
     /* black box: map (or create) the ring; a restarted supervisor continues the chain */
     int created = 0;
-    s->bb = ipc_shm_create_size(CANARY_SHM_BB, BB_SHM_SIZE(BB_RECORDS), &created);
+    /* 0600: only root reads the flight recorder (the dumps are 0600 in a 0700 dir) */
+    s->bb = ipc_shm_create_size(CANARY_SHM_BB, BB_SHM_SIZE(BB_RECORDS), 0600, &created);
     if (s->bb == NULL) {
         fprintf(stderr, "supervisor: black box %s: %s (running without it)\n", CANARY_SHM_BB, strerror(errno));
     } else {

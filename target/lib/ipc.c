@@ -151,12 +151,16 @@ int ipc_sup_cmd(uint16_t cmd, const char *ver)
     return e;
 }
 
-void *ipc_shm_create_size(const char *name, size_t size, int *created)
+void *ipc_shm_create_size(const char *name, size_t size, mode_t mode, int *created)
 {
-    int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0644);
+    int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, mode);
     *created = fd != -1;
-    if (fd == -1) fd = shm_open(name, O_RDWR, 0644);
+    if (fd == -1) fd = shm_open(name, O_RDWR, mode);
     if (fd == -1) return NULL;
+    if (fchmod(fd, mode) == -1) { /* an older object may have wider permissions */
+        close(fd);
+        return NULL;
+    }
     struct stat st;
     if (fstat(fd, &st) == -1 || (st.st_size < (off_t)size && ftruncate(fd, (off_t)size) == -1)) {
         close(fd);

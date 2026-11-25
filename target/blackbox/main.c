@@ -20,11 +20,15 @@
  * half-written dump. Reading the ring never blocks the supervisor (single
  * writer, readers copy and check seq; canary_bb.c).
  *
+ * Permissions: <dir>/bb is 0700 and every dump 0600 (root only); the ring
+ * itself, /canary_bb, is created 0600 by the supervisor.
+ *
  * Usage: blackbox [-d <canary dir>]
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
 #include <dirent.h>
+#include <fcntl.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -142,8 +146,11 @@ static int dump(const canary_bb_t *bb, uint64_t from, uint64_t to, const char *n
     char tmp[PATH_MAX + 96], fin[PATH_MAX + 96];
     snprintf(tmp, sizeof tmp, "%s/bb/.tmp.bin", g_dir);
     snprintf(fin, sizeof fin, "%s/bb/%s.bin", g_dir, name);
-    FILE *f = fopen(tmp, "wb");
+    /* 0600 from the start (not chmod afterwards): only root reads a dump */
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    FILE *f = fd == -1 ? NULL : fdopen(fd, "wb");
     if (!f) {
+        if (fd != -1) close(fd);
         LOGE("blackbox: %s: %s", tmp, strerror(errno));
         return 0;
     }
@@ -174,7 +181,8 @@ int main(int argc, char **argv)
     }
     char bbdir[PATH_MAX + 8];
     snprintf(bbdir, sizeof bbdir, "%s/bb", g_dir);
-    mkdir(bbdir, 0755);
+    mkdir(bbdir, 0700);
+    chmod(bbdir, 0700); /* also if it existed: only root lists or reads the dumps */
     log_init("blackbox");
     volatile int *stop = rt_install_stop_handler();
     int r = rt_set_fifo(CANARY_PRIO_BLACKBOX);
