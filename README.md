@@ -74,7 +74,8 @@ ssh qnx sh /data/canary/scripts/test_ham1.sh            # HAM restarts a crashed
 ssh qnx DEPLOY=1 sh /data/canary/scripts/test_sup56.sh  # shadow, promotion, probation, rollback via /dev/canary
 ssh qnx sh /data/canary/scripts/test_sup8_ham2.sh       # HAM-2 pulses and automatic reconnection
 ssh qnx sh /data/canary/scripts/test_bb.sh              # black box: HAM event, kill -9 of the supervisor
-make bbfetch                                             # copy the dumps and verify the hash chain
+make bbfetch                                             # copy the dumps and verify the hash chain + anchors (run while the system is up)
+host/.venv/bin/python host/anchor_log.py                 # on the Mac: keep the black box anchors sent over UDP
 ssh qnx sh /data/canary/scripts/test_iso1.sh            # ctrl_ai isolation self-test
 ```
 
