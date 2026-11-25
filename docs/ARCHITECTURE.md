@@ -92,4 +92,11 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
   - HAM is not on the safety path: during those seconds `ctrl_safe` commands.
   - Measured on QEMU: switch to `ctrl_safe` in the same tick, restart after a crash in 85 ms, after a hang in 2.0 s.
 
+**Known limit of V1 on QEMU.** QEMU emulates the x86 CPUs in software here (TCG). Now and then it pauses the virtual CPU that runs a model for a few milliseconds while the supervisor's CPU keeps running. The supervisor wakes up on time and its 3 ms deadline fires on time, so it cannot tell this pause from a model that is too slow, and it blames V1. Measured: up to 6.5 ms inside `ctrl_ai` for a microsecond inference, and 1 false rollback in 35 runs.
+
+- **The failure is conservative.** The worst outcome is a false rollback to the previous model, or a model rejected in shadow.
+- **Authority and plant safety are not affected.** The late tick is commanded by `ctrl_safe`, as for any late answer.
+- **Diagnostics.** Each `ctrl_ai` reply carries its internal service time, and the first reply after a blamed V1 logs how long the late request took inside the model.
+- **On real hardware** this is validated with the `hw` platform profile and `target/tools/timerlat`.
+
 **Limit of rule (b).** It uses the plant model's one-step prediction. In this simulation that prediction is exact, because the plant and the supervisor's twin share the same code. With a real plant it would carry model error (parameters, friction, actuation delay), and (b) would need a margin sized to the measured prediction error.
