@@ -50,7 +50,7 @@ if [ -x $BIN/ham ]; then
     else
         # no supplementary groups: HAM's restarts of a ctrl_ai inherit HAM's group
         # list, and an unprivileged instance must have none (ISO-1)
-        nohup $BIN/canary_nogroups $BIN/ham -t shortabs </dev/null >$LOG/ham.log 2>&1 &
+        nohup $BIN/canary_exec $BIN/ham -t shortabs </dev/null >$LOG/ham.log 2>&1 &
         echo "started ham (pid $!)"
         waitfor /proc/ham 3 >/dev/null 2>&1 || echo "warning: /proc/ham did not appear"
     fi

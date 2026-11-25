@@ -3,7 +3,10 @@
 #   1. ctrl_ai -T: the real start-up sequence (limits, HAM, drop, model, seal),
 #      then probes from inside: identity, root, priority, physical memory,
 #      spawn, /dev/canary, limits, new files, fds
+#      (run through canary_exec, the path HAM's restart line takes)
 #   1b. the same self-test started as uid 1001 (model_mgr's spawn path)
+#   1c. started as root directly: only 'never ran as root' fails, the internal
+#      drop still isolates it (defence in depth)
 #   3. procnto -P 21; model_mgr raises a new instance 15 -> 20 (SchedSet);
 #      a hung shadow serving the eval thread (prio 25) stays at 20 (fixed-priority
 #      channel: no priority inheritance, QNX-3)
@@ -22,12 +25,19 @@ aipid() { pidin -p ctrl_ai -F '%a' 2>/dev/null | grep -v -i pid | head -n 1 | tr
 sh $DIR/scripts/canary_stop.sh >/dev/null
 AI=v2 SUP_ARGS="-a v2" sh $DIR/scripts/canary_start.sh >/dev/null
 echo "=== 1. self-test (ctrl_ai -T)"
-LD_LIBRARY_PATH=$DIR/lib $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest 2>&1
-check $? "ctrl_ai -T: no FAIL line"
+# the path HAM's restart line takes: canary_exec sets 1001, groups, limits, then exec
+EXEC="$BIN/canary_exec -u 1001:1001 -a 32 -n 4 -c"
+$EXEC $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest 2>&1
+check $? "ctrl_ai -T through canary_exec (HAM's restart path): no FAIL line, never root"
 echo "=== 1b. self-test started as uid 1001"
 on -u 1001:1001 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest2 2>&1 | grep -E "PASS|FAIL|GAP"
 on -u 1001:1001 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest2 >/dev/null 2>&1
 check $? "ctrl_ai -T as 1001: no FAIL line"
+echo "=== 1c. fallback: started as root directly, ctrl_ai drops by itself"
+$BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest3 > /data/var/tmp/iso1c.txt 2>&1
+grep -E "FAIL" /data/var/tmp/iso1c.txt
+[ "$(grep -c FAIL /data/var/tmp/iso1c.txt)" = 1 ] && grep -q "FAIL: never ran as root" /data/var/tmp/iso1c.txt
+check $? "root start: the only FAIL is 'never ran as root'; the internal drop isolates it anyway"
 
 echo "=== 2. running instance"
 sleep 2
@@ -50,6 +60,10 @@ sleep 4
 q=$(aipid)
 [ -n "$q" ] && [ "$q" != "$p" ]; check $? "HAM restarted v2 ($p -> $q)"
 pidin -p $q -F "%a %U %V" | grep -q "1001 *1001"; check $? "the restarted instance is unprivileged too"
+slog2info -b canary_model_mgr | grep "HAM watches canary_ai_v2" | tail -n 1 | grep -q "restart: $BIN/canary_exec -u 1001:1001"
+check $? "HAM's restart line goes through canary_exec -u 1001:1001"
+slog2info -b canary_ctrl_ai | grep "v2 running as uid" | tail -n 1 | grep -q "spawned unprivileged"
+check $? "the HAM-restarted instance never ran as root (no drop needed)"
 pidin -p $q rlimits | grep -q "Open file descriptors *3 : 3"; check $? "the restarted instance is sealed too (NOFILE 3)"
 pidin -p $q fds | grep -q "/proc/ham"; [ $? -ne 0 ]; check $? "no HAM connection in the restarted instance"
 sleep 2

@@ -24,6 +24,6 @@ int iso_seal_fds(void);
 
 /* ctrl_ai -T: probe the isolation from inside the process and print one
  * PASS / FAIL / GAP line per check. Returns the number of FAIL lines. */
-int iso_selftest(void);
+int iso_selftest(int started_as_root);
 
 #endif /* CANARY_ISOLATE_H */

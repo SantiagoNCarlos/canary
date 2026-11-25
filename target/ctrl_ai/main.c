@@ -160,7 +160,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (selftest) {
-        int f = iso_selftest();
+        int f = iso_selftest(started_as_root);
         name_detach(att, 0);
         return f ? 1 : 0;
     }

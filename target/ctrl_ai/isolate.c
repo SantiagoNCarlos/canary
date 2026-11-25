@@ -132,10 +132,12 @@ static void report(int ok, const char *what, const char *detail)
     if (!ok) fails++;
 }
 
-int iso_selftest(void)
+int iso_selftest(int started_as_root)
 {
     char d[160];
     fails = 0;
+    report(!started_as_root, "never ran as root (started with uid 1001)",
+           started_as_root ? "STARTED AS ROOT and dropped (allowed only as a fallback)" : "");
 
     /* identity */
     snprintf(d, sizeof d, "uid %d euid %d gid %d egid %d, %d supplementary group(s)", (int)getuid(), (int)geteuid(),

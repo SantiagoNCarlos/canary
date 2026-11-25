@@ -243,10 +243,13 @@ static int spawn_instance(const char *model, const char *ver, int prio, pid_t *o
     close(logfd);
     if (r) return r;
 
-    /* HAM restarts it with this line, as root; ctrl_ai drops to its uid
-     * itself, and starts at the full AI priority (it may be the active one) */
-    char line[3 * PATH_MAX];
-    snprintf(line, sizeof line, "%s -m %s -n %s -c %s", bin, model, ver, mask_s);
+    /* HAM restarts it with this line. canary_exec sets uid/gid 1001, no
+     * supplementary group and the limits BEFORE exec, so the model process never
+     * runs as root, whatever credentials HAM uses (ctrl_ai's own drop stays as
+     * defence in depth). Full AI priority: it may be the active model. */
+    char line[4 * PATH_MAX];
+    snprintf(line, sizeof line, "%s/bin/canary_exec -u %d:%d -a %d -n 4 -c %s -m %s -n %s -c %s", g_dir,
+             CANARY_ISO_AI_UID, CANARY_ISO_AI_GID, CANARY_ISO_AI_RLIMIT_AS_MB, bin, model, ver, mask_s);
     ham_ext_attach(ver, *out, line);
     return 0;
 }
