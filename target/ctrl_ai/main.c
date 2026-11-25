@@ -25,6 +25,7 @@
  *
  * Usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio] [-c runmask]
  *   -c: CPU affinity (default: platform profile; kept across HAM restarts)
+ *   -u: unprivileged uid:gid to drop to (default: params.json iso; ISO-1)
  *   -p: start priority (default and maximum: prio.ctrl_ai). model_mgr starts a
  *       new instance at prio.ctrl_ai_load and raises it when the shadow starts.
  *
@@ -38,7 +39,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <grp.h>
 #include <sys/neutrino.h>
+#include <sys/resource.h>
 
 #include "canary_msg.h"
 #include "cnry.h"
@@ -83,24 +86,63 @@ static int load_model(const char *path)
     return 0;
 }
 
+/*
+ * ISO-1. RLIMIT_AS caps the address space (a model cannot make the process
+ * grow without bound):
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/setrlimit.html
+ * Privileges are dropped with setgroups() + setregid() + setreuid() (both ids
+ * the same, as the setuid() page recommends), then checked: getting root back
+ * must fail.
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/setuid.html
+ * The drop happens after name_attach() and the HAM self-attach (HAM refuses an
+ * unprivileged process: EACCES, measured) and before the model file, the
+ * untrusted input, is read. HAM restarts the instance as root with the same
+ * command line, so a restarted instance goes through the same drop.
+ */
+static int limit_memory(unsigned mb)
+{
+    struct rlimit rl;
+    rl.rlim_cur = rl.rlim_max = (rlim_t)mb * 1024u * 1024u;
+    return setrlimit(RLIMIT_AS, &rl) == -1 ? errno : 0;
+}
+
+static int drop_privileges(uid_t uid, gid_t gid)
+{
+    if (geteuid() != 0) return 0; /* already unprivileged */
+    if (setgroups(0, NULL) == -1) return errno;
+    if (setregid(gid, gid) == -1) return errno;
+    if (setreuid(uid, uid) == -1) return errno;
+    if (setreuid(0, 0) != -1 || geteuid() == 0) return EPERM; /* must not be able to get root back */
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *path = NULL, *ver = NULL;
     int opt, use_ham = 1, prio = CANARY_PRIO_CTRL_AI;
     uint64_t runmask = CANARY_PLATFORM_RUNMASK;
-    while ((opt = getopt(argc, argv, "m:n:Np:c:")) != -1) {
+    unsigned uid = CANARY_ISO_AI_UID, gid = CANARY_ISO_AI_GID;
+    while ((opt = getopt(argc, argv, "m:n:Np:c:u:")) != -1) {
         if (opt == 'm') path = optarg;
+        else if (opt == 'u') {
+            if (sscanf(optarg, "%u:%u", &uid, &gid) != 2 || uid == 0) {
+                fprintf(stderr, "ctrl_ai: -u needs <uid>:<gid> with uid != 0\n");
+                return 2;
+            }
+        }
         else if (opt == 'c') runmask = strtoull(optarg, NULL, 0);
         else if (opt == 'p') prio = atoi(optarg);
         else if (opt == 'n') ver = optarg;
         else if (opt == 'N') use_ham = 0;
     }
     if (path == NULL || ver == NULL || strlen(ver) > 16) {
-        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio] [-c runmask]\n");
+        fprintf(stderr, "usage: ctrl_ai -m <model.cnry> -n <ver> [-N] [-p prio] [-c runmask] [-u uid:gid]\n");
         return 2;
     }
     log_init("ctrl_ai");
-    if (load_model(path) != 0) {
+    int e = limit_memory(CANARY_ISO_AI_RLIMIT_AS_MB);
+    if (e != 0) {
+        fprintf(stderr, "ctrl_ai: RLIMIT_AS %u MB: %s\n", (unsigned)CANARY_ISO_AI_RLIMIT_AS_MB, strerror(e));
         return 1;
     }
 
@@ -136,7 +178,8 @@ int main(int argc, char **argv)
             return 1;
         }
         /* HAM spawns this full command line on a restart (ham_action_restart). */
-        snprintf(line, sizeof line, "%s -m %s -n %s -c 0x%llx", exe, model, ver, (unsigned long long)runmask);
+        snprintf(line, sizeof line, "%s -m %s -n %s -c 0x%llx -u %u:%u", exe, model, ver, (unsigned long long)runmask,
+                 uid, gid);
         int h = ham_hb_attach(ver, line, (uint64_t)CANARY_HAM_HB_PERIOD_MS * 1000000u, CANARY_HAM_MISS_LOW,
                               CANARY_HAM_MISS_HIGH);
         if (h < 0) {
@@ -154,8 +197,24 @@ int main(int argc, char **argv)
         }
     }
 
+    /* ISO-1: from here on the process is unprivileged; only then is the
+     * untrusted model file read and parsed */
+    e = drop_privileges((uid_t)uid, (gid_t)gid);
+    if (e != 0) {
+        fprintf(stderr, "ctrl_ai: cannot drop privileges to %u:%u: %s\n", uid, gid, strerror(e));
+        LOGE("ctrl_ai: %s: cannot drop privileges to %u:%u: %s (refusing to serve as root)", ver, uid, gid, strerror(e));
+        ham_hb_detach(); /* a clean exit: HAM must not restart us in a loop */
+        return 1;
+    }
+    if (load_model(path) != 0) {
+        ham_hb_detach();
+        return 1;
+    }
+    LOGI("ctrl_ai: %s running as uid %d gid %d, RLIMIT_AS %u MB", ver, (int)getuid(), (int)getgid(),
+         (unsigned)CANARY_ISO_AI_RLIMIT_AS_MB);
     LOGI("ctrl_ai: %s serving %s (%u layers, crc %08x)", ver, name, (unsigned)g_model.n_layers, (unsigned)g_model.crc);
-    fprintf(stderr, "ctrl_ai: model %s (crc %08x) serving %s at prio %d\n", path, (unsigned)g_model.crc, name, prio);
+    fprintf(stderr, "ctrl_ai: model %s (crc %08x) serving %s at prio %d as uid %d, RLIMIT_AS %u MB\n", path,
+            (unsigned)g_model.crc, name, prio, (int)getuid(), (unsigned)CANARY_ISO_AI_RLIMIT_AS_MB);
 
     ipc_rxbuf_t msg;
     uint64_t served = 0, twin = 0;
