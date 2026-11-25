@@ -156,8 +156,11 @@ int main(int argc, char **argv)
     /* diagnostics: the serving thread also sends the HAM heartbeat (a blocking
      * call); log its worst duration and the worst request service time every 10 s */
     uint64_t beat_max = 0, beat_over1ms = 0, beats = 0, req_max = 0, stat_t = rt_now_ns();
+    uint32_t prev_service_us = 0;
+    int32_t prev_reply_err = 0;
     while (!*stop) {
         rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
+        const uint64_t t_recv = rt_now_ns();
         if (rcvid == -1) continue;
         if (ipc_handle_system(rcvid, &msg)) continue;
         if (rcvid == 0) {
@@ -190,10 +193,11 @@ int main(int argc, char **argv)
             while (g_hang && !*stop) {
             }
         }
-        uint64_t tq = rt_now_ns();
-        canary_ctrl_rep_t rep = {0, req->seq, cnry_eval(&g_model, req->x)};
-        MsgReply(rcvid, EOK, &rep, sizeof rep);
-        uint64_t dq = rt_now_ns() - tq;
+        canary_ctrl_rep_t rep = {0, req->seq, cnry_eval(&g_model, req->x), 0, prev_service_us, prev_reply_err, 0};
+        uint64_t dq = rt_now_ns() - t_recv;
+        rep.service_us = (uint32_t)(dq / 1000u);
+        prev_reply_err = MsgReply(rcvid, EOK, &rep, sizeof rep) == -1 ? errno : 0;
+        prev_service_us = rep.service_us;
         if (dq > req_max) req_max = dq;
         served++;
         if (req->flags & CANARY_CTRL_F_TWIN) twin++;

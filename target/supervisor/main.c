@@ -87,7 +87,7 @@ typedef struct {
     timer_t tid;
     int have_timer;
     uint64_t t0_ns; /* first expiration of the tick timer (absolute) */
-    uint32_t pf_n, prev_guilty;  /* platform faults since the last summary line; last tick's guilty bits */
+    uint32_t pf_n, prev_guilty, v1_follow;  /* platform faults since the last summary line; last tick's guilty bits */
     uint64_t pf_late_max, pf_log_tick;
     rt_late_t lat;
 } sup_t;
@@ -160,6 +160,8 @@ static void link_fail(link_t *l, int err)
 }
 
 /* One request/reply with a deadline. Returns 0 and *u on success, else errno. */
+static canary_ctrl_rep_t g_last_rep; /* last AI reply (service-time diagnostics) */
+
 static int ask_coid(int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt)
 {
     if (coid == -1) return ENOTCONN;
@@ -170,6 +172,7 @@ static int ask_coid(int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns
     if (r == -1) return errno;
     if (rep.seq != req->seq || rep.status != 0) return EBADMSG;
     *u = rep.u;
+    g_last_rep = rep;
     return 0;
 }
 
@@ -389,6 +392,18 @@ static void on_tick(sup_t *s)
                  (unsigned long long)m->tick);
         }
         s->prev_guilty = chk.guilty;
+        /* diagnostics: the first reply after a blamed V1 says how long the late
+         * request took inside ctrl_ai (prev_service_us) and whether its reply
+         * found the supervisor gone (prev_reply_err) */
+        if (chk.guilty & CANARY_V_DEADLINE) {
+            s->v1_follow = 1;
+        } else if (s->v1_follow && e == 0) {
+            s->v1_follow = 0;
+            LOGW("supervisor: V1 follow-up on %s: the late request took %u us inside ctrl_ai (its reply: errno %d); "
+                 "this one %u us, tick %llu",
+                 slot_ver(slot), g_last_rep.prev_service_us, g_last_rep.prev_reply_err, g_last_rep.service_us,
+                 (unsigned long long)m->tick);
+        }
 
         if (s->ai_cmd) {
             if (chk.viol == 0) {

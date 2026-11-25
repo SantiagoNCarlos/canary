@@ -68,7 +68,7 @@ int main(void)
         }
         if (msg.type == CANARY_MSG_CTRL_REQ) {
             const canary_ctrl_req_t *req = (const canary_ctrl_req_t *)&msg;
-            canary_ctrl_rep_t rep = {0, req->seq, lqr_u(req->x)};
+            canary_ctrl_rep_t rep = {0, req->seq, lqr_u(req->x), 0, 0, 0, 0};
             MsgReply(rcvid, EOK, &rep, sizeof rep);
             served++;
         } else {

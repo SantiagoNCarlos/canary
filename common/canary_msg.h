@@ -58,6 +58,14 @@ typedef struct {
     int32_t status; /* 0 = ok */
     uint32_t seq;   /* echo of the request */
     double u;
+    /* diagnostics (ctrl_ai; 0 from other servers): time inside the server from
+     * MsgReceive() returning to just before MsgReply(), for this request and
+     * for the previous one, and the errno of the previous MsgReply() (non-zero
+     * when the client had already given up: that request timed out) */
+    uint32_t service_us;
+    uint32_t prev_service_us;
+    int32_t prev_reply_err;
+    uint32_t reserved;
 } canary_ctrl_rep_t;
 
 typedef struct {

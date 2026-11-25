@@ -109,7 +109,7 @@ int main(int argc, char **argv)
         if (u < -CANARY_PLANT_U_MAX) u = -CANARY_PLANT_U_MAX;
         if (g_spike) u += 8.0;
         if (g_nan) u = NAN;
-        canary_ctrl_rep_t rep = {0, req->seq, u};
+        canary_ctrl_rep_t rep = {0, req->seq, u, 0, 0, 0, 0};
         MsgReply(rcvid, EOK, &rep, sizeof rep); /* fails harmlessly if the client timed out */
     }
     name_detach(att, 0);
