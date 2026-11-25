@@ -12,8 +12,16 @@ tool checks, for every record:
 and reports the first record where any of these fails, by seq and file
 offset. It then prints the time span, the mode timeline and every event.
 
-Usage: host/bbverify.py dump.bin [--events] [--csv out.csv] [--plot out.png]
-Exit status: 0 chain intact, 1 chain broken, 2 bad file.
+With --anchors FILE it also compares the dump with external anchors: the
+(seq, hash) pairs the blackbox process publishes every second in slog2
+("blackbox: anchor seq N hash H") and over UDP ("CNRYA seq=N ... hash=H",
+host/anchor_log.py). Every line of FILE that has a seq and a 64-digit hash
+counts. A record whose hash differs from an anchor means the chain was
+rewritten at or before that record, even if the dump is consistent in itself
+(a forger can re-hash a whole tail, but not an anchor already published).
+
+Usage: host/bbverify.py dump.bin [--anchors FILE] [--events] [--csv out.csv] [--plot out.png]
+Exit status: 0 chain intact, 1 chain broken or anchor mismatch, 2 bad file.
 
 Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 """
@@ -21,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import struct
 import sys
 
@@ -104,9 +113,40 @@ def verify(path: str):
     return info, error
 
 
+ANCHOR_RE = re.compile(r"seq[= ](\d+)\b.*?hash[= ]([0-9a-f]{64})")
+
+
+def load_anchors(path: str) -> dict:
+    anchors = {}
+    with open(path) as f:
+        for line in f:
+            m = ANCHOR_RE.search(line)
+            if m:
+                anchors[int(m.group(1))] = bytes.fromhex(m.group(2))
+    return anchors
+
+
+def check_anchors(info: dict, anchors: dict):
+    """(matched, error): compare every anchor inside the dump's seq range."""
+    by_seq = {r["seq"]: r for r in info["recs"]}
+    matched, last_ok = 0, None
+    for seq in sorted(anchors):
+        r = by_seq.get(seq)
+        if r is None:
+            continue
+        if r["hash"] != anchors[seq]:
+            since = f"; the last matching anchor is seq {last_ok}" if last_ok is not None else ""
+            return matched, (f"record seq {seq} (offset {r['offset']}) differs from the external anchor: the chain"
+                             f" was rewritten at or before seq {seq}{since}")
+        matched += 1
+        last_ok = seq
+    return matched, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("dump")
+    ap.add_argument("--anchors", help="file with external anchors (slog2 or CNRYA lines)")
     ap.add_argument("--events", action="store_true", help="list every event record")
     ap.add_argument("--csv", help="write the tick records as CSV")
     ap.add_argument("--plot", help="plot theta, u and the mode timeline (needs matplotlib)")
@@ -173,6 +213,16 @@ def main():
         print(f"CHAIN BROKEN: {error}")
         return 1
     print("chain OK: every record matches its hash and links to its predecessor")
+    if args.anchors:
+        anchors = load_anchors(args.anchors)
+        matched, aerr = check_anchors(info, anchors)
+        if aerr:
+            print(f"ANCHOR MISMATCH: {aerr}")
+            return 1
+        if matched == 0:
+            print(f"anchors: none of the {len(anchors)} anchors falls inside this dump")
+        else:
+            print(f"anchors OK: {matched} external anchor(s) inside the dump match")
     return 0
 
 

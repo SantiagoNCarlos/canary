@@ -153,7 +153,7 @@ demo:
 # BB-2/BB-3: copy the black box dumps to build/bb/ and verify them
 bbfetch: host
 	@scripts/bbfetch.sh build/bb
-	@for f in build/bb/*.bin; do $(PY) host/bbverify.py $$f | tail -n 1; done
+	@for f in build/bb/*.bin; do echo "== $$f"; $(PY) host/bbverify.py --anchors build/bb/anchors_slog2.txt $$f | tail -n 2; done
 
 envprobe: deploy
 	@scripts/run.sh envprobe 20 -n 300

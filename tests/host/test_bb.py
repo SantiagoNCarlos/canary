@@ -64,5 +64,40 @@ class TestBlackBox(unittest.TestCase):
         self.assertIn("prev_hash", err)
 
 
+    def test_rechained_tail_is_caught_by_anchors(self):
+        """A forger who changes record 150 and re-hashes the whole tail gets a
+        consistent chain, but not the anchors published before the forgery."""
+        import hashlib
+
+        info, _ = bbverify.verify(str(DUMP))
+        anchors = {r["seq"]: r["hash"] for r in info["recs"] if r["seq"] % 100 == 99}  # one per "second"
+        ap = DUMP.with_suffix(".anchors.txt")
+        ap.write_text("".join(f"Nov 25 blackbox: anchor seq {s} hash {h.hex()}\n" for s, h in anchors.items()))
+        d = bytearray(self.data)
+        prev = None
+        for i in range(300):
+            off = HDR + i * REC
+            if i == 150:
+                d[off + 100] ^= 0x01
+            if i > 150:
+                d[off + 192:off + 224] = prev
+            if i >= 150:
+                d[off + 224:off + 256] = hashlib.sha256(bytes(d[off:off + 224])).digest()
+            prev = bytes(d[off + 224:off + 256])
+        forged = self.write(d)
+        info2, err = bbverify.verify(forged)
+        self.assertIsNone(err)  # internally consistent
+        matched, aerr = bbverify.check_anchors(info2, bbverify.load_anchors(str(ap)))
+        self.assertIsNotNone(aerr)
+        self.assertIn("record seq 199", aerr)          # first anchor after the forged record
+        self.assertIn("last matching anchor is seq 99", aerr)
+        self.assertEqual(matched, 1)
+        # the untouched dump matches all of them, also given CNRYA lines
+        ap.write_text("".join(f"CNRYA seq={s} tick={s} t_ns=0 hash={h.hex()}\n" for s, h in anchors.items()))
+        m, e = bbverify.check_anchors(info, bbverify.load_anchors(str(ap)))
+        self.assertIsNone(e)
+        self.assertEqual(m, 3)
+
+
 if __name__ == "__main__":
     unittest.main()

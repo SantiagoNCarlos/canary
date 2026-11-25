@@ -16,6 +16,13 @@
  *                   flushed
  *   periodic        every PERIODIC_MS, latest.bin = the last 15 s
  *
+ * External anchor (BB-3): every ANCHOR_MS the seq and hash of the newest
+ * record are published outside the box, in slog2 ("blackbox: anchor seq N
+ * hash H") and as a UDP datagram to the telemetry host (same port as
+ * telemetry, a line "CNRYA seq= tick= t_ns= hash="). A dump whose records
+ * disagree with an anchor published earlier was rewritten, even if its own
+ * chain is consistent (host/bbverify.py --anchors).
+ *
  * Files are written to a temporary name and renamed, so a reader never sees a
  * half-written dump. Reading the ring never blocks the supervisor (single
  * writer, readers copy and check seq; canary_bb.c).
@@ -27,6 +34,7 @@
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
  */
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -35,7 +43,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <netinet/in.h>
 #include <sys/neutrino.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 
 #include "canary_bb.h"
@@ -53,6 +63,7 @@
 #define LOST_MS 300
 #define PERIODIC_MS 5000
 #define MAX_EVENT_DUMPS 20
+#define ANCHOR_MS 1000
 #define PULSE (_PULSE_CODE_MINAVAIL + 1)
 
 static char g_dir[PATH_MAX];
@@ -195,6 +206,14 @@ int main(int argc, char **argv)
         return 1;
     }
     fprintf(stderr, "blackbox: running (prio %d), dumps in %s\n", CANARY_PRIO_BLACKBOX, bbdir);
+    /* anchors go to the telemetry host, never blocking (MSG_DONTWAIT) */
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in dst;
+    memset(&dst, 0, sizeof dst);
+    dst.sin_family = AF_INET;
+    dst.sin_port = htons(CANARY_TELEMETRY_PORT);
+    inet_pton(AF_INET, CANARY_TELEMETRY_HOST, &dst.sin_addr);
+    uint64_t anchor_t = rt_now_ns(), anchor_seq = 0;
 
     const canary_bb_t *bb = NULL;
     uint64_t seen = 0, last_head = 0, head_t = rt_now_ns(), periodic_t = rt_now_ns();
@@ -257,6 +276,21 @@ int main(int argc, char **argv)
             moving = 0; /* once per stop; a restarted supervisor sets it moving again */
             dumps++;
             prune();
+        }
+        if (now - anchor_t > (uint64_t)ANCHOR_MS * 1000000ull && head > 0 && head - 1 != anchor_seq) {
+            anchor_t = now;
+            canary_bb_rec_t rec;
+            if (bb_read(bb, head - 1, &rec) == 0) {
+                char hex[65];
+                for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", rec.hash[i]);
+                anchor_seq = rec.seq;
+                LOGI("blackbox: anchor seq %llu hash %s", (unsigned long long)rec.seq, hex);
+                char line[160];
+                int n = snprintf(line, sizeof line, "CNRYA seq=%llu tick=%llu t_ns=%llu hash=%s\n",
+                                 (unsigned long long)rec.seq, (unsigned long long)rec.tick,
+                                 (unsigned long long)rec.t_ns, hex);
+                if (sock != -1 && n > 0) sendto(sock, line, (size_t)n, MSG_DONTWAIT, (struct sockaddr *)&dst, sizeof dst);
+            }
         }
         if (now - periodic_t > (uint64_t)PERIODIC_MS * 1000000ull && moving) {
             periodic_t = now;
