@@ -34,7 +34,7 @@ import struct
 import sys
 
 HDR = struct.Struct("<IIIIQQ24s32s24s")          # 112 bytes
-REC = struct.Struct("<QQQIIIIII16s16s4d4dQHHId16s8s32s32s")  # 256 bytes
+REC = struct.Struct("<QQQIIIIII16s16s4d4dQHHId16sII32s32s")  # 256 bytes
 DUMP_MAGIC = 0x31444243
 REC_SIZE = 256
 HASHED = 224
@@ -57,7 +57,8 @@ def parse(raw: bytes) -> dict:
         "ai_rtt_us": f[7], "wake_late_us": f[8], "active": cstr(f[9]), "shadow": cstr(f[10]),
         "x": f[11:15], "u_ai": f[15], "u_shadow": f[16], "u_safe": f[17], "u_applied": f[18],
         "ev": {"tick": f[19], "type": f[20], "rule": f[21], "bits": f[22], "value": f[23], "ver": cstr(f[24])},
-        "prev_hash": f[26], "hash": f[27],
+        "ai_service_us": f[25], "ai_prev_service_us": f[26],
+        "prev_hash": f[27], "hash": f[28],
     }
 
 
@@ -148,6 +149,7 @@ def main():
     ap.add_argument("dump")
     ap.add_argument("--anchors", help="file with external anchors (slog2 or CNRYA lines)")
     ap.add_argument("--events", action="store_true", help="list every event record")
+    ap.add_argument("--v1", type=int, metavar="N", help="for every blamed V1 tick, show it and the N ticks before it")
     ap.add_argument("--csv", help="write the tick records as CSV")
     ap.add_argument("--plot", help="plot theta, u and the mode timeline (needs matplotlib)")
     args = ap.parse_args()
@@ -179,13 +181,28 @@ def main():
     if args.events or len(events) <= 20:
         for r in events:
             print(f"  seq {r['seq']:>8} tick {r['tick']:>7}  {describe_event(r)}")
+    if args.v1 is not None:
+        for i, r in enumerate(recs):
+            if r["type"] == 1 and r["guilty"] & 1 and not (i > 0 and recs[i - 1]["type"] == 1 and recs[i - 1]["guilty"] & 1):
+                print(f"V1 blamed at tick {r['tick']} (seq {r['seq']}), active {r['active'] or '-'}, shadow {r['shadow'] or '-'}:")
+                print("    tick  type   mode       viol guilty  ai_rtt_us  wake_late_us  svc_us  prev_svc_us")
+                for q in recs[max(0, i - args.v1 * 2):i + 2]:
+                    if q["type"] == 1 and r["tick"] - args.v1 <= q["tick"] <= r["tick"] + 1:
+                        print(f"  {q['tick']:>7}  TICK   {MODES.get(q['mode'], '?'):<9} 0x{q['viol']:02x}   0x{q['guilty']:02x}"
+                              f"  {q['ai_rtt_us']:>9}  {q['wake_late_us']:>12}  {q['ai_service_us']:>6}  {q['ai_prev_service_us']:>11}")
+                    elif q["type"] == 2 and r["tick"] - 200 <= q["tick"] <= r["tick"] + 1:
+                        print(f"  {q['tick']:>7}  EVENT  {describe_event(q)}")
+                near = [q for q in recs if q["type"] == 2 and abs(q["tick"] - r["tick"]) <= 200]
+                print(f"  events within +-2 s: {', '.join(describe_event(q).split()[0] + ' ' + q['ev']['ver'] for q in near) or 'none'}")
     if args.csv:
         with open(args.csv, "w") as f:
-            f.write("seq,tick,t_ns,mode,active,viol,guilty,x,x_dot,theta,theta_dot,u_ai,u_shadow,u_safe,u_applied,ai_rtt_us\n")
+            f.write("seq,tick,t_ns,mode,active,viol,guilty,x,x_dot,theta,theta_dot,u_ai,u_shadow,u_safe,u_applied,ai_rtt_us,"
+                    "wake_late_us,ai_service_us,ai_prev_service_us\n")
             for r in ticks:
                 f.write(f"{r['seq']},{r['tick']},{r['t_ns']},{r['mode']},{r['active']},{r['viol']},{r['guilty']},"
                         + ",".join(f"{v:.6g}" for v in r["x"])
-                        + f",{r['u_ai']:.6g},{r['u_shadow']:.6g},{r['u_safe']:.6g},{r['u_applied']:.6g},{r['ai_rtt_us']}\n")
+                        + f",{r['u_ai']:.6g},{r['u_shadow']:.6g},{r['u_safe']:.6g},{r['u_applied']:.6g},{r['ai_rtt_us']},"
+                        f"{r['wake_late_us']},{r['ai_service_us']},{r['ai_prev_service_us']}\n")
     if args.plot and ticks:
         import matplotlib
 

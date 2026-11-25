@@ -59,7 +59,9 @@ typedef struct {
     double x[4];
     double u_ai, u_shadow, u_safe, u_applied;
     canary_event_t ev;       /* BB_REC_EVENT: the event (40 bytes) */
-    uint8_t reserved[8];
+    uint32_t ai_service_us;      /* time inside ctrl_ai for this tick's request (0: no reply) */
+    uint32_t ai_prev_service_us; /* ... and for the previous request, as reported in this reply
+                                  * (after a timeout: how long the late request really took) */
     uint8_t prev_hash[32];
     uint8_t hash[32];
 } canary_bb_rec_t;

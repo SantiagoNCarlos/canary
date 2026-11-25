@@ -137,7 +137,7 @@ static void set_ver(char dst[CANARY_VER_LEN], int slot)
  * (common/canary_bb.c). Bounded: one hash of 224 bytes, no allocation.
  */
 static void bb_put(sup_t *s, uint32_t type, const canary_event_t *e, uint32_t viol, uint32_t guilty,
-                   uint32_t rtt_us, uint32_t late_us)
+                   uint32_t rtt_us, uint32_t late_us, uint32_t svc_us, uint32_t prev_svc_us)
 {
     if (s->bb == NULL) return;
     canary_bb_rec_t r;
@@ -151,6 +151,8 @@ static void bb_put(sup_t *s, uint32_t type, const canary_event_t *e, uint32_t vi
     r.guilty = guilty;
     r.ai_rtt_us = rtt_us;
     r.wake_late_us = late_us;
+    r.ai_service_us = svc_us;
+    r.ai_prev_service_us = prev_svc_us;
     memcpy(r.active_ver, m->active_ver, sizeof r.active_ver);
     int sh = atomic_load(&g_sh.shadow_pub);
     if (sh >= 0 && sh < SUP_SLOTS) ver_copy(r.shadow_ver, g_sh.slots[sh].ver);
@@ -171,7 +173,7 @@ static void bb_put(sup_t *s, uint32_t type, const canary_event_t *e, uint32_t vi
 static void ev(sup_t *s, uint16_t type, uint16_t rule, uint32_t bits, double value, int slot)
 {
     canary_event_push(&s->m.events, s->m.tick, type, rule, bits, value, slot >= 0 ? slot_ver(slot) : NULL);
-    bb_put(s, BB_REC_EVENT, &s->m.events.ev[(s->m.events.count - 1) % CANARY_EV_N], 0, 0, 0, 0);
+    bb_put(s, BB_REC_EVENT, &s->m.events.ev[(s->m.events.count - 1) % CANARY_EV_N], 0, 0, 0, 0, 0, 0);
 }
 
 /* Events from the eval thread go into the black box too (main is its only writer). */
@@ -181,7 +183,7 @@ static void drain_eval_events(sup_t *s)
     uint32_t w = atomic_load_explicit(&g_sh.evq_w, memory_order_acquire);
     for (int k = 0; r != w && k < EVQ_N; k++, r++) {
         canary_event_t e = g_sh.evq[r % EVQ_N];
-        bb_put(s, BB_REC_EVENT, &e, 0, 0, 0, 0);
+        bb_put(s, BB_REC_EVENT, &e, 0, 0, 0, 0, 0, 0);
     }
     atomic_store_explicit(&g_sh.evq_r, r, memory_order_release);
     s->m.bb_evq_dropped = atomic_load(&g_sh.evq_dropped);
@@ -403,7 +405,7 @@ static void on_tick(sup_t *s)
     s->prev_in_env = in_env;
 
     /* 4-5. AI with deadline, authority and blame (section 4.5) */
-    uint32_t tick_viol = 0, tick_guilty = 0, tick_rtt_us = 0;
+    uint32_t tick_viol = 0, tick_guilty = 0, tick_rtt_us = 0, tick_svc_us = 0, tick_prev_svc_us = 0;
     double u_ai = NAN;
     double u_applied = u_safe;
     if (s->active >= 0) {
@@ -452,6 +454,10 @@ static void on_tick(sup_t *s)
                  s->hang_streak, (unsigned long long)m->hang_seq, m->hang_pid);
         }
         tick_rtt_us = (uint32_t)(rtt / 1000u);
+        if (e == 0) {
+            tick_svc_us = g_last_rep.service_us;
+            tick_prev_svc_us = g_last_rep.prev_service_us;
+        }
         if (chk.viol & ~CANARY_V_OUTSIDE) {
             m->last_viol = chk.viol;
             for (int i = 0; i < 4; i++)
@@ -568,7 +574,8 @@ static void on_tick(sup_t *s)
     m->t_ns = wake;
     /* 7. black box record of this tick (BB-1), cost measured */
     uint64_t tb = rt_now_ns();
-    bb_put(s, BB_REC_TICK, NULL, tick_viol, tick_guilty, tick_rtt_us, (uint32_t)(late / 1000u));
+    bb_put(s, BB_REC_TICK, NULL, tick_viol, tick_guilty, tick_rtt_us, (uint32_t)(late / 1000u), tick_svc_us,
+           tick_prev_svc_us);
     uint64_t cost = rt_now_ns() - tb;
     if (cost > m->bb_cost_max_ns) m->bb_cost_max_ns = cost;
     m->bb_cost_sum_ns += cost;
@@ -731,7 +738,7 @@ int main(int argc, char **argv)
     s->have_timer = 1;
     rt_late_init(&s->lat, s->t0_ns, CANARY_TIMING_PERIOD_NS);
     LOGI("supervisor: started, active=%s", initial ? initial : "(none)");
-    bb_put(s, BB_REC_START, NULL, 0, 0, 0, 0);
+    bb_put(s, BB_REC_START, NULL, 0, 0, 0, 0, 0, 0);
     fprintf(stderr, "supervisor: running (prio %d, eval %d), active=%s\n", CANARY_PRIO_SUPERVISOR,
             CANARY_PRIO_SUPERVISOR_EVAL, initial ? initial : "none");
 
