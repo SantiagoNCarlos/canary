@@ -47,6 +47,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <limits.h>
 #include <pthread.h>
 #include <sched.h>
@@ -91,6 +92,46 @@ static char g_text[F_N][16384];
 static char g_dir[PATH_MAX];
 static uint8_t g_model_buf[256 * 1024];
 static uint64_t g_runmask = CANARY_PLATFORM_RUNMASK; /* passed to spawned ctrl_ai (-c) */
+
+/*
+ * MM-3: instances model_mgr manages. An instance that has had a role (shadow,
+ * active or standby) and has none for REAP_AFTER_MS is terminated cleanly:
+ * HAM detached first (no restart), SIGTERM, SIGKILL after KILL_AFTER_MS.
+ * The delay covers the promotion hand-over (shadow -> active within a tick).
+ * Start-up instances that never had a role are left alone.
+ */
+#define MAX_INST 16
+#define REAP_AFTER_MS 1000
+#define KILL_AFTER_MS 1000
+typedef struct {
+    char ver[CANARY_VER_LEN];
+    int used, had_role;
+    uint64_t lost_ns; /* 0 while it has a role */
+} inst_t;
+static inst_t g_inst[MAX_INST];
+static pthread_mutex_t g_mm_lock = PTHREAD_MUTEX_INITIALIZER; /* g_inst and every libham call */
+static uint64_t g_reaped;
+
+static void inst_track(const char *ver, int reset_role)
+{
+    pthread_mutex_lock(&g_mm_lock);
+    int free_i = -1;
+    for (int i = 0; i < MAX_INST; i++) {
+        if (g_inst[i].used && strcmp(g_inst[i].ver, ver) == 0) {
+            if (reset_role) g_inst[i].had_role = 0; /* (re)deployed: not reapable until it gets a role */
+            g_inst[i].lost_ns = 0;
+            pthread_mutex_unlock(&g_mm_lock);
+            return;
+        }
+        if (!g_inst[i].used && free_i < 0) free_i = i;
+    }
+    if (free_i >= 0) {
+        memset(&g_inst[free_i], 0, sizeof g_inst[free_i]);
+        snprintf(g_inst[free_i].ver, sizeof g_inst[free_i].ver, "%s", ver);
+        g_inst[free_i].used = 1;
+    }
+    pthread_mutex_unlock(&g_mm_lock);
+}
 
 static int file_of(const iofunc_attr_t *a)
 {
@@ -250,7 +291,10 @@ static int spawn_instance(const char *model, const char *ver, int prio, pid_t *o
     char line[4 * PATH_MAX];
     snprintf(line, sizeof line, "%s/bin/canary_exec -u %d:%d -a %d -n 4 -c %s -m %s -n %s -c %s", g_dir,
              CANARY_ISO_AI_UID, CANARY_ISO_AI_GID, CANARY_ISO_AI_RLIMIT_AS_MB, bin, model, ver, mask_s);
+    pthread_mutex_lock(&g_mm_lock);
     ham_ext_attach(ver, *out, line);
+    pthread_mutex_unlock(&g_mm_lock);
+    inst_track(ver, 1);
     return 0;
 }
 
@@ -332,6 +376,7 @@ static int do_deploy(char *arg)
     pid_t spawned = -1;
     if (name_exists(ver)) {
         LOGI("model_mgr: %s already running (pid %d), reusing it", ver, (int)instance_pid(ver));
+        inst_track(ver, 1);
     } else {
         pid_t pid;
         /* load and warm up below the active model (prio.ctrl_ai_load < prio.ctrl_ai), so a
@@ -344,7 +389,9 @@ static int do_deploy(char *arg)
         int waited = wait_name(ver, 3000);
         if (waited < 0) {
             LOGE("model_mgr: %s (pid %d) did not register in 3 s", ver, (int)pid);
+            pthread_mutex_lock(&g_mm_lock);
             ham_ext_detach(ver);
+            pthread_mutex_unlock(&g_mm_lock);
             kill(pid, SIGTERM);
             return ETIMEDOUT;
         }
@@ -460,6 +507,114 @@ static int is_ctrl_ai(pid_t pid)
     return n >= 8 && strcmp(exe + n - 8, "/ctrl_ai") == 0;
 }
 
+/* pids of the ctrl_ai processes serving <ver>: /proc/<pid>/cmdline is
+ * "<path>/ctrl_ai\0-m\0<model>\0-n\0<ver>\0..." (no message to the process,
+ * so a hung one is found too, and so is the pid HAM gave a restarted one) */
+static int find_pids(const char *ver, pid_t *out, int max)
+{
+    DIR *d = opendir("/proc");
+    if (!d) return 0;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && n < max) {
+        char *end;
+        long pid = strtol(e->d_name, &end, 10);
+        if (*end || pid <= 1) continue;
+        char p[64], buf[512];
+        snprintf(p, sizeof p, "/proc/%ld/cmdline", pid);
+        FILE *f = fopen(p, "r");
+        if (!f) continue;
+        size_t len = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[len] = '\0';
+        size_t a0 = strlen(buf);
+        if (a0 < 8 || strcmp(buf + a0 - 8, "/ctrl_ai") != 0) continue;
+        for (size_t i = a0 + 1; i < len;) {
+            const char *arg = buf + i;
+            size_t al = strlen(arg);
+            if (strcmp(arg, "-n") == 0 && i + al + 1 < len && strcmp(arg + al + 1, ver) == 0) {
+                out[n++] = (pid_t)pid;
+                break;
+            }
+            i += al + 1;
+        }
+    }
+    closedir(d);
+    return n;
+}
+
+/* pending SIGKILLs for terminated instances that did not exit */
+static struct {
+    pid_t pid;
+    uint64_t at_ns;
+} g_pending[MAX_INST];
+
+static void reap(const char *ver)
+{
+    pid_t pids[8];
+    pthread_mutex_lock(&g_mm_lock);
+    ham_ext_detach(ver); /* first: HAM must not restart what we terminate */
+    pthread_mutex_unlock(&g_mm_lock);
+    int n = find_pids(ver, pids, 8);
+    for (int i = 0; i < n; i++) {
+        kill(pids[i], SIGTERM);
+        for (int k = 0; k < MAX_INST; k++)
+            if (g_pending[k].pid == 0) {
+                g_pending[k].pid = pids[i];
+                g_pending[k].at_ns = rt_now_ns() + KILL_AFTER_MS * 1000000ull;
+                break;
+            }
+    }
+    g_reaped++;
+    LOGI("model_mgr: %s has no role any more: terminated %d process(es), HAM detached (MM-3, #%llu)", ver, n,
+         (unsigned long long)g_reaped);
+}
+
+static int has_role(const char *ver, const canary_sup_metrics_t *m, const canary_eval_metrics_t *e, int have_e)
+{
+    if (strcmp(ver, m->active_ver) == 0 || strcmp(ver, m->standby_ver) == 0) return 1;
+    /* only a shadow under evaluation: the eval metrics keep the last shadow's
+     * name after its promotion or rejection (the 1 s delay covers the hand-over) */
+    return have_e && strcmp(ver, e->shadow_ver) == 0 && e->shadow_state == CANARY_SHADOW_EVAL;
+}
+
+static void reaper_step(const canary_sup_metrics_t *m)
+{
+    canary_eval_metrics_t e;
+    const canary_shm_t *es = ipc_shm_open_ro(CANARY_SHM_EVAL);
+    int have_e = es && canary_seq_read(es, &e, sizeof e, 20) == 0;
+    if (es) ipc_shm_close_ro(es);
+    const uint64_t now = rt_now_ns();
+    char doomed[MAX_INST][CANARY_VER_LEN];
+    int nd = 0;
+    pthread_mutex_lock(&g_mm_lock);
+    for (int i = 0; i < MAX_INST; i++) {
+        inst_t *in = &g_inst[i];
+        if (!in->used) continue;
+        if (has_role(in->ver, m, &e, have_e)) {
+            in->had_role = 1;
+            in->lost_ns = 0;
+        } else if (in->had_role) {
+            if (in->lost_ns == 0) in->lost_ns = now;
+            if (now - in->lost_ns > REAP_AFTER_MS * 1000000ull) {
+                memcpy(doomed[nd++], in->ver, CANARY_VER_LEN);
+                in->used = 0;
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_mm_lock);
+    for (int i = 0; i < nd; i++) reap(doomed[i]);
+    for (int k = 0; k < MAX_INST; k++) {
+        if (g_pending[k].pid && now > g_pending[k].at_ns) {
+            if (kill(g_pending[k].pid, 0) == 0) {
+                kill(g_pending[k].pid, SIGKILL);
+                LOGW("model_mgr: pid %d did not exit on SIGTERM: SIGKILL", (int)g_pending[k].pid);
+            }
+            g_pending[k].pid = 0;
+        }
+    }
+}
+
 static void *hang_killer(void *arg)
 {
     (void)arg;
@@ -474,6 +629,8 @@ static void *hang_killer(void *arg)
         int ok = canary_seq_read(ss, &m, sizeof m, 20) == 0;
         ipc_shm_close_ro(ss);
         if (!ok) continue;
+        static unsigned it;
+        if (++it % 20 == 0) reaper_step(&m); /* MM-3, every ~200 ms */
         if (first || m.hang_seq < seen) { /* (re)started supervisor: do not act on old requests */
             seen = m.hang_seq;
             first = 0;
