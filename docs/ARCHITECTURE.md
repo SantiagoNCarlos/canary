@@ -81,6 +81,31 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
 - **Probation** lasts 20 s. A blamed failure rolls back to the standby: in the same tick for (a) and (b), in the tick the verdict arrives for (c). An unblamed excursion, such as a kick a good model handles, does not roll back.
 - **Manual rollback:** `echo 1 > /dev/canary/rollback`. Status at any time: `cat /dev/canary/status`.
 
+## How a model process starts (isolation)
+
+Every `ctrl_ai` goes through the same sequence: when `model_mgr` deploys it, and when HAM restarts it, since HAM runs the same command line as root.
+
+| Step | Runs as | What | Why here |
+| --- | --- | --- | --- |
+| 1 | root | resource limits: address space 32 MB, no core dumps, at most 5 open files | first, so nothing that follows can exceed them |
+| 2 | root | register its service name, then attach to HAM with a heartbeat | HAM refuses an unprivileged process (measured: Permission denied), so this must happen before the drop |
+| 3 | root → 1001 | drop privileges: clear supplementary groups, then group id, then user id. It checks that it cannot become root again, then denies and locks every QNX ability | as early as possible, but after the last thing that needs root |
+| 4 | 1001 | read and validate the model file | the model is the untrusted input, so it is parsed only without privileges. If it is invalid, the process detaches from HAM before exiting, so HAM does not restart it in a loop |
+| 5 | 1001 | seal file descriptors: every open fd is closed-on-exec, no free slot is left, and the file limit is set to exactly the fds in use (4) | no new file can be opened from now on |
+
+`ctrl_ai -T` runs this sequence and then probes it from inside (`target/scripts/test_iso1.sh`). The process cannot:
+
+- become root again;
+- map physical memory;
+- start processes;
+- write to `/dev/canary`;
+- raise its limits or open files.
+
+**Two known gaps:**
+
+- **Priority.** An unprivileged QNX thread may set any priority from 1 to 63, and abilities only control what is above 63. A compromised `ctrl_ai` could therefore raise itself above the supervisor (55) and the plant (60). The fix is either a system-wide unprivileged ceiling of 20 (`procnto -P 20`, an image change) or moving the safety path above 63.
+- **HAM connection.** The connection to HAM (`/proc/ham/.ctl`) is opened as root in step 2 and stays open for the heartbeats. HAM's permission check happens when the file is opened, so a compromised process could keep using that root-opened connection. Closing this needs either HAM-side restrictions or a security policy (ISO-3).
+
 ## What guarantees what
 
 - **Safety is the supervisor's job, every 10 ms.**
