@@ -444,6 +444,7 @@ static void shadow_live(const tickdata_t *td, int *budget)
         uint64_t b;
     } ub = {.d = u};
     atomic_store(&g_sh->u_shadow_bits, ub.b);
+    em.u_shadow = u;
     em.live_n++;
     if (platform && chk.viol) em.platform_faults++;
     for (int b = 0; b < 5; b++)

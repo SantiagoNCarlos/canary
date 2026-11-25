@@ -169,6 +169,7 @@ typedef struct {
     uint32_t reserved;
     uint64_t window_start_tick;
     uint64_t live_n;          /* live checks of u_shadow on the real state */
+    double u_shadow;          /* last live u_shadow (NaN: no shadow or no answer) */
     uint64_t live_viol[5];    /* V1..V4 and OUTSIDE seen in the live checks (guilty or not) */
     uint64_t guilty[4];       /* guilty violations of the shadow, by rule */
     uint64_t rollouts_n, rollouts_ok, rollouts_inconclusive;
