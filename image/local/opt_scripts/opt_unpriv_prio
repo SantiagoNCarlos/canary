@@ -1,0 +1,45 @@
+#!/bin/bash
+# Canary (ISO-1): cap the priority an unprivileged process can set.
+# procnto -P <n> makes 1..(n-1) the unprivileged range, so -P 21 lets ctrl_ai
+# (uid 1001) run at its priority 20 but never above it; the safety path
+# (ctrl_safe 50, supervisor 55, actuator 58, plant 60) is root.
+
+function brief()
+{
+    echo "--unpriv-prio=[default|<n>]"
+}
+
+function help()
+{
+    brief
+    cat <<HELP
+    Passes -P <n> to procnto: unprivileged threads may only use priorities
+    1 through n-1. The default (procnto's own) is 64, i.e. 1..63.
+HELP
+}
+
+function validate()
+{
+    if [ "$OPT_UNPRIV_PRIO" != default ] && ! [[ "$OPT_UNPRIV_PRIO" =~ ^[0-9]+$ ]]; then
+        echo "--unpriv-prio must be 'default' or a number"
+        return 1
+    fi
+    return 0
+}
+
+function configure()
+{
+    rm -f output/option_files/options.opt_unpriv_prio
+    if [ "$OPT_UNPRIV_PRIO" != default ]; then
+        echo "PROC_OPTIONS=\"-P $OPT_UNPRIV_PRIO\"" > output/option_files/options.opt_unpriv_prio
+    fi
+    return 0
+}
+
+case "$1" in
+    brief) brief;;
+    help) help;;
+    validate) validate;;
+    configure) configure;;
+    default) echo default;;
+esac

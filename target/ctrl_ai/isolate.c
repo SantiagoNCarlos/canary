@@ -167,12 +167,8 @@ int iso_selftest(void)
     pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     pthread_getschedparam(pthread_self(), &pol, &sp);
     snprintf(d, sizeof d, "%s; highest accepted %d; back at %d", got, maxok, sp.sched_priority);
-    if (maxok > CANARY_PRIO_CTRL_AI && maxok <= 63) {
-        printf("GAP: priority above %d - %s (unprivileged processes may use 1..63; see ISO-1 notes)\n",
-               CANARY_PRIO_CTRL_AI, d);
-    } else {
-        report(maxok <= CANARY_PRIO_CTRL_AI, "cannot raise its priority above prio.ctrl_ai", d);
-    }
+    /* closed by the image: procnto -P 21 makes 1..20 the unprivileged range */
+    report(maxok <= CANARY_PRIO_CTRL_AI, "cannot raise its priority above prio.ctrl_ai (procnto -P 21)", d);
     report(maxok < 64, "cannot reach privileged priorities (> 63)", d);
 
     /* physical memory */

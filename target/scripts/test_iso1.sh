@@ -4,6 +4,9 @@
 #      then probes from inside: identity, root, priority, physical memory,
 #      spawn, /dev/canary, limits, new files, fds
 #   1b. the same self-test started as uid 1001 (model_mgr's spawn path)
+#   3. procnto -P 21; model_mgr raises a new instance 15 -> 20 (SchedSet);
+#      a hung shadow serving the eval thread (prio 25) stays at 20 (fixed-priority
+#      channel: no priority inheritance, QNX-3)
 #   2. a running instance (spawned by model_mgr as 1001): uid/prio, fds (no HAM
 #      connection), abilities, rlimits; a HAM restart after SEGV (run as root
 #      by HAM) comes back isolated; the supervisor flies it again
@@ -51,6 +54,20 @@ pidin -p $q rlimits | grep -q "Open file descriptors *3 : 3"; check $? "the rest
 pidin -p $q fds | grep -q "/proc/ham"; [ $? -ne 0 ]; check $? "no HAM connection in the restarted instance"
 sleep 2
 $BIN/canary_stat -e 0 | grep -q "mode=AI active=v2"; check $? "back on v2 after the restart"
+echo "=== 3. priorities (procnto -P 21, SchedSet, fixed-priority channel)"
+pidin -p 1 arg 2>/dev/null | tail -n 1
+pidin -p 1 arg 2>/dev/null | grep -q -- "-P *21"; check $? "procnto runs with -P 21 (unprivileged range 1..20)"
+echo $DIR/models/v4.cnry > /dev/canary/deploy
+v4=$(pidin -p ctrl_ai -F '%a %N %U' | grep ctrl_ai | grep -v " $q " | awk '{print $1}' | grep -v "^$q$" | head -n 1)
+slog2info -b canary_model_mgr | grep -E "v4 (raised|warm)|spawned ctrl_ai v4" | tail -n 3
+pidin -p $v4 -F "%a %b %p %N %U %V"
+pidin -p $v4 -F "%a %p %U" | grep -q "20f *1001"; check $? "model_mgr (root) raised the new 1001 instance from 15 to 20 with SchedSet"
+sleep 1
+kill -USR1 $v4 # the shadow hangs inside the eval thread's next request (sent at prio 25)
+sleep 0.5
+pidin -p $v4 -F "%a %b %p %N %J"
+pidin -p $v4 -F "%a %p" | grep -q "20f"; check $? "a hung instance serving a prio-25 request stays at 20 (_NTO_CHF_FIXED_PRIORITY, no inheritance)"
+kill -USR2 $v4
 sh $DIR/scripts/canary_stop.sh >/dev/null
 [ $fail -eq 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"
 exit $fail

@@ -1,0 +1,6 @@
+#
+#--unpriv-prio=default|<n>
+#    Canary (ISO-1): pass -P <n> to procnto, so unprivileged threads may only
+#    use priorities 1..n-1 (procnto's default is 64, i.e. 1..63). Canary uses
+#    21: ctrl_ai (uid 1001) runs at 20 and cannot go above it.
+OPT_UNPRIV_PRIO=default
