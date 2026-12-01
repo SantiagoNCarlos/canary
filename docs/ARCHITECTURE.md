@@ -49,6 +49,8 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
 
 **Authority rule.** Outside E, `ctrl_safe` always commands. Inside E, the AI commands only if its output passes all checks. After any failure, control returns to the AI only after 1 s of valid outputs close to upright (V < 20.5).
 
+**Bumpless hand-back.** "Valid" includes V3 against the applied command, so in every one of those 100 ticks, the hand-back tick included, the AI's output is within `du_max` (4 N) of the command `ctrl_safe` applied in the tick before. When control goes back to the AI, the actuator never jumps by more than the rate limit the AI itself is held to. This is the simplest of the two options: a threshold, with no new state. A ramp would need a blend state and its own timing.
+
 **Blame** decides shadow rejection and probation rollback. It counts only failures the AI caused.
 
 **Rule (a): V1, V2 and V3.**
@@ -57,7 +59,7 @@ V(x) = xᵀPx measures how far the state is from upright (P comes from the LQR d
 | --- | --- | --- | --- |
 | V1 deadline | the AI does not answer within 3 ms, or its process is gone | at once, unless the tick is a **platform fault**: the supervisor itself woke > 2 ms late (`qemu` profile; `hw` profile 200 µs), or the 3 ms deadline fired that late | a hung model: blamed in the same tick. QEMU stalls the virtual CPU and the supervisor wakes 4 ms late: the AI's miss is not blamed |
 | V2 range | the output is NaN, infinite or beyond ±10 N | always | a model outputs NaN |
-| V3 rate | the output jumps by more than 4 N from the previous command | only if the jump exceeds the LQR's own jump in that tick by more than 4 N | during a 16 N kick the LQR moves ~3.5 N per tick: a model moving 5 N is not blamed, a model jumping 20 N is |
+| V3 rate | the output is more than 4 N away from the command applied in the previous tick (what the actuator would see) | only if the AI's jump **from its own previous output** (applied or not) exceeds the LQR's own jump in that tick by more than 4 N: each controller is compared with itself | during a 16 N kick the LQR moves ~3.5 N per tick: a model moving 5 N is not blamed, a model jumping 20 N is. In SAFE the AI's output is not applied; a model that is merely different from `ctrl_safe` is not blamed for it |
 
 **Rule (b): V4, the one-step envelope check.** The supervisor predicts x one tick ahead with the plant model. V4 fails when the AI's prediction leaves E. It is blamed only if the state was inside E and `u_safe`'s prediction would have stayed inside. *Example:* v4 near the edge of E after a kick pushes out while the LQR would have held: blamed. Both actions leave E because the kick already threw the state: not blamed.
 
