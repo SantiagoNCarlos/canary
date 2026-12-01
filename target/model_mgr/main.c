@@ -581,9 +581,10 @@ static int has_role(const char *ver, const canary_sup_metrics_t *m, const canary
 static void reaper_step(const canary_sup_metrics_t *m)
 {
     canary_eval_metrics_t e;
-    const canary_shm_t *es = ipc_shm_open_ro(CANARY_SHM_EVAL);
+    /* mapped once, like /canary_sup below: the supervisor never unlinks it */
+    static const canary_shm_t *es;
+    if (es == NULL) es = ipc_shm_open_ro(CANARY_SHM_EVAL);
     int have_e = es && canary_seq_read(es, &e, sizeof e, 20) == 0;
-    if (es) ipc_shm_close_ro(es);
     const uint64_t now = rt_now_ns();
     char doomed[MAX_INST][CANARY_VER_LEN];
     int nd = 0;
@@ -621,14 +622,18 @@ static void *hang_killer(void *arg)
     rt_set_fifo(CANARY_PRIO_MODEL_MGR);
     uint64_t seen = 0;
     int first = 1;
+    /* /canary_sup is mapped once and kept: the supervisor creates it without
+     * unlinking (ipc_shm_create), so a restarted supervisor writes the same
+     * object. Opening and mapping it on every poll cost ~0.7 ms of procnto at
+     * this priority (30, above ctrl_ai) 100 times a second under QEMU
+     * (docs/evidence/2026-11-25_v1_trace.md). */
+    const canary_shm_t *ss = NULL;
     for (;;) {
         usleep(CANARY_HAM_HANG_POLL_MS * 1000);
-        const canary_shm_t *ss = ipc_shm_open_ro(CANARY_SHM_SUP);
+        if (ss == NULL) ss = ipc_shm_open_ro(CANARY_SHM_SUP);
         if (!ss) continue;
         canary_sup_metrics_t m;
-        int ok = canary_seq_read(ss, &m, sizeof m, 20) == 0;
-        ipc_shm_close_ro(ss);
-        if (!ok) continue;
+        if (canary_seq_read(ss, &m, sizeof m, 20) != 0) continue;
         static unsigned it;
         if (++it % 20 == 0) reaper_step(&m); /* MM-3, every ~200 ms */
         if (first || m.hang_seq < seen) { /* (re)started supervisor: do not act on old requests */
