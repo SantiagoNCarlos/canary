@@ -115,6 +115,8 @@ $BIN/canary_stat -e 0 | grep -q CRASHED; [ $? -ne 0 ]; check $? "plant never CRA
 echo "--- slog2 (supervisor)"
 slog2info -b canary_supervisor 2>/dev/null | grep -E "PROMOTED|ROLLBACK|REJECTED|rule \(c\)|STABLE|-> SAFE|-> AI|SHADOW" | tail -n 30
 show "final" 16
+# STATFILE=<path>: keep the full status and events for batch runs (scripts/sup56_batch.sh)
+[ -n "$STATFILE" ] && $BIN/canary_stat -e 16 > "$STATFILE"
 sh $DIR/scripts/canary_stop.sh >/dev/null
 [ $fail -eq 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"
 exit $fail
