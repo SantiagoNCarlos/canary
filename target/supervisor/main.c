@@ -84,8 +84,11 @@ typedef struct {
     uint32_t good_ai;
     int late_ticks; /* consecutive ticks whose AI call timed out (V1 blame debounce) */
     uint64_t prev_wake;
-    double u_prev;
+    double u_prev;      /* command applied in the previous tick */
     double u_safe_prev;
+    double u_ai_prev;   /* the active model's own last valid output (V3 blame) ... */
+    uint64_t u_ai_prev_tick; /* ... the tick it was given in ... */
+    int u_ai_prev_slot; /* ... and by which slot (-1: none) */
     timer_t tid;
     int have_timer;
     uint64_t t0_ns; /* first expiration of the tick timer (absolute) */
@@ -429,8 +432,19 @@ static void on_tick(sup_t *s)
             platform = 1;
             platform_why |= 2;
         }
-        rules_in_t rin = {e, s->late_ticks, platform, u, s->u_prev, u_safe, s->u_safe_prev, x};
+        /* V3 blame uses the model's own output of the previous tick, applied
+         * or not (in SAFE it is not): none after a missed reply or a role change */
+        const double own_prev =
+            (s->u_ai_prev_slot == slot && s->u_ai_prev_tick + 1 == m->tick) ? s->u_ai_prev : NAN;
+        rules_in_t rin = {e, s->late_ticks, platform, u, s->u_prev, u_safe, s->u_safe_prev, x, own_prev};
         rules_check_t chk = rules_check(&g_cp, &rin);
+        if (e == 0 && isfinite(u)) {
+            s->u_ai_prev = u;
+            s->u_ai_prev_tick = m->tick;
+            s->u_ai_prev_slot = slot;
+        } else {
+            s->u_ai_prev_slot = -1;
+        }
         tick_viol = chk.viol;
         tick_guilty = chk.guilty;
         /* hang detection (HAM-1, availability): a run of blamed timeouts. A
@@ -647,6 +661,7 @@ int main(int argc, char **argv)
     s->safe = (link_t){CANARY_NAME_CTRL_SAFE, -1, 0};
     s->act = (link_t){CANARY_NAME_ACTUATOR, -1, 0};
     s->active = s->standby = -1;
+    s->u_ai_prev_slot = -1;
     s->prev_in_env = 1;
     g_sh.runmask = CANARY_PLATFORM_RUNMASK;
     while ((opt = getopt(argc, argv, "a:X:c:")) != -1) {

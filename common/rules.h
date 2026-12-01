@@ -10,8 +10,12 @@
  * model for shadow rejection and probation rollback):
  *   (a) V1 deadline, V2 range, V3 rate, with two refinements (rules_check):
  *       nothing is blamed in a tick where the supervisor itself was late
- *       (platform fault), and V3 is blamed only if the AI's jump exceeds the
- *       LQR's own jump by more than v3_margin_n
+ *       (platform fault), and V3 compares each controller with itself: the
+ *       AI is blamed only if its own output jumps more than the LQR's own
+ *       output plus v3_margin_n, whether or not its previous output was
+ *       applied. V3 for authority (what the actuator would see) compares
+ *       with the command applied in the previous tick, so handing control
+ *       back to the AI after SAFE never jumps more than du_max (bumpless)
  *   (b) V4: only if x_k is in E, the AI's one-step prediction leaves E and the
  *       one-step prediction with u_safe does not (counterfactual)
  *   (c) when x_k leaves E: twin rollouts from x_k with the AI and with the LQR;
@@ -32,7 +36,7 @@
 /* Validation bits (V1..V4) plus the authority reason; also in canary_shm.h. */
 #define RULES_V_DEADLINE 0x01u /* V1: no valid reply within D_ai */
 #define RULES_V_RANGE    0x02u /* V2: NaN/inf or |u| > u_max */
-#define RULES_V_RATE     0x04u /* V3: |u - u_prev| > du_max */
+#define RULES_V_RATE     0x04u /* V3: |u - u_prev| > du_max, or the model's own jump is guilty */
 #define RULES_V_ENVELOPE 0x08u /* V4: one-step prediction leaves E */
 #define RULES_A_OUTSIDE  0x10u /* authority: x_k is outside E (not a violation) */
 
@@ -68,10 +72,11 @@ typedef struct {
     int late_ticks;     /* consecutive ticks (this one included) whose call timed out */
     int platform_fault; /* the supervisor itself was late in this tick */
     double u;           /* AI output */
-    double u_prev;      /* previous command of this AI sequence (applied command for the active model) */
+    double u_prev;      /* command applied in the previous tick (authority: what the actuator would see) */
     double u_safe;      /* LQR command of this tick */
     double u_safe_prev; /* LQR command of the previous tick */
     const double *x;    /* state x_k, 4 values */
+    double u_own_prev;  /* this model's own output in the previous tick, applied or not (blame); NaN if none */
 } rules_in_t;
 
 /*
@@ -82,7 +87,9 @@ typedef struct {
  *   - V1: a timeout counts from timing.v1_blame_ticks consecutive late ticks
  *     (default 1, i.e. at once); a missing instance or a bad reply at once
  *   - V2: always
- *   - V3: only if |u - u_prev| > |u_safe - u_safe_prev| + timing.v3_margin_n
+ *   - V3: authority if |u - u_prev| > envelope.du_max (u_prev = applied);
+ *         blamed only if |u - u_own_prev| > |u_safe - u_safe_prev| + timing.v3_margin_n
+ *         (each controller against itself; no previous output, no blame)
  *   - V4: rule (b), counterfactual with u_safe
  */
 rules_check_t rules_check(const cp_params_t *cp, const rules_in_t *in);

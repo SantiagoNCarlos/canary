@@ -76,15 +76,20 @@ rules_check_t rules_check(const cp_params_t *cp, const rules_in_t *in)
         r.viol = r.guilty = RULES_V_RANGE;
         r.rule = RULE_A;
     } else {
-        const double du = fabs(u - in->u_prev);
-        if (du > CANARY_ENVELOPE_DU_MAX) {
+        /* authority: the actuator must not jump more than du_max from the
+         * command applied in the previous tick (also when control goes back
+         * to the AI after SAFE: bumpless transfer) */
+        if (fabs(u - in->u_prev) > CANARY_ENVELOPE_DU_MAX) r.viol |= RULES_V_RATE;
+        /* blame: the AI against its own previous output, the LQR against its
+         * own. During a kick the LQR itself moves 3-4 N per tick; the AI is
+         * guilty only if it jumps clearly more than that. Comparing with the
+         * applied command instead blamed a good-but-different model in the
+         * tick after a switch to SAFE, for not matching ctrl_safe's command. */
+        if (isfinite(in->u_own_prev) &&
+            fabs(u - in->u_own_prev) > fabs(in->u_safe - in->u_safe_prev) + CANARY_TIMING_V3_MARGIN_N) {
             r.viol |= RULES_V_RATE;
-            /* relative blame: during a kick the LQR itself moves 3-4 N per
-             * tick; the AI is guilty if it jumps clearly more than that */
-            if (du > fabs(in->u_safe - in->u_safe_prev) + CANARY_TIMING_V3_MARGIN_N) {
-                r.guilty |= RULES_V_RATE;
-                r.rule = RULE_A;
-            }
+            r.guilty |= RULES_V_RATE;
+            r.rule = RULE_A;
         }
         int in_env = rules_in_env(x);
         if (!predict_in_env(cp, x, u)) {

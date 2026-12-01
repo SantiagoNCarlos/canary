@@ -433,7 +433,7 @@ static void shadow_live(const tickdata_t *td, int *budget)
     int consecutive = g_shadow_have_prev && g_shadow_last_tick + 1 == td->tick;
     double up = consecutive ? g_shadow_u_prev : u;
     double usp = consecutive ? g_shadow_usafe_prev : td->u_safe;
-    rules_in_t rin = {e, g_shadow_late, platform, u, up, td->u_safe, usp, td->x};
+    rules_in_t rin = {e, g_shadow_late, platform, u, up, td->u_safe, usp, td->x, consecutive ? g_shadow_u_prev : NAN};
     rules_check_t chk = rules_check(&g_cp, &rin);
     g_shadow_last_tick = td->tick;
     g_shadow_have_prev = (e == 0 && isfinite(u));
