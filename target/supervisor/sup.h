@@ -1,8 +1,11 @@
 /*
- * sup.h - state shared by the supervisor's two threads.
+ * sup.h - state shared by the supervisor's threads.
  *
  *   main thread (prio 55, 10 ms): authority, rules (a)/(b), active/standby,
  *       promotion, probation, rollback. Single writer of the active pointer.
+ *   AI caller threads (prio 54, one per slot, ai_call.c): the only threads
+ *       that send to the active AI for the loop, so a starved or hung AI never
+ *       blocks the loop past its own deadline.
  *   eval thread (prio 25): shadow live checks, twin rollouts, rule (c)
  *       verdicts, promotion/rejection of the shadow, and every name_open /
  *       name_close of AI connections (so the 10 ms loop never blocks on the
@@ -32,6 +35,7 @@
 #include <string.h>
 #include <sys/neutrino.h>
 
+#include "canary_msg.h"
 #include "canary_shm.h"
 
 #define SUP_SLOTS 4
@@ -137,5 +141,14 @@ static inline void ver_copy(char dst[CANARY_VER_LEN], const char *src)
 /* eval.c */
 int eval_start(sup_shared_t *sh);
 void eval_stop(sup_shared_t *sh);
+
+/* ai_call.c: the loop's AI requests go through one caller thread per slot */
+int ai_call_start(sup_shared_t *sh);
+void ai_call_stop(void);
+/* One request to the AI in `slot` with the loop's own deadline. Returns 0 and
+ * *u, or an errno (ETIMEDOUT also when *busy: the slot's previous request has
+ * not returned, nothing was sent; *rtt is then the time since that request). */
+int ai_call(int slot, int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt,
+            canary_ctrl_rep_t *rep, int *busy);
 
 #endif /* CANARY_SUP_H */

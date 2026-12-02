@@ -47,6 +47,7 @@
     "blackbox": 40,
     "model_mgr": 30,
     "supervisor_eval": 25,
+    "supervisor_ai_call": 54,
     "ctrl_ai": 20,
     "telemetry": 10,
     "ctrl_ai_load": 15

@@ -177,6 +177,8 @@ size_t status_format(char *buf, size_t n, int n_events)
             s.safe_rtt_max_ns / 1e3, s.ai_rtt_max_ns / 1e3, s.act_rtt_max_ns / 1e3, (unsigned long long)s.miss_safe,
             (unsigned long long)s.miss_ai, (unsigned long long)s.miss_act, (unsigned long long)s.ai_fallbacks,
             (unsigned long long)s.switch_tick, (unsigned long long)s.stale_state);
+        put(&o, "supervisor: ai_caller_busy=%llu (ticks the active AI had not returned an earlier request: V1, no send)\n",
+            (unsigned long long)s.ai_caller_busy);
         put(&o, "supervisor: V(x)=%.3f (c_in=%.1f c_max=%.1f c_roa=%.1f) in_E=%u viol V1=%llu V2=%llu V3=%llu V4=%llu last_viol=0x%x switch_reason=0x%x recover_tick=%llu switches=%llu\n",
             s.v_now, CANARY_LQR_C_IN, CANARY_LQR_C_MAX, CANARY_LQR_C_ROA, s.in_env, (unsigned long long)s.viol[0],
             (unsigned long long)s.viol[1], (unsigned long long)s.viol[2], (unsigned long long)s.viol[3], s.last_viol,

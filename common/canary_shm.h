@@ -159,6 +159,7 @@ typedef struct {
     uint64_t platform_timeout; /* ... because the AI deadline fired > platform_late_us late */
     uint64_t wake_late_max_ns; /* worst wake-up lateness against the timer schedule */
     uint64_t wake_late_hist[6]; /* lateness < 0.25, < 0.5, < 1, < 2, < 5, >= 5 ms */
+    uint64_t ai_caller_busy;   /* ticks the active AI's caller thread was still blocked on an earlier request (V1, no send) */
     canary_events_t events;
 } canary_sup_metrics_t;
 

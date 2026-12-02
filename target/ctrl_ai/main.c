@@ -11,8 +11,11 @@
  *
  * Channel: created with _NTO_CHF_FIXED_PRIORITY, so the receiving thread does
  * NOT inherit the supervisor's priority (55) and a hung model keeps spinning
- * at 20 (QNX-3), and without _NTO_CHF_UNBLOCK, so the supervisor's
- * TimerTimeout always unblocks it (docs/evidence/2026-11-23_sup2_hang.md).
+ * at 20 (QNX-3), and without _NTO_CHF_UNBLOCK. Because a request can wake this
+ * thread while something above 20 holds its CPU, and a TimerTimeout() does not
+ * release the client until the woken thread runs
+ * (docs/evidence/2026-12-02_tmo_root_cause.md), the supervisor sends from a
+ * caller thread and its 10 ms loop waits only up to its own deadline.
  *
  * Availability is handled from outside (HAM-1): model_mgr attaches every
  * instance to HAM by pid with a restart action, and kills an instance that

@@ -9,7 +9,9 @@
  *   1. wait for the timer pulse
  *   2. read the plant state from shm (bounded seqlock read)
  *   3. ask ctrl_safe for u_safe            (MsgSend + TimerTimeout, D_safe)
- *   4. if an AI is active, ask it for u_ai  (MsgSend + TimerTimeout, D_ai)
+ *   4. if an AI is active, ask it for u_ai  (through its caller thread,
+ *      ai_call.c: the loop itself never sends to an AI and waits for the
+ *      result on its own channel, TimerTimeout(RECEIVE), up to D_ai)
  *   5. authority and blame (section 4.5, common/rules.c):
  *        - x_k outside E: ctrl_safe commands, the AI is not blamed
  *        - x_k in E: u_ai is applied only if it passes V1-V4
@@ -218,22 +220,7 @@ static void link_fail(link_t *l, int err)
     }
 }
 
-/* One request/reply with a deadline. Returns 0 and *u on success, else errno. */
 static canary_ctrl_rep_t g_last_rep; /* last AI reply (service-time diagnostics) */
-
-static int ask_coid(int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt)
-{
-    if (coid == -1) return ENOTCONN;
-    canary_ctrl_rep_t rep;
-    uint64_t t0 = rt_now_ns();
-    long r = ipc_send_deadline(coid, req, sizeof *req, &rep, sizeof rep, deadline_ns);
-    *rtt = rt_now_ns() - t0;
-    if (r == -1) return errno;
-    if (rep.seq != req->seq || rep.status != 0) return EBADMSG;
-    *u = rep.u;
-    g_last_rep = rep;
-    return 0;
-}
 
 /* Hand a broken AI connection to the eval thread (it closes and re-opens). */
 static void slot_drop_coid(sup_t *s, int slot, int coid, int err)
@@ -415,7 +402,11 @@ static void on_tick(sup_t *s)
         const int slot = s->active;
         double u = NAN;
         int coid = atomic_load(&g_sh.slots[slot].coid);
-        e = ask_coid(coid, &req, CANARY_TIMING_D_AI_NS, &u, &rtt);
+        int busy = 0;
+        canary_ctrl_rep_t rep_ai;
+        e = ai_call(slot, coid, &req, CANARY_TIMING_D_AI_NS, &u, &rtt, &rep_ai, &busy);
+        if (e == 0) g_last_rep = rep_ai;
+        if (busy) m->ai_caller_busy++;
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
         if (e != 0) m->miss_ai++;
         if (coid != -1) {
@@ -427,8 +418,9 @@ static void on_tick(sup_t *s)
         if (e == ESRCH || e == EBADF) slot_drop_coid(s, slot, coid, e);
         if (e == 0) u_ai = u;
         s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
-        /* the deadline itself fired late: the supervisor did not get the CPU back in time */
-        if (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + PLATFORM_LATE_NS) {
+        /* the deadline itself fired late: the supervisor did not get the CPU back in time
+         * (not when the caller was still busy: then rtt is the age of the stuck request) */
+        if (e == ETIMEDOUT && !busy && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + PLATFORM_LATE_NS) {
             platform = 1;
             platform_why |= 2;
         }
@@ -735,13 +727,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "supervisor: eval thread: %s\n", strerror(errno));
         return 1;
     }
+    if (ai_call_start(&g_sh) != 0) {
+        fprintf(stderr, "supervisor: AI caller threads: %s\n", strerror(errno));
+        return 1;
+    }
     int r = rt_set_fifo(CANARY_PRIO_SUPERVISOR);
     if (r != 0) {
         fprintf(stderr, "supervisor: SCHED_FIFO %d: %s\n", CANARY_PRIO_SUPERVISOR, strerror(r));
     }
     r = rt_set_runmask(g_sh.runmask);
     if (r != 0) fprintf(stderr, "supervisor: runmask 0x%llx: %s\n", (unsigned long long)g_sh.runmask, strerror(r));
-    else if (g_sh.runmask) LOGI("supervisor: runmask 0x%llx (both threads)", (unsigned long long)g_sh.runmask);
+    else if (g_sh.runmask) LOGI("supervisor: runmask 0x%llx (every thread)", (unsigned long long)g_sh.runmask);
     timer_t tid;
     int tcoid;
     if (rt_periodic_pulse_timer_abs(chid, TICK_PULSE, CANARY_PRIO_SUPERVISOR, CANARY_TIMING_PERIOD_NS, &tid, &tcoid,
@@ -777,6 +773,7 @@ int main(int argc, char **argv)
         MsgError(rcvid, ENOSYS);
     }
     timer_delete(tid);
+    ai_call_stop();
     eval_stop(&g_sh);
     name_detach(att, 0);
     LOGI("supervisor: stopped at tick %llu", (unsigned long long)s->m.tick);
