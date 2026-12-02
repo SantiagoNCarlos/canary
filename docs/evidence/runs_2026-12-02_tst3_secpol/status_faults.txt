@@ -1,0 +1,25 @@
+plant: tick=36027 x=+0.0067 xd=+0.0001 theta=-0.0000 thd=+0.0000 u_cmd=-0.000 u_kick=+0.00 flags=OK cmds=36015 stale_ticks=14
+supervisor: tick=36016 mode=AI active=v2 (STABLE) standby=- u_safe=+0.020 u_ai=-0.000 u_applied=-0.000
+supervisor: period_us mean=10000.3 min=539.6 max=19776.0 overruns=6 loop_max_us=4345.6
+supervisor: rtt_max_us safe=434.0 ai=1994.0 act=589.8 misses safe=0 ai=210 act=0 ai_fallback_ticks=1210 switch_tick=35413 stale_state=0
+supervisor: ai_caller_busy=0 (ticks the active AI had not returned an earlier request: V1, no send)
+supervisor: V(x)=0.008 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=210 V2=0 V3=0 V4=0 last_viol=0x1 switch_reason=0x1 recover_tick=35533 switches=10
+supervisor: authority outside_E_ticks=0 authority_switches=0 excursions=0 guilty a=207 b=0 c=0 promotions=0 rollbacks=0
+supervisor: platform_faults=15 (profile kvm > 2699 us: late wake 15, late deadline 0) wake_late max=9776.0us hist[<0.25ms 34093 <0.5 1857 <1 50 <2 0 <5 5 >=5 11]
+blackbox: 147583 records written, append cost max 343.0 us mean 12.4 us (0.12 % of the period), eval events dropped 0
+supervisor: v1_blamed=207 ai_rtt_hist[<0.1ms 27061 <0.25 8697 <0.5 51 <1 3 <2 2 <3 2 timeout 100]
+shadow: - - window=0.0s live=0 rollouts=0/0 (0%, inconclusive 0, max 0.0 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=10 ham_events=10 shadow_platform_faults=0
+events (oldest first):
+  t=  348.12s tick 34812   SAFE      v2   V1, guilty (a) (V=0.0)
+  t=  348.21s tick 34821   HANG      v2   pid 90832928: kill requested
+  t=  348.22s tick 34822   HAM       v2   died (HAM-2 pulse)
+  t=  348.22s tick 34822   LOST      v2   errno 3
+  t=  348.32s tick 34832   RECONNECT v2   connection re-opened
+  t=  349.32s tick 34932   RECOVER   v2   back to the AI (V=0.0)
+  t=  354.13s tick 35413   SAFE      v2   V1, guilty (a) (V=0.0)
+  t=  354.22s tick 35422   HANG      v2   pid 90849312: kill requested
+  t=  354.23s tick 35423   HAM       v2   died (HAM-2 pulse)
+  t=  354.23s tick 35423   LOST      v2   errno 3
+  t=  354.33s tick 35433   RECONNECT v2   connection re-opened
+  t=  355.33s tick 35533   RECOVER   v2   back to the AI (V=0.0)

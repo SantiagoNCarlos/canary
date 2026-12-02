@@ -7,7 +7,9 @@ counts them as platform faults. They were first seen in the ISO-3 regression
 **Answer: yes. It is a cost of the development mode.**
 - When secpolgenerate is kept from seeing the kernel trace, the same workload gives no late
   tick at all.
-- The late ticks appear only within ~300 ms of a process start or a model spawn.
+- The late ticks appear only shortly after a process start or a model spawn:
+  - within 0.4 s in the demo recordings;
+  - up to 0.6 s after a HAM restart in TST-3 (`2026-12-02_tst3_kvm_numbers.md`).
 - In production the policy is compiled and loaded in `--secpol=secure` mode, where
   secpolgenerate does not run. That image was not built (brief: ISO-4, P2).
 
