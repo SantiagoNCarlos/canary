@@ -1,13 +1,13 @@
 # Canary - top-level Makefile
 #
-#   make target        build every QNX x86_64 binary into build/x86_64/
+#   make target        build every QNX x86_64 binary into build/x86_64/ (PLATFORM= kvm|qemu|hw)
 #   make host          create host/.venv (numpy, scipy) for the Python tools
 #   make test          host C tests + Python tests
 #   make models        train the demo models into build/models/*.cnry
 #   make kick-sweep    calibrate the demo kick (writes params.json demo.kick_*)
-#   make deploy        copy binaries, scripts and models to qnx:/data/canary
+#   make deploy        copy binaries, scripts and models to <target>:/data/canary
 #   make check-target | start | stop | status | logs | demo
-#   any target op with TARGET=kvm: the QEMU/KVM server instead of the Mac
+#   TARGET=kvm (default, QEMU/KVM server) or TARGET=tcg (QEMU TCG on the Mac)
 #   make run BIN=<name> [ARGS="..."] [T=<seconds>]
 #
 # All target commands are non-interactive (ssh -o BatchMode=yes, no -t) and
@@ -32,14 +32,17 @@ TLDLIBS  := -lm -lslog2 -lsocket
 # libham find it through this runpath.
 CANARY_DIR ?= /data/canary
 
-# Target profile: tcg (default: QEMU TCG on the Mac, ssh alias qnx) or kvm
-# (QEMU/KVM on the home server, ssh alias qnx-kvm via ProxyJump kvmhost).
-# The telemetry destination per target is in params.json telemetry.targets.
-TARGET ?= tcg
+# Target profile: kvm (default: QEMU/KVM on the Linux server, ssh alias qnx-kvm
+# via ProxyJump kvmhost) or tcg (QEMU TCG on the Mac, ssh alias qnx).
+# The telemetry destination per target is in params.json telemetry.targets
+# (addresses of your own network in the git-ignored common/params.local.json).
+TARGET ?= kvm
 ifeq ($(TARGET),kvm)
 CANARY_TARGET ?= qnx-kvm
+DEFAULT_PLATFORM := kvm
 else ifeq ($(TARGET),tcg)
 CANARY_TARGET ?= qnx
+DEFAULT_PLATFORM := qemu
 else
 $(error unknown TARGET=$(TARGET) (tcg or kvm))
 endif
@@ -79,8 +82,9 @@ all: target
 gen: $(PARAMS_H)
 
 # Platform profile for the V1 attribution threshold (params.json "platform"):
-# qemu (default) or hw. The stamp makes params.h regenerate when it changes.
-PLATFORM ?= qemu
+# kvm, qemu or hw; by default the one of TARGET (kvm -> kvm, tcg -> qemu).
+# The stamp makes params.h regenerate when it changes.
+PLATFORM ?= $(DEFAULT_PLATFORM)
 PLATFORM_STAMP := $(BUILD)/platform.stamp
 $(shell scripts/platform_stamp.sh $(PLATFORM_STAMP) $(PLATFORM))
 

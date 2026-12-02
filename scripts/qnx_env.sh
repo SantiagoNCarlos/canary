@@ -4,7 +4,12 @@
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 
-CANARY_TARGET="${CANARY_TARGET:-qnx}"
+# TARGET=kvm (default) -> ssh alias qnx-kvm; TARGET=tcg -> qnx (QEMU TCG on the Mac).
+# The Makefile exports both; scripts run directly get the same default.
+case "${TARGET:-kvm}" in
+    tcg) CANARY_TARGET="${CANARY_TARGET:-qnx}" ;;
+    *)   CANARY_TARGET="${CANARY_TARGET:-qnx-kvm}" ;;
+esac
 CANARY_DIR="${CANARY_DIR:-/data/canary}"
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2)
 
