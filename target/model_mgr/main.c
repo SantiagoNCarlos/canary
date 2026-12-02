@@ -12,7 +12,8 @@
  *   /dev/canary/kick      w   "<newtons> [ms]": force impulse on the plant
  *   /dev/canary/fault     w   "<ver> hang|nan|spike|slow <ms>|clear|crash|open_actuator":
  *                             fault injection into a running ctrl_ai (AI-5)
- *   /dev/canary/config    r   current deadlines and thresholds (writes: later)
+ *   /dev/canary/config    rw  current deadlines and thresholds; writing "reset=1" resets the
+ *                             plant to its initial state and clears CRASHED (PLT-5)
  *
  * The version is the file name without ".cnry" (v4.cnry -> v4). A write
  * returns the number of bytes on success, otherwise fails with an errno the
@@ -85,7 +86,7 @@ static const struct {
     [F_ROLLBACK] = {"/dev/canary/rollback", S_IFNAM | 0200},
     [F_KICK] = {"/dev/canary/kick", S_IFNAM | 0200},
     [F_FAULT] = {"/dev/canary/fault", S_IFNAM | 0200},
-    [F_CONFIG] = {"/dev/canary/config", S_IFNAM | 0444},
+    [F_CONFIG] = {"/dev/canary/config", S_IFNAM | 0644},
 };
 
 static iofunc_attr_t g_attr[F_N];
@@ -498,6 +499,21 @@ static int do_fault(char *arg)
     return 0;
 }
 
+/* PLT-5: "reset=1" on /dev/canary/config */
+static int do_config(const char *arg)
+{
+    if (strcmp(arg, "reset=1") != 0) return EINVAL;
+    canary_plant_reset_t r = {CANARY_MSG_PLANT_RESET, 0};
+    int coid = name_open(CANARY_NAME_PLANT, 0);
+    if (coid == -1) return errno;
+    canary_status_rep_t rep;
+    int e = 0;
+    if (ipc_send_deadline(coid, &r, sizeof r, &rep, sizeof rep, 100000000ull) == -1) e = errno;
+    name_close(coid);
+    if (!e) LOGW("model_mgr: plant reset");
+    return e;
+}
+
 static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
 {
     int status = iofunc_write_verify(ctp, msg, ocb, NULL);
@@ -517,6 +533,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     case F_ROLLBACK: e = strcmp(buf, "1") == 0 ? ipc_sup_cmd(CANARY_SUP_CMD_ROLLBACK, NULL) : EINVAL; break;
     case F_KICK: e = do_kick(buf); break;
     case F_FAULT: e = do_fault(buf); break;
+    case F_CONFIG: e = do_config(buf); break;
     default: e = EBADF;
     }
     if (e) return e;

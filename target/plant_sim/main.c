@@ -9,7 +9,9 @@
  *
  *   - stale command (> stale_ns without CANARY_MSG_PLANT_CMD): u = 0, flag STALE
  *   - kick (CANARY_MSG_PLANT_KICK): extra force for duration_ms
- *   - physical limits exceeded: flag CRASHED and freeze
+ *   - physical limits exceeded: flag CRASHED and freeze until a reset
+ *   - reset (CANARY_MSG_PLANT_RESET, model_mgr's "reset=1" on
+ *     /dev/canary/config): back to the initial state, CRASHED cleared
  *
  * Usage: plant_sim [-x x0] [-t theta0] [-n ticks]
  *   -n: test mode. Run `ticks` ticks, then print the trajectory (one line per
@@ -46,6 +48,7 @@ static double g_traj[MAX_TEST_TICKS][4];
 typedef struct {
     cp_params_t cp;
     double x[4];
+    double x0[4]; /* initial state (-x, -t), restored by a reset */
     double u_cmd;
     uint64_t last_cmd_ns;
     uint32_t cmd_seq;
@@ -133,6 +136,7 @@ int main(int argc, char **argv)
         }
     }
     if (test_ticks > MAX_TEST_TICKS) test_ticks = MAX_TEST_TICKS;
+    memcpy(p->x0, p->x, sizeof p->x0);
 
     log_init("plant_sim");
     volatile int *stop = rt_install_stop_handler();
@@ -210,6 +214,17 @@ int main(int argc, char **argv)
             p->kick_count++;
             p->kick_tick = p->tick;
             LOGI("plant: kick %.2f N for %u ms", p->kick_force, (unsigned)k->duration_ms);
+            canary_status_rep_t rep = {0, 0};
+            MsgReply(rcvid, EOK, &rep, sizeof rep);
+            break;
+        }
+        case CANARY_MSG_PLANT_RESET: {
+            memcpy(p->x, p->x0, sizeof p->x);
+            p->u_cmd = 0.0;
+            p->kick_ticks_left = 0;
+            p->flags &= ~(CANARY_PLANT_F_CRASHED | CANARY_PLANT_F_KICK);
+            LOGW("plant: reset at tick %llu (x=%.3f theta=%.3f)", (unsigned long long)p->tick, p->x[CP_X],
+                 p->x[CP_TH]);
             canary_status_rep_t rep = {0, 0};
             MsgReply(rcvid, EOK, &rep, sizeof rep);
             break;

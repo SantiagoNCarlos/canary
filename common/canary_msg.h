@@ -47,6 +47,7 @@ enum canary_msg_type {
     CANARY_MSG_PLANT_CMD,  /* actuator_drv -> plant_sim: u_applied */
     CANARY_MSG_PLANT_KICK, /* anyone -> plant_sim: force impulse */
     CANARY_MSG_SUP_CMD,    /* model_mgr -> supervisor: lifecycle command (MM-2) */
+    CANARY_MSG_PLANT_RESET, /* model_mgr -> plant_sim: back to the initial state, CRASHED cleared (PLT-5) */
 };
 
 /* Control modes (also used on the actuator link and in telemetry). */
@@ -107,6 +108,11 @@ typedef struct {
     uint32_t duration_ms;
     double force;
 } canary_plant_kick_t;
+
+typedef struct {
+    uint16_t type; /* CANARY_MSG_PLANT_RESET */
+    uint16_t reserved;
+} canary_plant_reset_t;
 
 /* CANARY_MSG_SUP_CMD commands */
 enum canary_sup_cmd {

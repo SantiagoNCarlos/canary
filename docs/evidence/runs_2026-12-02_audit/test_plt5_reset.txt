@@ -1,0 +1,18 @@
+--- 1. kick 200 N for 500 ms
+plant: tick=518 x=+1.3045 xd=+20.5987 theta=-1.7801 thd=-23.3317 u_cmd=-10.000 u_kick=+0.00 flags=CRASHED  cmds=505 stale_ticks=14
+PASS: the plant CRASHED past its limits
+PASS: 1 s later: still CRASHED
+PASS: frozen: x theta unchanged (+1.3045 -1.7801)
+--- 3. reset=1
+PASS: write reset=1 to /dev/canary/config
+plant: tick=650 x=-0.0035 xd=+0.0312 theta=+0.0072 thd=-0.0257 u_cmd=+0.211 u_kick=+0.00 flags=OK cmds=637 stale_ticks=14
+PASS: CRASHED cleared
+PASS: back near the initial state
+plant: tick=1158 x=+0.0070 xd=-0.0002 theta=+0.0000 thd=-0.0000 u_cmd=+0.000 u_kick=+0.00 flags=OK cmds=1145 stale_ticks=14
+PASS: 5 s later: upright, Canary in command
+PASS: theta within 0.1 rad
+--- 5. refusals
+PASS: uid 1001 cannot reset the plant
+PASS: a wrong value is refused
+Dec 02 21:31:28.553      canary_plant_sim.96108571                 main      0  plant: reset at tick 628 (x=0.000 theta=0.000)
+RESULT: PASS
