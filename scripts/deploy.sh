@@ -22,12 +22,13 @@ if os.path.exists("common/params.local.json"):
     loc = json.load(open("common/params.local.json")).get("telemetry", {}).get("targets", {})
     o.update(loc.get(target, {}))
 if target != "tcg" and "host" not in o:
-    sys.stderr.write("warning: no telemetry host for TARGET=%s in common/params.local.json; "
-                     "using %s (see README)\n" % (target, t["host"]))
+    sys.stderr.write("note: no telemetry host for TARGET=%s in common/params.local.json; using %s, "
+                     "the machine that runs QEMU (right if the dashboard runs there too; see README)\n"
+                     % (target, t["host"]))
 print("-h %s -p %s" % (o.get("host", t["host"]), o.get("port", t["port"])))
-' "${TARGET:-tcg}")
+' "${TARGET:-kvm}")
 qssh 20 "echo 'TEL_ARGS=\"$tel_args\"' > $CANARY_DIR/target.env"
-echo "target.env: TEL_ARGS=\"$tel_args\" (TARGET=${TARGET:-tcg})"
+echo "target.env: TEL_ARGS=\"$tel_args\" (TARGET=${TARGET:-kvm})"
 if [ "$#" -gt 0 ]; then
     qscp 120 "$@" "$CANARY_TARGET:$CANARY_DIR/bin/"
 fi
@@ -49,11 +50,14 @@ shopt -s nullglob
 models=(build/models/*.cnry)
 if [ "${#models[@]}" -gt 0 ]; then
     qscp 60 "${models[@]}" "$CANARY_TARGET:$CANARY_DIR/models/"
+else
+    echo "warning: no models in build/models: run make models (the demo and most tests need v2, v3, v4)" >&2
 fi
 case "${AUTOSTART:-}" in
 1) qssh 20 "printf 'AI=v2\nSUP_ARGS=\"-a v2\"\n' > $CANARY_DIR/autostart"; echo "autostart: on (AI=v2 SUP_ARGS=\"-a v2\")" ;;
 0) qssh 20 "rm -f $CANARY_DIR/autostart"; echo "autostart: off" ;;
 esac
-qssh 20 "chmod 755 $CANARY_DIR/bin/* $CANARY_DIR/scripts/*.sh"
+# sync: nothing stays in the cache if QEMU is stopped right after a deploy
+qssh 30 "chmod 755 $CANARY_DIR/bin/* $CANARY_DIR/scripts/*.sh; sync"
 echo "deployed $# binaries and $ham_n HAM files to $CANARY_TARGET:$CANARY_DIR"
 qssh 20 "ls -l $CANARY_DIR/bin"

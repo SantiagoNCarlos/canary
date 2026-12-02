@@ -1,22 +1,26 @@
 #!/bin/bash
-# Canary KVM experiment (branch exp/kvm): the same QNX 8.0 x86_64 image as the
-# Mac's boot-x86.sh, run with hardware virtualization on a Linux server.
-# Install as ~/qnx-qemu/boot-kvm.sh on the server; run it in tmux session qemu-kvm.
+# boot-kvm.sh: run Canary's QNX 8.0 x86_64 image (scripts/mkimage.sh) under
+# QEMU with KVM on a Linux x86_64 host. QEMU stays in the foreground: run it in
+# tmux, e.g. tmux new -d -s qemu-kvm scripts/kvm/boot-kvm.sh
 #
-# Image hand-off: the build is copied into $SRC (ifs.bin, disk-qemu,
-# disk-qemu.vmdk, di.params, and build.date last). The image is copied into
-# $DST only when build.date (the build mark) differs from the one of the last
-# copy, so restarting QEMU without a new build keeps /data on the disk.
+#   SRC  where the image is: ifs.bin, disk-qemu, disk-qemu.vmdk, di.params and
+#        build.date (directly in $SRC, or in $SRC/build/ as mkqnximage leaves
+#        it). Default ~/qnx-qemu/x86/src, the hand-off directory when the image
+#        is built on another machine (copy build.date last). On the machine
+#        that built it: SRC=~/canary-image/output
+#   DIR  QEMU's working copy (default ~/qnx-qemu/x86); the image is copied into
+#        $DIR/output only when build.date changes, so a restart without a new
+#        build keeps /data on the disk.
 # ssh is forwarded from 127.0.0.1:2222 on the server only (reach it with
 # ProxyJump), and the serial console is also logged to output/serial.log.
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 set -e
-SRC=~/qnx-qemu/x86/src
-DIR=~/qnx-qemu/x86
+SRC=${SRC:-~/qnx-qemu/x86/src}
+DIR=${DIR:-~/qnx-qemu/x86}
 DST=$DIR/output
 mkdir -p "$DST"
-mark=$(cat "$SRC/build.date")
+if [ -f "$SRC/build.date" ]; then mark=$(cat "$SRC/build.date"); else mark=$(cat "$SRC/build/build.date"); fi
 if [ "$mark" != "$(cat "$DST/.build_mark" 2>/dev/null)" ]; then
   echo "boot-kvm: new build $mark, copying image"
   for f in ifs.bin disk-qemu disk-qemu.vmdk di.params; do cp "$SRC/$f" "$DST/$f"; done
