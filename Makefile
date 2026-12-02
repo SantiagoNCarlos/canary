@@ -171,8 +171,9 @@ run:
 	@test -n "$(BIN)" || { echo "usage: make run BIN=<name> [ARGS=...] [T=sec]"; exit 2; }
 	@scripts/run.sh "$(BIN)" "$(T)" $(ARGS)
 
+# TST-2: the video sequence on the target N times in a row (default 1), plus the black box check
 demo:
-	@scripts/demo.sh
+	@PY=$(PY) N=$(or $(N),1) scripts/demo.sh
 
 # BB-2/BB-3: copy the black box dumps to build/bb/ and verify them
 bbfetch: host

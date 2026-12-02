@@ -1,0 +1,3 @@
+build/demo/dump_3_tampered.bin: reason 'stop', 1500 records, seq 169840..171339, 14.87 s, 1488 ticks, 12 events, 0 supervisor start(s)
+last record: seq 171339 tick 5311 TICK mode AI active v2
+modes: SAFE 3824-4097, AI 4098-4322, SAFE 4323-4442, AI 4443-4672, SAFE 4673-4782, AI 4783-5311

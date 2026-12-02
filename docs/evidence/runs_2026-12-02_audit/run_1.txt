@@ -1,0 +1,44 @@
+PASS: start: v2 in command
+=== 3. v3 in shadow
+deploy v3
+PASS: v3 rejected in shadow
+PASS: v2 kept command while v3 was evaluated
+=== 4a. v4 in shadow, kick 22 N
+deploy v4
+kick 22 N
+PASS: v4 rejected in shadow after the kick
+PASS: v4 guilty by rule (b) or (c)
+PASS: v2 back in command
+=== 4b. v4 promoted, demo kick 16 N
+deploy v4
+PASS: v4 promoted (probation)
+kick 16 N
+PASS: v4 rolled back
+PASS: rollback by rule (b) or (c)
+PASS: v2 back in command after the rollback
+=== 5. hang and kill -9 of v2
+fault hang
+PASS: hang: ctrl_safe in command
+supervisor: switch detection->u_safe applied: 3 measured, last 69 us (0 ticks), max 113 us (0 ticks); tick start->u_safe applied last 4039 us max 4039 us
+PASS: hang: u_safe applied in the detection tick
+PASS: hang: killed, restarted by HAM, v2 back
+PASS: hang: new instance (103329824 -> 106627104)
+kill -9 106627104
+PASS: kill -9: restarted by HAM, v2 back
+PASS: kill -9: new instance (106627104 -> 106803223)
+=== 6. open_actuator
+Dec 02 21:38:34.195       canary_ctrl_ai.106803223                 main      0  ctrl_ai: v2 open_actuator: name_open(canary/actuator) refused: Operation not permitted (1)
+PASS: open_actuator refused
+PASS: v2 still in command
+=== end
+plant: tick=5112 x=+0.0063 xd=+0.0005 theta=-0.0001 thd=+0.0000 u_cmd=-0.001 u_kick=+0.00 flags=OK cmds=5098 stale_ticks=15
+supervisor: V(x)=0.008 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=32 V2=0 V3=0 V4=124 last_viol=0x1 switch_reason=0x1 recover_tick=4779 switches=4
+supervisor: authority outside_E_ticks=126 authority_switches=2 excursions=2 guilty a=32 b=0 c=1 promotions=1 rollbacks=1
+supervisor: platform_faults=3 (profile kvm > 2699 us: late wake 3, late deadline 0) wake_late max=9260.8us hist[<0.25ms 4297 <0.5 694 <1 19 <2 86 <5 0 >=5 3]
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.5 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=2 active[ng=1 g=1 inc=0 ?=0] shadow[ng=0 g=1 inc=0 ?=0] reopens=2 ham_events=2 shadow_platform_faults=0 last=v4 GUILTY V(x0)=335.2 +4 ticks
+PASS: the pendulum never went CRASHED
+=== 7. black box
+PASS: an event dump was written (/data/canary/bb/latest.bin)
+bbdump: /data/canary/bb/latest.bin
+PASS
