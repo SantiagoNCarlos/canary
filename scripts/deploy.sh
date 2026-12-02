@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # make deploy: copy binaries, target scripts and models to $CANARY_DIR on the target.
-# Usage: deploy.sh <binary>...
+# Usage: [AUTOSTART=1|0] deploy.sh <binary>...
+#   AUTOSTART=1 writes /data/canary/autostart (AI=v2 SUP_ARGS="-a v2"): an image
+#   built with scripts/mkimage.sh then starts Canary at boot (ENV-4);
+#   AUTOSTART=0 removes it; unset leaves it as it is.
 set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."
@@ -47,6 +50,10 @@ models=(build/models/*.cnry)
 if [ "${#models[@]}" -gt 0 ]; then
     qscp 60 "${models[@]}" "$CANARY_TARGET:$CANARY_DIR/models/"
 fi
+case "${AUTOSTART:-}" in
+1) qssh 20 "printf 'AI=v2\nSUP_ARGS=\"-a v2\"\n' > $CANARY_DIR/autostart"; echo "autostart: on (AI=v2 SUP_ARGS=\"-a v2\")" ;;
+0) qssh 20 "rm -f $CANARY_DIR/autostart"; echo "autostart: off" ;;
+esac
 qssh 20 "chmod 755 $CANARY_DIR/bin/* $CANARY_DIR/scripts/*.sh"
 echo "deployed $# binaries and $ham_n HAM files to $CANARY_TARGET:$CANARY_DIR"
 qssh 20 "ls -l $CANARY_DIR/bin"

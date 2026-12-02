@@ -5,7 +5,9 @@
 #   make test          host C tests + Python tests
 #   make models        train the demo models into build/models/*.cnry
 #   make kick-sweep    calibrate the demo kick (writes params.json demo.kick_*)
+#   make image         build the QNX QEMU image (IMAGE_DIR=~/canary-image), ENV-4
 #   make deploy        copy binaries, scripts and models to <target>:/data/canary
+#   make secpol        install the security policy (ISO-3), then restart QEMU
 #   make check-target | start | stop | status | logs | demo
 #   TARGET=kvm (default, QEMU/KVM server) or TARGET=tcg (QEMU TCG on the Mac)
 #   make run BIN=<name> [ARGS="..."] [T=<seconds>]
@@ -16,7 +18,8 @@
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 
 SHELL := /bin/bash
-QNX_ENV ?= $(HOME)/qnx800/qnxsdp-env.sh
+QNX_SDP ?= $(HOME)/qnx800
+QNX_ENV ?= $(QNX_SDP)/qnxsdp-env.sh
 
 QCC      ?= qcc -Vgcc_ntox86_64
 HOSTCC   ?= gcc
@@ -47,7 +50,7 @@ else
 $(error unknown TARGET=$(TARGET) (tcg or kvm))
 endif
 export TARGET CANARY_TARGET
-HAM_SDP  := $(HOME)/qnx800/target/qnx/x86_64
+HAM_SDP  := $(or $(QNX_TARGET),$(QNX_SDP)/target/qnx)/x86_64
 HAM_FILES := $(HAM_SDP)/usr/sbin/ham $(HAM_SDP)/usr/sbin/hamctrl $(HAM_SDP)/usr/lib/libham.so.2
 HAM_LDLIBS := -lham -Wl,-rpath,$(CANARY_DIR)/lib
 
@@ -75,7 +78,7 @@ VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
 .PHONY: all target gen host test test-c test-py clean deploy check-target models \
-        start stop status logs run demo envprobe kick-sweep bbfetch secpol
+        start stop status logs run demo envprobe kick-sweep bbfetch secpol image
 
 all: target
 
@@ -146,6 +149,10 @@ clean:
 # ---------------------------------------------------------- target ops ----
 check-target:
 	@scripts/check_target.sh
+
+# ENV-4: the QEMU image with every option Canary needs (scripts/mkimage.sh)
+image:
+	@QNX_SDP=$(QNX_SDP) scripts/mkimage.sh
 
 # ISO-3: compile image/secpol/canary.pol and install it on a --secpol=open image
 secpol:

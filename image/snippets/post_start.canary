@@ -1,0 +1,9 @@
+
+# Canary (ENV-4): start the system at the end of the boot when
+# /data/canary/autostart exists (written by AUTOSTART=1 make deploy). The file
+# holds the start-up settings for canary_start.sh, e.g. AI=v2 SUP_ARGS="-a v2".
+if [ -f /data/canary/autostart ] && [ -f /data/canary/scripts/canary_start.sh ]; then
+    mkdir -p /data/canary/log
+    # one line: mkqnximage does not keep backslash continuations
+    (. /data/canary/autostart; export AI SUP_ARGS PLANT_ARGS; sh /data/canary/scripts/canary_start.sh) </dev/null >/data/canary/log/autostart.log 2>&1
+fi
