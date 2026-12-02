@@ -1,0 +1,23 @@
+ring: n=65536 head=74615, 36079 records (36018 ticks, 60 events); rest: ticks 0..30003 (30004 ticks, 300.0 s)
+
+| At rest (v2 active) | samples | p50 | p99 | p99.9 | max | unit |
+| --- | --- | --- | --- | --- | --- | --- |
+| supervisor -> ctrl_ai round trip (MsgSend, ai_rtt_us) | 30004 | 40 | 218 | 291 | 583 | us |
+| time inside ctrl_ai (ai_service_us) | 30004 | 16 | 57 | 100 | 280 | us |
+| tick wake-up latency (wake_late_us) | 30004 | 193 | 366 | 1118 | 1993 | us |
+| period between tick records | 30003 | 10000 | 10343 | 10497 | 11739 | us |
+
+period deviation from 10000 us: max |dev| = 2033 us
+
+| Fault | switch tick | timed-out round trip (us) | wake late (us) | kill requested (+ticks) | HAM restart (+ticks) | RECOVER event (+ticks) | back to the AI (+ticks) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 30004 | 3940 | 25 | 9 | 11 | 121 | 121 |
+| 2 | 30605 | 3915 | 54 | 9 | 11 | 120 | 120 |
+| 3 | 31206 | 3882 | 35 | 9 | 11 | 120 | 120 |
+| 4 | 31807 | 3911 | 0 | 9 | 11 | 121 | 121 |
+| 5 | 32408 | 3829 | 102 | 9 | 11 | 120 | 120 |
+| 6 | 33009 | 3936 | 7 | 9 | 10 | 120 | 120 |
+| 7 | 33610 | 3919 | 39 | 9 | 11 | 120 | 120 |
+| 8 | 34211 | 3986 | 54 | 9 | 11 | 120 | 120 |
+| 9 | 34813 | 3943 | 40 | 9 | 10 | 120 | 120 |
+| 10 | 35414 | 3974 | 12 | 9 | 11 | 121 | 121 |

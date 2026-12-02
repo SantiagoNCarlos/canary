@@ -1,0 +1,12 @@
+plant: tick=30017 x=+0.0068 xd=+0.0000 theta=-0.0000 thd=-0.0000 u_cmd=+0.000 u_kick=+0.00 flags=OK cmds=30003 stale_ticks=14
+supervisor: tick=30003 mode=AI active=v2 (STABLE) standby=- u_safe=+0.020 u_ai=+0.000 u_applied=+0.000
+supervisor: period_us mean=10000.0 min=7970.0 max=11835.4 overruns=0 loop_max_us=839.1
+supervisor: rtt_max_us safe=436.2 ai=583.3 act=480.8 misses safe=0 ai=0 act=0 ai_fallback_ticks=0 switch_tick=0 stale_state=0
+supervisor: V(x)=0.009 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=0 V2=0 V3=0 V4=0 last_viol=0x0 switch_reason=0x0 recover_tick=0 switches=0
+supervisor: authority outside_E_ticks=0 authority_switches=0 excursions=0 guilty a=0 b=0 c=0 promotions=0 rollbacks=0
+supervisor: platform_faults=0 (profile kvm > 2699 us: late wake 0, late deadline 0) wake_late max=1994.0us hist[<0.25ms 25040 <0.5 4844 <1 35 <2 84 <5 0 >=5 0]
+blackbox: 68540 records written, append cost max 383.9 us mean 18.4 us (0.18 % of the period), eval events dropped 0
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 22961 <0.25 6988 <0.5 53 <1 1 <2 0 <3 0 timeout 0]
+shadow: - - window=0.0s live=0 rollouts=0/0 (0%, inconclusive 0, max 0.0 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+events (oldest first):
