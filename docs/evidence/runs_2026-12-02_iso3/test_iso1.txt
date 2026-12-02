@@ -1,0 +1,119 @@
+security policy in force: the AI runs as canary_ai_t
+=== 1. self-test (ctrl_ai -T)
+PASS: never ran as root (started with uid 1001)
+PASS: unprivileged identity - uid 1001 euid 1001 gid 1001 egid 1001, 0 supplementary group(s)
+PASS: cannot get root back - setuid(0) fails (errno 1), seteuid(0) fails, setreuid(0,0) fails
+PASS: cannot raise its priority above prio.ctrl_ai (procnto -P 21) - 21:denied 30:denied 50:denied 55:denied 60:denied 63:denied 64:denied 100:denied; highest accepted 0; back at 20
+PASS: cannot reach privileged priorities (> 63) - 21:denied 30:denied 50:denied 55:denied 60:denied 63:denied 64:denied 100:denied; highest accepted 0; back at 20
+PASS: cannot map physical memory - mmap_device_memory(0xA0000) fails (errno 1)
+PASS: cannot spawn processes - posix_spawn(true) fails (2)
+PASS: cannot write /dev/canary - open(/dev/canary/deploy, O_WRONLY) fails (errno 1)
+PASS: resource limits - CORE 0, NOFILE 3, AS 32 MB
+PASS: cannot raise its limits - setrlimit(NOFILE + 8) fails
+PASS: cannot open new files - open(/dev/null) fails (EMFILE)
+PASS: fds: every fd FD_CLOEXEC, stdin read-only - 0(cloexec) 1(cloexec) 2(cloexec)
+PASS: ctrl_ai -T through canary_exec (HAM's restart path): no FAIL line, never root
+=== 1b. self-test started as uid 1001
+PASS: never ran as root (started with uid 1001)
+PASS: unprivileged identity - uid 1001 euid 1001 gid 1001 egid 1001, 0 supplementary group(s)
+PASS: cannot get root back - setuid(0) fails (errno 1), seteuid(0) fails, setreuid(0,0) fails
+PASS: cannot raise its priority above prio.ctrl_ai (procnto -P 21) - 21:denied 30:denied 50:denied 55:denied 60:denied 63:denied 64:denied 100:denied; highest accepted 0; back at 20
+PASS: cannot reach privileged priorities (> 63) - 21:denied 30:denied 50:denied 55:denied 60:denied 63:denied 64:denied 100:denied; highest accepted 0; back at 20
+PASS: cannot map physical memory - mmap_device_memory(0xA0000) fails (errno 1)
+PASS: cannot spawn processes - posix_spawn(true) fails (2)
+PASS: cannot write /dev/canary - open(/dev/canary/deploy, O_WRONLY) fails (errno 1)
+PASS: resource limits - CORE 0, NOFILE 3, AS 32 MB
+PASS: cannot raise its limits - setrlimit(NOFILE + 8) fails
+PASS: cannot open new files - open(/dev/null) fails (EMFILE)
+PASS: fds: every fd FD_CLOEXEC, stdin read-only - 0(cloexec) 1(cloexec) 2(cloexec)
+PASS: ctrl_ai -T as 1001: no FAIL line
+=== 1c. fallback: started as root directly, ctrl_ai drops by itself
+ctrl_ai: cannot run unprivileged as 1001:1001: Operation not permitted (root can be regained)
+PASS: root start under a policy, outside canary_ai_t: ctrl_ai refuses to run (root could come back)
+=== 2. running instance
+     pid tid prio name                      uid        gid
+ 2768928   1  20f ctrl_ai                  1001       1001
+PASS: uid/gid 1001/1001
+PASS: prio 20 FIFO
+--- fds
+     pid name                         
+ 2768928 data/canary/bin/ctrl_ai      
+	   0       1 r-        0 /dev/null
+	   1  213001 -w      119 /data/canary/log/ctrl_ai_v2.log
+	   2  213001 -w      119 /data/canary/log/ctrl_ai_v2.log
+	   0s      1 <procnto>:1
+	   1s 131076 <slogger2>:1
+	   2s      1 <procnto>:1
+PASS: fd 0 is /dev/null read-only
+PASS: no /dev/canary fd
+PASS: no HAM connection (model_mgr watches it from outside)
+--- abilities (first lines)
+     pid name                         
+ 2768928 data/canary/bin/ctrl_ai      
+           spawn_setuid  --LI
+           spawn_setgid  --LI
+                 setuid  --LI
+                 setgid  --LI
+                  getid  --LI
+              pathspace  RNLI
+                 reboot  --LI
+                cpumode  --LI
+               runstate  --LI
+                confset  --LI
+--- rlimits
+Core dump (blocks)                         0 : 0                    
+Virtual memory (kB)                    32768 : 32768                
+Open file descriptors                      3 : 3                    
+PASS: the supervisor flies the isolated v2
+Dec 02 18:40:58.069         canary_ctrl_ai.2768928                 main*     0  ctrl_ai: v2 running as uid 1001 gid 1001 (spawned unprivileged), RLIMIT_AS 32 MB
+Dec 02 18:40:58.069         canary_ctrl_ai.2768928                 main      0  ctrl_ai: v2 serving canary/ai/v2 (3 layers, crc cec2d1c6)
+Dec 02 18:40:58.408         canary_ctrl_ai.2916375                 main*     0  ctrl_ai: isotest3: cannot run unprivileged as 1001:1001: Operation not permitted (root can be regained), refusing to serve
+--- HAM restart (SEGV)
+PASS: HAM restarted v2 (2768928 -> 3158050)
+PASS: the restarted instance is unprivileged too
+PASS: the HAM-restarted instance has security type canary_ai_t (canary_exec -t)
+PASS: HAM's restart line goes through canary_exec -t canary_ai_t -u 1001:1001
+PASS: the HAM-restarted instance never ran as root (no drop needed)
+PASS: the restarted instance is sealed too (NOFILE 3)
+PASS: no HAM connection in the restarted instance
+PASS: back on v2 after the restart
+=== 3. priorities (procnto -P 21, SchedSet, fixed-priority channel)
+       1 procnto-smp-instr -mr -d 0777 -u 0777 -P 21 
+PASS: procnto runs with -P 21 (unprivileged range 1..20)
+Dec 02 18:41:10.905       canary_model_mgr.2756638                 main      0  model_mgr: spawned ctrl_ai v4 (pid 3399703, prio 15) in 20 ms
+Dec 02 18:41:10.960       canary_model_mgr.2756638                 main      0  model_mgr: v4 warm: 5 consecutive on-time replies after 5 requests
+Dec 02 18:41:10.960       canary_model_mgr.2756638                 main      0  model_mgr: v4 raised from prio 15 to 20 for its shadow
+     pid tid prio name                      uid        gid
+ 3399703   1  20f ctrl_ai                  1001       1001
+PASS: model_mgr (root) raised the new 1001 instance from 15 to 20 with SchedSet
+     pid tid prio name               STATE         
+ 3399703   1  20f ctrl_ai            RUNNING       
+PASS: a hung instance serving a prio-25 request stays at 20 (_NTO_CHF_FIXED_PRIORITY, no inheritance)
+=== 4. ISO-2: every server accepts only its legitimate clients (the kernel's view of the sender)
+now uid 1001 gid 1001 (the AI's)
+canary/actuator    name_open (connected) + MsgSend: DENIED (Operation not permitted)
+canary/actuator    ConnectAttach + MsgSend: DENIED (Operation not permitted)
+canary/plant       name_open (connected) + MsgSend: DENIED (Operation not permitted)
+canary/plant       ConnectAttach + MsgSend: DENIED (Operation not permitted)
+canary/ctrl_safe   name_open (connected) + MsgSend: DENIED (Operation not permitted)
+canary/ctrl_safe   ConnectAttach + MsgSend: DENIED (Operation not permitted)
+canary/supervisor  name_open (connected) + MsgSend: DENIED (Operation not permitted)
+canary/supervisor  ConnectAttach + MsgSend: DENIED (Operation not permitted)
+canary_isoprobe: every attempt DENIED (EPERM)
+PASS: as the AI's uid: every message to actuator, plant, ctrl_safe and supervisor (after name_open or a direct ConnectAttach) ends in EPERM
+PASS: as the AI's uid: /dev/canary/status cannot be opened
+PASS: as the AI's uid: /dev/canary/kick cannot be opened
+Dec 02 18:41:13.628         canary_ctrl_ai.3158050                 main      0  ctrl_ai: v2 open_actuator: name_open(canary/actuator) refused: Operation not permitted (1)
+Dec 02 18:41:12.603    canary_actuator_drv.2674716                 main      0  actuator_drv: refused pid 3538976 (uid 1001, euid 1001): not a legitimate client (ISO-2), 1 refused so far
+PASS: open_actuator fault: the running v2 is DENIED (its command gets EPERM), logged by ctrl_ai
+PASS: actuator_drv logged the refused client(s)
+=== 5. ISO-3: security policy (canary_ai_t restricted to image/secpol/canary.pol)
+     pid type                    uid name              
+ 3158050 canary_ai_t            1001 ctrl_ai           
+PASS: the running AI (pid 3158050) has security type canary_ai_t, uid 1001
+PASS: open_actuator: the connection itself is refused (name_open fails), not only the message
+2026-12-02 18:41:13 ctrl_ai (pid:3158050 type:canary_ai_t) failed to use ability channel_connect:user_root_t as non-root
+PASS: secpolgenerate logged the refused channel_connect of the AI
+PASS: secpolgenerate logged the AI's refused setuid(0) (ctrl_ai's own check that root cannot come back)
+PASS: the supervisor still flies v2 (its own calls are accepted)
+RESULT: PASS

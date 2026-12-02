@@ -13,6 +13,9 @@
 #   2. a running instance (spawned by model_mgr as 1001): uid/prio, fds (no HAM
 #      connection), abilities, rlimits; a HAM restart after SEGV (run as root
 #      by HAM) comes back isolated; the supervisor flies it again
+#   5. ISO-3 (only when a security policy is in force): the AI runs as
+#      canary_ai_t, open_actuator's connection is refused by secpol and
+#      secpolgenerate logs it
 #   4. ISO-2: as the AI's uid, every message to a trusted server ends in
 #      EPERM, whether it was connected with name_open or a direct ConnectAttach;
 #      /dev/canary cannot be opened, and
@@ -25,23 +28,35 @@ BIN=$DIR/bin
 fail=0
 check() { if [ "$1" = 0 ]; then echo "PASS: $2"; else echo "FAIL: $2"; fail=1; fi; }
 aipid() { pidin -p ctrl_ai -F '%a' 2>/dev/null | grep -v -i pid | head -n 1 | tr -d ' '; }
+# ISO-3: is a security policy in force (image built with --secpol)? Under a
+# policy, abilities belong to the security type, not to uid 0: an unrestricted
+# type keeps setuid after dropping to 1001, so the AI must run as canary_ai_t.
+POLICY=0; secpol -Q 2>/dev/null | grep -q "policy id" && POLICY=1
+if [ $POLICY = 1 ]; then T="-T canary_ai_t"; echo "security policy in force: the AI runs as canary_ai_t"; else T=""; echo "no security policy"; fi
 
 sh $DIR/scripts/canary_stop.sh >/dev/null
 AI=v2 SUP_ARGS="-a v2" sh $DIR/scripts/canary_start.sh >/dev/null
 echo "=== 1. self-test (ctrl_ai -T)"
 # the path HAM's restart line takes: canary_exec sets 1001, groups, limits, then exec
-EXEC="$BIN/canary_exec -u 1001:1001 -a 32 -n 4 -c"
+EXEC="$BIN/canary_exec -t canary_ai_t -u 1001:1001 -a 32 -n 4 -c"
 $EXEC $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest 2>&1
 check $? "ctrl_ai -T through canary_exec (HAM's restart path): no FAIL line, never root"
 echo "=== 1b. self-test started as uid 1001"
-on -u 1001:1001 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest2 2>&1 | grep -E "PASS|FAIL|GAP"
-on -u 1001:1001 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest2 >/dev/null 2>&1
+on $T -u 1001:1001 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest2 2>&1 | grep -E "PASS|FAIL|GAP"
+on $T -u 1001:1001 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest2 >/dev/null 2>&1
 check $? "ctrl_ai -T as 1001: no FAIL line"
 echo "=== 1c. fallback: started as root directly, ctrl_ai drops by itself"
 $BIN/ctrl_ai -T -m $DIR/models/v2.cnry -n isotest3 > /data/var/tmp/iso1c.txt 2>&1
-grep -E "FAIL" /data/var/tmp/iso1c.txt
-[ "$(grep -c FAIL /data/var/tmp/iso1c.txt)" = 1 ] && grep -q "FAIL: never ran as root" /data/var/tmp/iso1c.txt
-check $? "root start: the only FAIL is 'never ran as root'; the internal drop isolates it anyway"
+grep -E "FAIL|cannot run" /data/var/tmp/iso1c.txt
+if [ $POLICY = 1 ]; then
+    # root's type (unrestricted) keeps setuid after the drop: ctrl_ai sees that
+    # root can come back and refuses to run (fail closed)
+    grep -q "cannot run unprivileged.*root can be regained" /data/var/tmp/iso1c.txt
+    check $? "root start under a policy, outside canary_ai_t: ctrl_ai refuses to run (root could come back)"
+else
+    [ "$(grep -c FAIL /data/var/tmp/iso1c.txt)" = 1 ] && grep -q "FAIL: never ran as root" /data/var/tmp/iso1c.txt
+    check $? "root start: the only FAIL is 'never ran as root'; the internal drop isolates it anyway"
+fi
 
 echo "=== 2. running instance"
 sleep 2
@@ -64,8 +79,9 @@ sleep 4
 q=$(aipid)
 [ -n "$q" ] && [ "$q" != "$p" ]; check $? "HAM restarted v2 ($p -> $q)"
 pidin -p $q -F "%a %U %V" | grep -q "1001 *1001"; check $? "the restarted instance is unprivileged too"
-slog2info -b canary_model_mgr | grep "HAM watches canary_ai_v2" | tail -n 1 | grep -q "restart: $BIN/canary_exec -u 1001:1001"
-check $? "HAM's restart line goes through canary_exec -u 1001:1001"
+[ $POLICY = 1 ] && { pidin -p $q -F "%a %_" | grep -q canary_ai_t; check $? "the HAM-restarted instance has security type canary_ai_t (canary_exec -t)"; }
+slog2info -b canary_model_mgr | grep "HAM watches canary_ai_v2" | tail -n 1 | grep -q "restart: $BIN/canary_exec -t canary_ai_t -u 1001:1001"
+check $? "HAM's restart line goes through canary_exec -t canary_ai_t -u 1001:1001"
 slog2info -b canary_ctrl_ai | grep "v2 running as uid" | tail -n 1 | grep -q "spawned unprivileged"
 check $? "the HAM-restarted instance never ran as root (no drop needed)"
 pidin -p $q rlimits | grep -q "Open file descriptors *3 : 3"; check $? "the restarted instance is sealed too (NOFILE 3)"
@@ -99,7 +115,20 @@ slog2info -b canary_actuator_drv 2>/dev/null | grep "ISO-2" | tail -n 1
 slog2info -b canary_ctrl_ai 2>/dev/null | grep "open_actuator" | tail -n 1 | grep -q "refused: Operation not permitted"
 check $? "open_actuator fault: the running v2 is DENIED (its command gets EPERM), logged by ctrl_ai"
 slog2info -b canary_actuator_drv 2>/dev/null | grep -q "refused pid .*not a legitimate client (ISO-2)"
-check $? "actuator_drv logged the refused client"
+check $? "actuator_drv logged the refused client(s)"
+if [ $POLICY = 1 ]; then
+    echo "=== 5. ISO-3: security policy (canary_ai_t restricted to image/secpol/canary.pol)"
+    q=$(aipid)
+    pidin -p $q -F "%a %_ %U %N"
+    pidin -p $q -F "%a %_ %U" | grep -q "canary_ai_t *1001"; check $? "the running AI (pid $q) has security type canary_ai_t, uid 1001"
+    slog2info -b canary_ctrl_ai 2>/dev/null | grep "open_actuator" | tail -n 1 | grep -q "name_open(canary/actuator) refused: Operation not permitted"
+    check $? "open_actuator: the connection itself is refused (name_open fails), not only the message"
+    grep "pid:$q type:canary_ai_t" /dev/secpolgenerate/errors | grep "channel_connect" | tail -n 1
+    grep "pid:$q type:canary_ai_t" /dev/secpolgenerate/errors | grep -q "failed to use ability channel_connect:user_root_t"
+    check $? "secpolgenerate logged the refused channel_connect of the AI"
+    grep "type:canary_ai_t" /dev/secpolgenerate/errors | grep -q "failed to use ability setuid:0"
+    check $? "secpolgenerate logged the AI's refused setuid(0) (ctrl_ai's own check that root cannot come back)"
+fi
 $BIN/canary_stat -e 0 | grep -q "mode=AI active=v2"; check $? "the supervisor still flies v2 (its own calls are accepted)"
 sh $DIR/scripts/canary_stop.sh >/dev/null
 [ $fail -eq 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"

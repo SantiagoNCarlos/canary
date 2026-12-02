@@ -63,6 +63,8 @@
 #include <sys/neutrino.h>
 #include <sys/stat.h>
 
+#include <secpol/secpol.h>
+
 #include "canary_msg.h"
 #include "cnry.h"
 #include "ham_ext.h"
@@ -265,6 +267,11 @@ static int validate_model(const char *path)
  * attach it to HAM by pid with a restart action (HAM-1, ham_ext.c). The log
  * file is opened here, as root, and handed to the child as stdout/stderr.
  *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/posix_spawnattr_setcred.html
+ * ISO-3: if a security policy is in force, the child gets the type
+ * canary_ai_t (secpol_posix_spawnattr_settypeid(), <secpol/secpol.h>: does
+ * nothing without a policy); if the type cannot be set, the instance is not
+ * spawned (fail closed: an AI never runs with model_mgr's type).
+ *   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/posix_spawnattr_settypeid.html
  */
 static int spawn_instance(const char *model, const char *ver, int prio, pid_t *out)
 {
@@ -289,6 +296,13 @@ static int spawn_instance(const char *model, const char *ver, int prio, pid_t *o
     uint32_t xf = 0;
     posix_spawnattr_getxflags(&a, &xf);
     posix_spawnattr_setxflags(&a, xf | POSIX_SPAWN_SETCRED);
+    if (secpol_posix_spawnattr_settypeid(NULL, &a, CANARY_AI_SECTYPE, SECPOL_TYPE_NAME) == -1) {
+        int e = errno ? errno : EPERM;
+        LOGE("model_mgr: %s: cannot set security type %s (%s): not spawned", ver, CANARY_AI_SECTYPE, strerror(e));
+        posix_spawnattr_destroy(&a);
+        close(logfd);
+        return e;
+    }
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_adddup2(&fa, logfd, 1);
@@ -305,8 +319,9 @@ static int spawn_instance(const char *model, const char *ver, int prio, pid_t *o
      * runs as root, whatever credentials HAM uses (ctrl_ai's own drop stays as
      * defence in depth). Full AI priority: it may be the active model. */
     char line[4 * PATH_MAX];
-    snprintf(line, sizeof line, "%s/bin/canary_exec -u %d:%d -a %d -n 4 -c %s -m %s -n %s -c %s", g_dir,
-             CANARY_ISO_AI_UID, CANARY_ISO_AI_GID, CANARY_ISO_AI_RLIMIT_AS_MB, bin, model, ver, mask_s);
+    snprintf(line, sizeof line, "%s/bin/canary_exec -t %s -u %d:%d -a %d -n 4 -c %s -m %s -n %s -c %s", g_dir,
+             CANARY_AI_SECTYPE, CANARY_ISO_AI_UID, CANARY_ISO_AI_GID, CANARY_ISO_AI_RLIMIT_AS_MB, bin, model, ver,
+             mask_s);
     pthread_mutex_lock(&g_mm_lock);
     ham_ext_attach(ver, *out, line);
     pthread_mutex_unlock(&g_mm_lock);

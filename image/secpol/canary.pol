@@ -1,4 +1,4 @@
-# canary.pol - ISO-3 base security policy for Canary (DRAFT, not loaded yet).
+# canary.pol - ISO-3 base security policy for Canary.
 #
 # Intended use (needs an image rebuild, see docs/evidence/2026-12-02_iso3_secpol.md):
 #   mkqnximage --secpol=open --policy=<this file>   plus, in /data/var/secpol/config,
@@ -15,23 +15,41 @@
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 
+# Verified on the --secpol=open image (secpolgenerate's /dev/secpolgenerate/errors
+# names what a restricted type was refused). A channel has its creator's type:
+# slog2's channel is slogger_t and devb-eide's is devb_t (the processes
+# themselves run as the derived types slogger_t__run and devb_t__run).
+#   Policy language: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html
+#   Abilities:       https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/abilities.html
+
 # The untrusted AI controller (ctrl_ai, one process per model version).
 type canary_ai_t;
 # Everything else in Canary (supervisor, ctrl_safe, actuator_drv, plant_sim,
-# model_mgr, telemetry, blackbox): canary_start.sh starts them with on -T canary_t.
+# model_mgr, telemetry, blackbox). In --secpol=open mode they keep the type of
+# the shell that starts them (user_root_t, unrestricted); a full secure policy
+# would start them with on -T canary_t.
 type canary_t;
-# System services the AI legitimately talks to (names from mkqnximage's startup.sh).
+# System channels the AI legitimately uses.
 type slogger_t;
 type devb_t;
-type devb_t__run;
 
 # The supervisor (and model_mgr's probes) connect to the AI's channel canary/ai/<ver>.
 allow canary_t canary_ai_t:channel connect;
 
-# The AI may log (slog2) and read its model file under /data (devb-eide).
-allow canary_ai_t slogger_t:channel connect;
-allow canary_ai_t { devb_t devb_t__run }:channel connect;
+# The AI runs as a non-root uid, so its abilities need "nonroot". It may only
+# connect to slog2 (its log) and devb-eide (to read its model file under /data).
+allow canary_ai_t self:ability {
+    nonroot
+    channel_connect:slogger_t,devb_t
+};
 
-# Deliberately absent: any "allow canary_ai_t canary_t:channel connect".
-# The actuator (canary/actuator), the supervisor, the plant and /dev/canary/*
-# are canary_t channels, so the open_actuator fault's name_open is refused.
+# It may register only its own name, canary/ai/<ver> (name_attach).
+allow_attach canary_ai_t /dev/name/local/canary/ai/*;
+
+# Deliberately absent:
+#   - any channel_connect to user_root_t / canary_t: the actuator, the
+#     supervisor, the plant, ctrl_safe and /dev/canary are refused, so the
+#     open_actuator fault's name_open fails;
+#   - setuid, setgid, settypeid, spawn of privileged things: under a policy
+#     abilities belong to the type, so a restricted canary_ai_t cannot get
+#     root back after canary_exec / model_mgr dropped it to iso.uid.

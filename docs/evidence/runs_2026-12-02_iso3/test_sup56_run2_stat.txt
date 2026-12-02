@@ -1,0 +1,29 @@
+plant: tick=6426 x=-0.0911 xd=+0.0994 theta=-0.0104 thd=+0.0089 u_cmd=-0.111 u_kick=+0.00 flags=OK cmds=6416 stale_ticks=11
+supervisor: tick=6417 mode=AI active=v2 (STABLE) standby=- u_safe=-0.102 u_ai=-0.109 u_applied=-0.109
+supervisor: period_us mean=10001.9 min=500.8 max=21152.6 overruns=4 loop_max_us=1125.9
+supervisor: rtt_max_us safe=405.7 ai=743.7 act=473.2 misses safe=0 ai=0 act=0 ai_fallback_ticks=797 switch_tick=6038 stale_state=1
+supervisor: ai_caller_busy=0 (ticks the active AI had not returned an earlier request: V1, no send)
+supervisor: V(x)=0.974 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=0 V2=0 V3=0 V4=137 last_viol=0x18 switch_reason=0x18 recover_tick=6356 switches=2
+supervisor: authority outside_E_ticks=352 authority_switches=2 excursions=4 guilty a=0 b=0 c=1 promotions=2 rollbacks=1
+supervisor: platform_faults=5 (profile kvm > 2699 us: late wake 5, late deadline 0) wake_late max=11152.6us hist[<0.25ms 3119 <0.5 2939 <1 194 <2 0 <5 161 >=5 4]
+blackbox: 20008 records written, append cost max 364.3 us mean 17.6 us (0.18 % of the period), eval events dropped 0
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 2930 <0.25 481 <0.5 7 <1 1 <2 0 <3 0 timeout 0]
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.6 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=4 active[ng=1 g=1 inc=0 ?=0] shadow[ng=1 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v4 GUILTY V(x0)=342.6 +4 ticks
+events (oldest first):
+  t=   24.04s tick 2404    EXCURSION      x left E (V=325.8), rule (c) job
+  t=   24.09s tick 2409    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=325.8)
+  t=   29.98s tick 2998    PROMOTE   v2   probation starts
+  t=   30.97s tick 3097    RECOVER   v2   back to the AI (V=0.0)
+  t=   34.53s tick 3453    EXCURSION      x left E (V=318.4), rule (c) job
+  t=   34.53s tick 3453    SAFE      v2   V4+OUTSIDE, not blamed (V=318.4)
+  t=   34.57s tick 3457    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=318.4)
+  t=   38.30s tick 3830    RECOVER   v2   back to the AI (V=2.8)
+  t=   49.98s tick 4998    STABLE    v2   passed probation
+  t=   50.21s tick 5021    SHADOW    v4   evaluation starts
+  t=   60.22s tick 6022    PROMOTE   v4   probation starts
+  t=   60.38s tick 6038    EXCURSION      x left E (V=342.6), rule (c) job
+  t=   60.38s tick 6038    SAFE      v4   V4+OUTSIDE, not blamed (V=342.6)
+  t=   60.42s tick 6042    VERDICT   v4   rule (c): GUILTY (V(x0)=342.6)
+  t=   60.43s tick 6043    ROLLBACK  v4   c (-)
+  t=   63.56s tick 6356    RECOVER   v2   back to the AI (V=3.4)

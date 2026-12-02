@@ -1,14 +1,25 @@
 /*
  * canary_exec - start a program with a fixed, minimal identity (ISO-1).
  *
- *   canary_exec [-u uid:gid] [-a as_mb] [-n nofile] [-c] <absolute path> [args...]
+ *   canary_exec [-t sectype] [-u uid:gid] [-a as_mb] [-n nofile] [-c] <absolute path> [args...]
  *
  * In this order, then execv():
  *   1. supplementary groups cleared (as root); a non-root caller must already
  *      have none other than its own gid
- *   2. -u: if root, setgid(gid) then setuid(uid); in every case the real and
- *      effective ids must end up exactly uid:gid and root must not come back
- *   3. limits: -a RLIMIT_AS in MB, -n RLIMIT_NOFILE, -c RLIMIT_CORE = 0
+ *   2. -u: if root, setgid(gid) then setuid(uid); the real and effective ids
+ *      must end up exactly uid:gid
+ *   3. -t: if a security policy is in force, switch to that security type
+ *      (secpol_transition_type(..., SECPOL_TYPE_NAME)); refuse to run if it
+ *      fails. Without a policy (ENOTSUP) nothing happens (ISO-3).
+ *      It comes after the uid change on purpose: under a policy, abilities
+ *      belong to the type, not to uid 0, and canary_ai_t has none, so after
+ *      the switch setgid/setuid would be refused.
+ *      <secpol/secpol.h>; https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/libsecpol_api.html
+ *   4. root must not come back (setuid(0) must fail). Under a policy this
+ *      holds only for a type without the setuid ability, such as canary_ai_t:
+ *      an unrestricted type keeps it after the uid change, and then
+ *      canary_exec refuses to run.
+ *   5. limits: -a RLIMIT_AS in MB, -n RLIMIT_NOFILE, -c RLIMIT_CORE = 0
  *
  * Uses:
  *   - HAM's restart line for a ctrl_ai (model_mgr, ham_ext.c): whatever
@@ -26,6 +37,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/resource.h>
+#include <secpol/secpol.h>
 
 static int fail(const char *what)
 {
@@ -47,8 +59,11 @@ int main(int argc, char **argv)
     gid_t gid = 0;
     int set_id = 0, core0 = 0, opt;
     unsigned long as_mb = 0, nofile = 0;
-    while ((opt = getopt(argc, argv, "+u:a:n:c")) != -1) {
-        if (opt == 'u') {
+    const char *sectype = NULL;
+    while ((opt = getopt(argc, argv, "+t:u:a:n:c")) != -1) {
+        if (opt == 't') {
+            sectype = optarg;
+        } else if (opt == 'u') {
             if (sscanf(optarg, "%u:%u", &u, &gg) != 2 || u == 0) {
                 fprintf(stderr, "canary_exec: -u needs <uid>:<gid> with uid != 0\n");
                 return 2;
@@ -67,7 +82,7 @@ int main(int argc, char **argv)
         }
     }
     if (optind >= argc || argv[optind][0] != '/') {
-        fprintf(stderr, "usage: canary_exec [-u uid:gid] [-a as_mb] [-n nofile] [-c] <absolute path> [args...]\n");
+        fprintf(stderr, "usage: canary_exec [-t sectype] [-u uid:gid] [-a as_mb] [-n nofile] [-c] <absolute path> [args...]\n");
         return 2;
     }
     errno = 0;
@@ -87,6 +102,11 @@ int main(int argc, char **argv)
             errno = EPERM;
             return fail("wrong uid/gid");
         }
+    }
+    errno = 0;
+    if (sectype && secpol_transition_type(NULL, sectype, SECPOL_TYPE_NAME) == -1 && errno != ENOTSUP)
+        return fail("security type (-t)");
+    if (set_id) {
         if (setuid(0) != -1 || geteuid() == 0) {
             errno = EPERM;
             return fail("root can be regained");

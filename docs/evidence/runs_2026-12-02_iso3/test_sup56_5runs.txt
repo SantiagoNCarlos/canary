@@ -1,0 +1,6 @@
+run 1: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=0 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3367
+run 2: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=5 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3419
+run 3: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=4 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3365
+run 4: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=1 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3370
+run 5: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=4 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3364
+TOTAL 5 runs: 5 PASS; v1_blamed 0; platform faults 14; AI replies >= 1 ms 0 (0 per 10k), >= 2 ms 0 (0 per 10k), timeouts 0

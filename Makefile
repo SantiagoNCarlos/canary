@@ -75,7 +75,7 @@ VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
 .PHONY: all target gen host test test-c test-py clean deploy check-target models \
-        start stop status logs run demo envprobe kick-sweep bbfetch
+        start stop status logs run demo envprobe kick-sweep bbfetch secpol
 
 all: target
 
@@ -103,7 +103,9 @@ $(foreach a,$(APPS),$(eval $(call APP_RULE,$(a))))
 
 # Processes that talk to HAM (HAM-1): model_mgr attaches every ctrl_ai by pid
 # with a restart action. ctrl_ai itself never talks to HAM (ISO-1).
-$(TBUILD)/model_mgr: TLDLIBS += $(HAM_LDLIBS)
+$(TBUILD)/model_mgr: TLDLIBS += $(HAM_LDLIBS) -lsecpol
+# ISO-3: canary_exec -t switches to a security type (libsecpol, in the IFS).
+$(TBUILD)/canary_exec: TLDLIBS += -lsecpol
 # HAM-2: the supervisor adds notify-pulse conditions to the ctrl_ai entities.
 $(TBUILD)/supervisor: TLDLIBS += $(HAM_LDLIBS)
 
@@ -144,6 +146,10 @@ clean:
 # ---------------------------------------------------------- target ops ----
 check-target:
 	@scripts/check_target.sh
+
+# ISO-3: compile image/secpol/canary.pol and install it on a --secpol=open image
+secpol:
+	@scripts/secpol_install.sh
 
 deploy: target
 	@HAM_FILES="$(HAM_FILES)" scripts/deploy.sh $(TBINS)

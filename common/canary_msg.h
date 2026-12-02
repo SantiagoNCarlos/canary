@@ -21,6 +21,8 @@
 #define CANARY_NAME_CTRL_SAFE  "canary/ctrl_safe"
 #define CANARY_NAME_SUPERVISOR "canary/supervisor"
 #define CANARY_NAME_AI_PREFIX  "canary/ai/"
+/* ISO-3: security type of every ctrl_ai process (image/secpol/canary.pol) */
+#define CANARY_AI_SECTYPE      "canary_ai_t"
 
 /* Shared memory objects (shm_open). */
 #define CANARY_SHM_PLANT "/canary_plant"
