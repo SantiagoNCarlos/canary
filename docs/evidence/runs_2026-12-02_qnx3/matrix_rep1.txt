@@ -1,0 +1,42 @@
+mode=fixed noload (fake_ai ): AI and ctrl_safe on CPU 0
+threads 1 s into the window (pid tid name prio state blocked-on):
+247689238   1 fake_ai             20f RECEIVE        1                           
+247922717   1 ctrl_safe           55f RECEIVE        1                           
+248008735   1 supervisor          55f RUNNING        1                           
+248008735   2 supervisor          25f RECEIVE        2                           
+hung AI thread (pid tid name prio state):
+247689238   1 fake_ai             20f RUNNING       
+RESULT mode=fixed noload hang=3s window=5s: plant ticks without a command: 0; supervisor max period: 10189.2 us; ctrl_safe misses: 0; AI timeouts: 302
+
+mode=inherit noload (fake_ai -I): AI and ctrl_safe on CPU 0
+threads 1 s into the window (pid tid name prio state blocked-on):
+248913942   1 fake_ai             55f RECEIVE        1                           
+249147421   1 ctrl_safe           55f RECEIVE        1                           
+249233439   1 supervisor          55f RECEIVE        1                           
+249233439   2 supervisor          25f RECEIVE        2                           
+hung AI thread (pid tid name prio state):
+248913942   1 fake_ai             55f RUNNING       
+RESULT mode=inherit noload hang=3s window=5s: plant ticks without a command: 298; supervisor max period: 3006596.1 us; ctrl_safe misses: 1; AI timeouts: 1
+
+mode=fixed load (fake_ai ): AI and ctrl_safe on CPU 0, plus a FIFO 40 load
+threads 1 s into the window (pid tid name prio state blocked-on):
+250138646   1 fake_ai             20f READY                                      
+250372125   1 ctrl_safe           55f RECEIVE        1                           
+250458143   1 supervisor          55f REPLY          250138646                   
+250458143   2 supervisor          25f RECEIVE        2                           
+250585111   1 sh                  40f READY                                      
+hung AI thread (pid tid name prio state):
+250138646   1 fake_ai             20f READY         
+RESULT mode=fixed load hang=3s window=5s: plant ticks without a command: 402; supervisor max period: 4035524.3 us; ctrl_safe misses: 0; AI timeouts: 1
+
+mode=inherit load (fake_ai -I): AI and ctrl_safe on CPU 0, plus a FIFO 40 load
+threads 1 s into the window (pid tid name prio state blocked-on):
+251387926   1 fake_ai             55f RECEIVE        1                           
+251621405   1 ctrl_safe           55f RECEIVE        1                           
+251707423   1 supervisor          55f RECEIVE        1                           
+251707423   2 supervisor          25f RECEIVE        2                           
+251834391   1 sh                  40f RUNNING                                    
+hung AI thread (pid tid name prio state):
+251387926   1 fake_ai             55f RUNNING       
+RESULT mode=inherit load hang=3s window=5s: plant ticks without a command: 298; supervisor max period: 2998679.7 us; ctrl_safe misses: 1; AI timeouts: 1
+

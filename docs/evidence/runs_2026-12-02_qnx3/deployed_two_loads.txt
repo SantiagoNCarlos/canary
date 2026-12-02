@@ -1,0 +1,7 @@
+deployed configuration (ctrl_ai v2 active, nothing pinned, kvm profile, 2 vCPUs); unpinned FIFO 40 CPU-bound loads for 2 s, killed by a FIFO 45 watchdog
+loads=1 (FIFO 40, unpinned, 2 s): plant ticks without a command: 0
+supervisor: period_us mean=10000.2 min=9817.2 max=10187.7 overruns=0 loop_max_us=684.9
+supervisor: rtt_max_us safe=221.3 ai=570.4 act=303.0 misses safe=0 ai=0 act=0 ai_fallback_ticks=0 switch_tick=0 stale_state=0
+loads=2 (FIFO 40, unpinned, 2 s): plant ticks without a command: 218
+supervisor: period_us mean=10000.0 min=33.0 max=2199383.7 overruns=1 loop_max_us=2199379.9
+supervisor: rtt_max_us safe=140.2 ai=524.5 act=206.6 misses safe=0 ai=1 act=0 ai_fallback_ticks=303 switch_tick=410 stale_state=0

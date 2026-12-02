@@ -1,0 +1,12 @@
+== A: fixed priority, idle
+send 1: ok after 125.1 us (deadline 3000 us)
+send 2: ok after 47.8 us (deadline 3000 us)
+== B: fixed priority, FIFO 40 load on the server's CPU for 2 s
+send 1: Connection timed out after 1718879.6 us (deadline 3000 us)
+== C: inherited priority, the same load
+send 1: ok after 72.6 us (deadline 3000 us)
+send 2: ok after 13.8 us (deadline 3000 us)
+== D: fixed priority, the server hangs inside the request, then the same load
+send 1: Connection timed out after 3288.9 us (deadline 3000 us)
+send 1: Connection timed out after 3903.8 us (deadline 3000 us)
+send 2: Connection timed out after 4007.1 us (deadline 3000 us)
