@@ -4,6 +4,7 @@
 # on probation, the guilty counters, whether every event reached the recorded
 # telemetry, blamed V1 and platform faults. Output in build/exp/<label>/.
 #   e.g. CANARY_TARGET=qnx-kvm scripts/rec_demo_batch.sh kvm_rd 10
+# RD_ARGS is passed to rec_demo.sh before the output file (e.g. RD_ARGS=--warmup).
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
@@ -12,7 +13,7 @@ cd "$(dirname "$0")/.."
 require_target
 out=build/exp/$1; mkdir -p $out; : > $out/summary.txt
 for i in $(seq 1 ${2:-10}); do
-  qssh 200 "sh /data/canary/scripts/rec_demo.sh /data/canary/log/rd.log" > $out/run_$i.txt 2>&1
+  qssh 300 "sh /data/canary/scripts/rec_demo.sh ${RD_ARGS:-} /data/canary/log/rd.log" > $out/run_$i.txt 2>&1
   qscp 60 $CANARY_TARGET:/data/canary/log/rd.log $out/rd_$i.log; qscp 30 $CANARY_TARGET:/data/canary/log/rd.log.status $out/rd_$i.status
   python3 - $out $i >> $out/summary.txt <<'PY'
 import sys, re, collections
