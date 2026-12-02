@@ -109,6 +109,39 @@ static inline void canary_event_push(canary_events_t *e, uint64_t tick, uint16_t
     e->count++;
 }
 
+/* SUP-7: round-trip histograms with fine bins, so readers (status,
+ * telemetry) can compute p50/p99 outside the 10 ms loop: 10 us bins up to
+ * 1 ms, 50 us bins up to 3 ms, one overflow bin. O(1) per sample. */
+#define CANARY_RTT_BINS 141
+enum { CANARY_RTT_SAFE = 0, CANARY_RTT_AI = 1, CANARY_RTT_ACT = 2 };
+static inline int canary_rtt_bin(uint64_t ns)
+{
+    uint64_t us = ns / 1000u;
+    if (us < 1000u) return (int)(us / 10u);
+    if (us < 3000u) return 100 + (int)((us - 1000u) / 50u);
+    return CANARY_RTT_BINS - 1;
+}
+/* upper edge of bin b in us (the overflow bin reports 3000) */
+static inline uint32_t canary_rtt_bin_hi_us(int b)
+{
+    if (b < 100) return (uint32_t)(b + 1) * 10u;
+    if (b < CANARY_RTT_BINS - 1) return 1000u + (uint32_t)(b - 99) * 50u;
+    return 3000u;
+}
+/* percentile (per mille, e.g. 500, 990) of a histogram, as a bin's upper edge in us; 0 if empty */
+static inline uint32_t canary_rtt_pct_us(const uint32_t *h, unsigned per_mille)
+{
+    uint64_t n = 0, c = 0;
+    for (int b = 0; b < CANARY_RTT_BINS; b++) n += h[b];
+    if (n == 0) return 0;
+    const uint64_t want = (n * per_mille + 999u) / 1000u;
+    for (int b = 0; b < CANARY_RTT_BINS; b++) {
+        c += h[b];
+        if (c >= want) return canary_rtt_bin_hi_us(b);
+    }
+    return canary_rtt_bin_hi_us(CANARY_RTT_BINS - 1);
+}
+
 /* Supervisor metrics, written by the 10 ms loop (SUP-1..SUP-6, extended by SUP-7). */
 typedef struct {
     uint64_t tick;
@@ -160,6 +193,12 @@ typedef struct {
     uint64_t wake_late_max_ns; /* worst wake-up lateness against the timer schedule */
     uint64_t wake_late_hist[6]; /* lateness < 0.25, < 0.5, < 1, < 2, < 5, >= 5 ms */
     uint64_t ai_caller_busy;   /* ticks the active AI's caller thread was still blocked on an earlier request (V1, no send) */
+    /* SUP-7 */
+    uint32_t rtt_hist[3][CANARY_RTT_BINS]; /* [CANARY_RTT_SAFE|AI|ACT]: answered calls only */
+    uint64_t sw_measured;      /* AI -> SAFE switches whose u_safe the actuator acknowledged */
+    uint32_t sw_det_us_last, sw_det_us_max;   /* detection (the loop decides SAFE) -> actuator ack of u_safe */
+    uint32_t sw_tick_us_last, sw_tick_us_max; /* tick wake-up -> actuator ack of u_safe (incl. waiting for the AI) */
+    uint32_t sw_ticks_last, sw_ticks_max;     /* ticks from detection to the acknowledged u_safe (0: same tick) */
     canary_events_t events;
 } canary_sup_metrics_t;
 

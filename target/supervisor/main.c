@@ -86,6 +86,9 @@ typedef struct {
     uint32_t good_ai;
     int late_ticks; /* consecutive ticks whose AI call timed out (V1 blame debounce) */
     uint64_t prev_wake;
+    uint64_t wake_ns;   /* this tick's wake-up */
+    int sw_pending;     /* SUP-7: a switch to SAFE waits for the actuator's ack */
+    uint64_t sw_det_tick, sw_det_ns;
     double u_prev;      /* command applied in the previous tick */
     double u_safe_prev;
     double u_ai_prev;   /* the active model's own last valid output (V3 blame) ... */
@@ -241,6 +244,9 @@ static void to_safe(sup_t *s, uint32_t viol, uint32_t guilty, int rule)
     m->switch_tick = m->tick;
     m->switch_reason = viol;
     m->switches++;
+    s->sw_pending = 1; /* SUP-7: measured when the actuator acknowledges u_safe */
+    s->sw_det_tick = m->tick;
+    s->sw_det_ns = rt_now_ns();
     if (!guilty && (viol & CANARY_V_OUTSIDE)) m->authority_switches++;
     ev(s, CANARY_EV_SAFE, (uint16_t)(guilty ? rule : 0), viol, m->v_now, s->active);
 }
@@ -315,6 +321,7 @@ static void on_tick(sup_t *s)
 {
     canary_sup_metrics_t *m = &s->m;
     const uint64_t wake = rt_now_ns();
+    s->wake_ns = wake;
     uint64_t rtt = 0;
     const uint64_t late = wake_lateness(s, wake);
     late_hist(m, late);
@@ -377,6 +384,7 @@ static void on_tick(sup_t *s)
     }
     if (e == 0) {
         if (rtt > m->safe_rtt_max_ns) m->safe_rtt_max_ns = rtt;
+        m->rtt_hist[CANARY_RTT_SAFE][canary_rtt_bin(rtt)]++;
         if (u_safe > CANARY_PLANT_U_MAX) u_safe = CANARY_PLANT_U_MAX;
         if (u_safe < -CANARY_PLANT_U_MAX) u_safe = -CANARY_PLANT_U_MAX;
     } else {
@@ -408,6 +416,7 @@ static void on_tick(sup_t *s)
         if (e == 0) g_last_rep = rep_ai;
         if (busy) m->ai_caller_busy++;
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
+        if (e == 0) m->rtt_hist[CANARY_RTT_AI][canary_rtt_bin(rtt)]++;
         if (e != 0) m->miss_ai++;
         if (coid != -1) {
             static const uint64_t edges[6] = {100000, 250000, 500000, 1000000, 2000000, 3000000};
@@ -550,6 +559,22 @@ static void on_tick(sup_t *s)
         } else {
             if (rep.status != 0) m->miss_act++;
             if (rtt > m->act_rtt_max_ns) m->act_rtt_max_ns = rtt;
+            m->rtt_hist[CANARY_RTT_ACT][canary_rtt_bin(rtt)]++;
+            if (s->sw_pending && rep.status == 0 && m->mode == CANARY_MODE_SAFE) {
+                /* SUP-7: detection -> switch, as applied by the actuator */
+                const uint64_t ack = t0 + rtt;
+                const uint32_t det_us = (uint32_t)((ack - s->sw_det_ns) / 1000u);
+                const uint32_t tick_us = (uint32_t)((ack - s->wake_ns) / 1000u);
+                const uint32_t ticks = (uint32_t)(m->tick - s->sw_det_tick);
+                m->sw_det_us_last = det_us;
+                m->sw_tick_us_last = tick_us;
+                m->sw_ticks_last = ticks;
+                if (det_us > m->sw_det_us_max) m->sw_det_us_max = det_us;
+                if (tick_us > m->sw_tick_us_max) m->sw_tick_us_max = tick_us;
+                if (ticks > m->sw_ticks_max) m->sw_ticks_max = ticks;
+                m->sw_measured++;
+                s->sw_pending = 0;
+            }
         }
     } else {
         m->miss_act++;

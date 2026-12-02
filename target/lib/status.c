@@ -179,6 +179,16 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)s.switch_tick, (unsigned long long)s.stale_state);
         put(&o, "supervisor: ai_caller_busy=%llu (ticks the active AI had not returned an earlier request: V1, no send)\n",
             (unsigned long long)s.ai_caller_busy);
+        /* SUP-7: p50/p99 from the fine histograms (bin upper edges: 10 us below 1 ms, 50 us up to 3 ms) */
+        put(&o, "supervisor: rtt_us p50/p99/max safe=%u/%u/%.0f ai=%u/%u/%.0f act=%u/%u/%.0f\n",
+            canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_SAFE], 500), canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_SAFE], 990),
+            s.safe_rtt_max_ns / 1e3, canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 500),
+            canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 990), s.ai_rtt_max_ns / 1e3,
+            canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_ACT], 500), canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_ACT], 990),
+            s.act_rtt_max_ns / 1e3);
+        put(&o, "supervisor: switch detection->u_safe applied: %llu measured, last %u us (%u ticks), max %u us (%u ticks); tick start->u_safe applied last %u us max %u us\n",
+            (unsigned long long)s.sw_measured, (unsigned)s.sw_det_us_last, (unsigned)s.sw_ticks_last,
+            (unsigned)s.sw_det_us_max, (unsigned)s.sw_ticks_max, (unsigned)s.sw_tick_us_last, (unsigned)s.sw_tick_us_max);
         put(&o, "supervisor: V(x)=%.3f (c_in=%.1f c_max=%.1f c_roa=%.1f) in_E=%u viol V1=%llu V2=%llu V3=%llu V4=%llu last_viol=0x%x switch_reason=0x%x recover_tick=%llu switches=%llu\n",
             s.v_now, CANARY_LQR_C_IN, CANARY_LQR_C_MAX, CANARY_LQR_C_ROA, s.in_env, (unsigned long long)s.viol[0],
             (unsigned long long)s.viol[1], (unsigned long long)s.viol[2], (unsigned long long)s.viol[3], s.last_viol,

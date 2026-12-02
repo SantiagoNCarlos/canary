@@ -197,7 +197,12 @@ function renderHeader(s) {
 
 function renderCounters(s) {
   const k = [["switches to ctrl_safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["kicks", s.kick_n],
-             ["guilty, rule (a)", s.ga], ["guilty, rule (b)", s.gb], ["guilty, rule (c)", s.gc], ["platform faults (not blamed)", s.pf]];
+             ["guilty, rule (a)", s.ga], ["guilty, rule (b)", s.gb], ["guilty, rule (c)", s.gc], ["platform faults (not blamed)", s.pf],
+             // SUP-7 (absent in recordings made before it: shown as "-")
+             ["AI round trip p50 / p99 (µs)", s.ai_p50_us === undefined ? undefined : `${s.ai_p50_us} / ${s.ai_p99_us}`],
+             ["last switch: detection → u_safe applied (µs)", s.sw ? s.sw_us : undefined],
+             ["last switch: tick start → u_safe applied (µs)", s.sw ? s.sw_tick_us : undefined],
+             ["last switch: ticks from detection to u_safe", s.sw ? s.sw_ticks : undefined]];
   $("counters").innerHTML = k.map(([l, v]) => `<div class="k"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`).join("");
   $("since").textContent = `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
   const p = 100 * (s.V ?? 0) / P.c_max;

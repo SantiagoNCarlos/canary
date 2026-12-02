@@ -10,7 +10,10 @@
  *   CNRY3 seq= t_ns= tick= pflags= x= xd= th= thd= u_kick= kick_n= kick_f= kick_tick=
  *         stick= mode= life= act= sby= V= in_env= u_safe= u_ai= u_applied= u_shadow=
  *         sh= sh_state= sh_live= sh_ok= sh_n= sw= promo= rb= ga= gb= gc= pf= v1=
- *         per_max_us= loop_max_us= evn=
+ *         per_max_us= loop_max_us= ai_p50_us= ai_p99_us= sw_us= sw_tick_us= sw_ticks= evn=
+ *     (SUP-7: AI round-trip p50/p99 from the supervisor's histogram; the last
+ *     switch's detection -> u_safe applied, its tick start -> u_safe applied,
+ *     and the ticks in between)
  *     the state, once per period. Versions are "-" when empty; kick_n counts
  *     the kicks the plant received (kick_tick: plant tick of the last one).
  *   CNRYE ring=s|e idx= tick= stick= t_ns= type= rule= bits= val= ver=
@@ -181,7 +184,8 @@ int main(int argc, char **argv)
                          "kick_n=%llu kick_f=%.2f kick_tick=%llu "
                          "stick=%llu mode=%u life=%u act=%s sby=%s V=%.2f in_env=%u u_safe=%.4f u_ai=%.4f u_applied=%.4f "
                          "u_shadow=%.4f sh=%s sh_state=%u sh_live=%llu sh_ok=%llu sh_n=%llu sw=%llu promo=%llu rb=%llu "
-                         "ga=%llu gb=%llu gc=%llu pf=%llu v1=%llu per_max_us=%.1f loop_max_us=%.1f evn=%u\n",
+                         "ga=%llu gb=%llu gc=%llu pf=%llu v1=%llu per_max_us=%.1f loop_max_us=%.1f ai_p50_us=%u ai_p99_us=%u "
+                         "sw_us=%u sw_tick_us=%u sw_ticks=%u evn=%u\n",
                          (unsigned long long)seq++, (unsigned long long)rt_now_ns(), (unsigned long long)p.tick,
                          (unsigned)p.flags, p.x[0], p.x[1], p.x[2], p.x[3], p.u_kick, (unsigned long long)p.kick_count,
                          p.kick_force, (unsigned long long)p.kick_tick, (unsigned long long)s.tick,
@@ -193,7 +197,9 @@ int main(int argc, char **argv)
                          (unsigned long long)s.promotions, (unsigned long long)s.rollbacks,
                          (unsigned long long)s.guilty[1], (unsigned long long)s.guilty[2], (unsigned long long)s.guilty[3],
                          (unsigned long long)s.platform_faults, (unsigned long long)s.v1_blamed, s.period_max_ns / 1e3,
-                         s.loop_max_ns / 1e3, s.events.count + e.events.count);
+                         s.loop_max_ns / 1e3, canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 500),
+                         canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 990), (unsigned)s.sw_det_us_last,
+                         (unsigned)s.sw_tick_us_last, (unsigned)s.sw_ticks_last, s.events.count + e.events.count);
 #undef V_
         send_line(buf, n);
         if (ss) send_events('s', &s.events, &tx_s, s.tick, seq);
