@@ -1,0 +1,21 @@
+run 1: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=741 ai>=1ms=20 ai>=2ms=5 timeouts=3 replies=3421
+run 2: 12/17 FAIL v4_rule=c(-) v1_blamed=1 pf=1235 ai>=1ms=36 ai>=2ms=6 timeouts=4 replies=2412 FAIL: v2 passed probation (STABLE); v2 commands (AI); v4 promoted, v2 in hot standby; v2 is the active model again; v2 back in command after the recovery hysteresis
+run 3: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=936 ai>=1ms=27 ai>=2ms=4 timeouts=2 replies=3424
+run 4: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=963 ai>=1ms=39 ai>=2ms=13 timeouts=4 replies=3428
+run 5: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=751 ai>=1ms=27 ai>=2ms=1 timeouts=0 replies=3427
+run 6: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=1048 ai>=1ms=33 ai>=2ms=2 timeouts=2 replies=3396
+run 7: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=782 ai>=1ms=26 ai>=2ms=9 timeouts=2 replies=3429
+run 8: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=40 ai>=1ms=14 ai>=2ms=1 timeouts=0 replies=3422
+run 9: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=671 ai>=1ms=18 ai>=2ms=4 timeouts=1 replies=3424
+run 10: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=503 ai>=1ms=16 ai>=2ms=1 timeouts=0 replies=3418
+run 11: 10/17 FAIL v4_rule=c(-) v1_blamed=0 pf=1162 ai>=1ms=3 ai>=2ms=1 timeouts=0 replies=706 FAIL: v2 promoted after its shadow window (PROBATION); v2 commands on probation after the recovery hysteresis; v2 passed probation (STABLE); v2 commands (AI); v4 promoted, v2 in hot standby; v2 is the active model again; v2 back in command after the recovery hysteresis
+run 12: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=792 ai>=1ms=22 ai>=2ms=3 timeouts=1 replies=3486
+run 13: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=1074 ai>=1ms=45 ai>=2ms=9 timeouts=1 replies=3425
+run 14: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=42 ai>=1ms=12 ai>=2ms=0 timeouts=0 replies=3418
+run 15: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=792 ai>=1ms=14 ai>=2ms=0 timeouts=0 replies=3435
+run 16: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=262 ai>=1ms=10 ai>=2ms=1 timeouts=1 replies=3432
+run 17: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=952 ai>=1ms=13 ai>=2ms=1 timeouts=0 replies=3434
+run 18: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=398 ai>=1ms=41 ai>=2ms=15 timeouts=2 replies=3427
+run 19: 10/17 FAIL v4_rule=b(V4) v1_blamed=0 pf=992 ai>=1ms=3 ai>=2ms=1 timeouts=0 replies=703 FAIL: v2 promoted after its shadow window (PROBATION); v2 commands on probation after the recovery hysteresis; v2 passed probation (STABLE); v2 commands (AI); v4 promoted, v2 in hot standby; v2 is the active model again; v2 back in command after the recovery hysteresis
+run 20: 11/17 FAIL v4_rule=b(V4) v1_blamed=1 pf=1548 ai>=1ms=10 ai>=2ms=4 timeouts=3 replies=1003 FAIL: no rollback of v2 on probation (not guilty); v2 passed probation (STABLE); v2 commands (AI); v4 promoted, v2 in hot standby; v2 is the active model again; v2 back in command after the recovery hysteresis
+TOTAL 20 runs: 16 PASS; v1_blamed 2; platform faults 15684; AI replies >= 1 ms 429 (72 per 10k), >= 2 ms 81 (14 per 10k), timeouts 26

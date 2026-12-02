@@ -1,0 +1,21 @@
+run 1: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=60 ai>=1ms=27 ai>=2ms=4 timeouts=0 replies=3381
+run 2: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=207 ai>=1ms=10 ai>=2ms=0 timeouts=0 replies=3436
+run 3: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=75 ai>=1ms=31 ai>=2ms=8 timeouts=0 replies=3441
+run 4: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=260 ai>=1ms=7 ai>=2ms=2 timeouts=1 replies=3474
+run 5: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=153 ai>=1ms=1 ai>=2ms=0 timeouts=0 replies=3428
+run 6: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=300 ai>=1ms=17 ai>=2ms=1 timeouts=0 replies=3468
+run 7: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=409 ai>=1ms=75 ai>=2ms=5 timeouts=1 replies=3460
+run 8: 17/17 PASS v4_rule=a(V3) v1_blamed=0 pf=26 ai>=1ms=9 ai>=2ms=1 timeouts=0 replies=3395
+run 9: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=194 ai>=1ms=54 ai>=2ms=1 timeouts=1 replies=3406
+run 10: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=384 ai>=1ms=52 ai>=2ms=7 timeouts=2 replies=3413
+run 11: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=388 ai>=1ms=18 ai>=2ms=4 timeouts=0 replies=3454
+run 12: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=402 ai>=1ms=17 ai>=2ms=1 timeouts=0 replies=3395
+run 13: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=394 ai>=1ms=40 ai>=2ms=3 timeouts=1 replies=3399
+run 14: 12/17 FAIL v4_rule=c(-) v1_blamed=1 pf=1022 ai>=1ms=41 ai>=2ms=9 timeouts=2 replies=1744 FAIL: v2 passed probation (STABLE); v2 commands (AI); v4 promoted, v2 in hot standby; v2 is the active model again; v2 back in command after the recovery hysteresis
+run 15: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=37 ai>=1ms=49 ai>=2ms=11 timeouts=1 replies=3406
+run 16: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=59 ai>=1ms=18 ai>=2ms=2 timeouts=1 replies=3400
+run 17: 16/17 FAIL v4_rule=b(V4) v1_blamed=0 pf=32 ai>=1ms=19 ai>=2ms=2 timeouts=0 replies=3455 FAIL: kick during the v4 shadow: v4 guilty by rule (b) or (c)
+run 18: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=431 ai>=1ms=19 ai>=2ms=3 timeouts=1 replies=3452
+run 19: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=471 ai>=1ms=58 ai>=2ms=5 timeouts=3 replies=3411
+run 20: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=132 ai>=1ms=77 ai>=2ms=16 timeouts=4 replies=3423
+TOTAL 20 runs: 18 PASS; v1_blamed 1; platform faults 5436; AI replies >= 1 ms 639 (96 per 10k), >= 2 ms 85 (13 per 10k), timeouts 18

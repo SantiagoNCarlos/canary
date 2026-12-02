@@ -1,0 +1,8 @@
+A old all      : pf/min 1141 wake_late max=29332.3us hist[<0.25ms 290 <0.5 468 <1 1548 <2 2997 <5 1038 >=5 168]
+B new model_mgr: pf/min 812 wake_late max=8525.4us hist[<0.25ms 319 <0.5 438 <1 1546 <2 3331 <5 887 >=5 1]
+C new telemetry: pf/min 214 wake_late max=5805.4us hist[<0.25ms 437 <0.5 812 <1 2340 <2 2692 <5 237 >=5 1]
+D new all      : pf/min 751 wake_late max=9767.7us hist[<0.25ms 322 <0.5 637 <1 1760 <2 3009 <5 787 >=5 4]
+A old all      : pf/min 367 wake_late max=7418.2us hist[<0.25ms 537 <0.5 785 <1 2057 <2 2735 <5 406 >=5 1]
+B new model_mgr: pf/min 716 wake_late max=4342.8us hist[<0.25ms 313 <0.5 490 <1 1516 <2 3414 <5 787 >=5 0]
+C new telemetry: pf/min 285 wake_late max=5933.5us hist[<0.25ms 567 <0.5 905 <1 2045 <2 2703 <5 298 >=5 2]
+D new all      : pf/min 84 wake_late max=4804.3us hist[<0.25ms 702 <0.5 850 <1 1939 <2 2938 <5 93 >=5 0]

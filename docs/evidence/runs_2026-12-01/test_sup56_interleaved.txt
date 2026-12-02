@@ -1,0 +1,10 @@
+old 1: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=431 ai>=1ms=39 ai>=2ms=5 timeouts=0 replies=3402
+old 2: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=42 ai>=1ms=69 ai>=2ms=16 timeouts=3 replies=3522
+old 3: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=407 ai>=1ms=32 ai>=2ms=3 timeouts=0 replies=3416
+old 4: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=308 ai>=1ms=23 ai>=2ms=2 timeouts=0 replies=3451
+old 5: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=632 ai>=1ms=16 ai>=2ms=3 timeouts=2 replies=3414
+new 1: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=628 ai>=1ms=32 ai>=2ms=1 timeouts=0 replies=3422
+new 2: 17/17 PASS v4_rule=b(V4) v1_blamed=0 pf=880 ai>=1ms=40 ai>=2ms=16 timeouts=5 replies=3422
+new 3: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=1259 ai>=1ms=33 ai>=2ms=11 timeouts=6 replies=3552
+new 4: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=442 ai>=1ms=26 ai>=2ms=2 timeouts=0 replies=3423
+new 5: 16/17 FAIL v4_rule=c(-) v1_blamed=1 pf=664 ai>=1ms=23 ai>=2ms=4 timeouts=3 replies=3415 FAIL: kick during the v4 shadow: v4 guilty by rule (b) or (c)
