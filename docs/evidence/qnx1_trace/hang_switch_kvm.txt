@@ -1,0 +1,62 @@
+build/qnx1/t.txt: supervisor pid 234950686 main tid 1; ctrl_ai pids [234913823, 235135007]
+
+tick at +0.916526 s
+       0.0 us  exit MSG_RECEIVEV      rcvid 0x00000000
+      16.6 us  call TIMER_TIMEOUT     2000 us
+      19.1 us  call MSG_SENDV         
+      20.3 us  send to                ctrl_safe
+      23.3 us  THREPLY                
+      39.6 us  exit MSG_SENDV         returns 0 (replied)
+      42.0 us  call TIMER_TIMEOUT     3000 us
+      43.2 us  call MSG_SENDV         
+      43.8 us  send to                ctrl_ai
+      46.4 us  THREPLY                
+      73.9 us  exit MSG_SENDV         returns 0 (replied)
+      89.4 us  call TIMER_TIMEOUT     2000 us
+      90.6 us  call MSG_SENDV         
+      91.3 us  send to                actuator_drv
+      93.6 us  THREPLY                
+     133.9 us  exit MSG_SENDV         returns 0 (replied)
+     151.5 us  THRECEIVE              
+
+tick at +0.926673 s  <- AI request timed out
+       0.0 us  exit MSG_RECEIVEV      rcvid 0x00000000
+      23.9 us  call TIMER_TIMEOUT     2000 us
+      29.3 us  call MSG_SENDV         
+      32.3 us  send to                ctrl_safe
+      37.4 us  THREPLY                
+      57.9 us  exit MSG_SENDV         returns 0 (replied)
+      60.5 us  call TIMER_TIMEOUT     3000 us
+      61.9 us  call MSG_SENDV         
+      62.5 us  send to                ctrl_ai
+      65.2 us  THREPLY                
+    3807.0 us  timer fires            TimerTimeout expired: kernel unblocks the send
+    3849.1 us  exit MSG_SENDV         returns -1, errno 260 (ETIMEDOUT)
+    3889.1 us  call TIMER_TIMEOUT     2000 us
+    3890.7 us  call MSG_SENDV         
+    3894.5 us  send to                actuator_drv
+    3901.3 us  THREPLY                
+    3940.4 us  exit MSG_SENDV         returns 0 (replied)
+    3956.9 us  THRECEIVE              
+
+tick at +0.936583 s
+       0.0 us  exit MSG_RECEIVEV      rcvid 0x00000000
+      15.0 us  call TIMER_TIMEOUT     2000 us
+      18.1 us  call MSG_SENDV         
+      19.8 us  send to                ctrl_safe
+      23.4 us  THREPLY                
+      39.0 us  exit MSG_SENDV         returns 0 (replied)
+      41.3 us  call TIMER_TIMEOUT     3000 us
+      42.6 us  call MSG_SENDV         
+      43.1 us  send to                ctrl_ai
+      44.8 us  THSEND                 
+    3979.2 us  timer fires            TimerTimeout expired: kernel unblocks the send
+    3993.1 us  exit MSG_SENDV         returns -1, errno 260 (ETIMEDOUT)
+    4007.3 us  call TIMER_TIMEOUT     2000 us
+    4010.4 us  call MSG_SENDV         
+    4011.9 us  send to                actuator_drv
+    4019.7 us  THREPLY                
+    4119.3 us  exit MSG_SENDV         returns 0 (replied)
+    4137.6 us  THRECEIVE              
+
+timeline -> build/qnx1/switch.svg
