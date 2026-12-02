@@ -1,0 +1,4 @@
+start: platform_faults=0 (profile qemu > 2000 us: late wake 0, late deadline 0) wake_late max=1493.1us hist[<0.25ms 368 <0.5 39 <1 0 <2 100 <5 0 >=5 0]
+target qnx-kvm: 300 s at rest, platform faults 1 (0 per minute)
+end:   platform_faults=1 (profile qemu > 2000 us: late wake 1, late deadline 0) wake_late max=2398.8us hist[<0.25ms 28201 <0.5 2181 <1 29 <2 103 <5 1 >=5 0]
+period_us mean=10000.0 min=7838.1 max=12325.9 overruns=0 loop_max_us=1178.5

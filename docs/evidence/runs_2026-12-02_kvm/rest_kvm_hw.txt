@@ -1,0 +1,4 @@
+start: platform_faults=267 (profile hw > 200 us: late wake 267, late deadline 0) wake_late max=1145.7us hist[<0.25ms 350 <0.5 57 <1 96 <2 4 <5 0 >=5 0]
+target qnx-kvm: 300 s at rest, platform faults 11845 (2369 per minute)
+end:   platform_faults=12112 (profile hw > 200 us: late wake 12112, late deadline 0) wake_late max=1145.7us hist[<0.25ms 25416 <0.5 4948 <1 146 <2 4 <5 0 >=5 0]
+period_us mean=10000.0 min=9330.7 max=10731.6 overruns=0 loop_max_us=1171.9

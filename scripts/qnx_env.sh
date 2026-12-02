@@ -22,7 +22,11 @@ qscp() {
 
 require_target() {
     if ! timeout 10 ssh -q "${SSH_OPTS[@]}" "$CANARY_TARGET" true; then
-        echo "QEMU no responde: correr ~/qnx-qemu/boot-x86.sh en el Mac (QEMU is not answering: run ~/qnx-qemu/boot-x86.sh on the Mac)" >&2
+        if [ "$CANARY_TARGET" = qnx-kvm ]; then
+            echo "QEMU/KVM no responde: arrancar ~/qnx-qemu/boot-kvm.sh en la sesion tmux qemu-kvm de kvmhost (QEMU/KVM is not answering: start it in tmux session qemu-kvm on kvmhost)" >&2
+        else
+            echo "QEMU no responde: correr ~/qnx-qemu/boot-x86.sh en el Mac (QEMU is not answering: run ~/qnx-qemu/boot-x86.sh on the Mac)" >&2
+        fi
         exit 1
     fi
 }

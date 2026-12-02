@@ -7,6 +7,7 @@
 #   make kick-sweep    calibrate the demo kick (writes params.json demo.kick_*)
 #   make deploy        copy binaries, scripts and models to qnx:/data/canary
 #   make check-target | start | stop | status | logs | demo
+#   any target op with TARGET=kvm: the QEMU/KVM server instead of the Mac
 #   make run BIN=<name> [ARGS="..."] [T=<seconds>]
 #
 # All target commands are non-interactive (ssh -o BatchMode=yes, no -t) and
@@ -30,6 +31,19 @@ TLDLIBS  := -lm -lslog2 -lsocket
 # on every deploy (/data is reset on each QEMU boot), and binaries that use
 # libham find it through this runpath.
 CANARY_DIR ?= /data/canary
+
+# Target profile: tcg (default: QEMU TCG on the Mac, ssh alias qnx) or kvm
+# (QEMU/KVM on the home server, ssh alias qnx-kvm via ProxyJump kvmhost).
+# The telemetry destination per target is in params.json telemetry.targets.
+TARGET ?= tcg
+ifeq ($(TARGET),kvm)
+CANARY_TARGET ?= qnx-kvm
+else ifeq ($(TARGET),tcg)
+CANARY_TARGET ?= qnx
+else
+$(error unknown TARGET=$(TARGET) (tcg or kvm))
+endif
+export TARGET CANARY_TARGET
 HAM_SDP  := $(HOME)/qnx800/target/qnx/x86_64
 HAM_FILES := $(HAM_SDP)/usr/sbin/ham $(HAM_SDP)/usr/sbin/hamctrl $(HAM_SDP)/usr/lib/libham.so.2
 HAM_LDLIBS := -lham -Wl,-rpath,$(CANARY_DIR)/lib

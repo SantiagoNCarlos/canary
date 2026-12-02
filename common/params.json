@@ -55,8 +55,10 @@
     "c_in_ratio": 0.5
   },
   "telemetry": {
+    "_comment": "host/port: compiled-in default (TARGET=tcg: QEMU's user-mode NAT reaches the Mac at 10.0.2.2). targets: per-target overrides {\"<target>\": {\"host\": ..., \"port\": ...}}, read by `make deploy TARGET=<name>` (written to $CANARY_DIR/target.env, passed to telemetry as -h/-p by canary_start.sh); not compiled. Addresses of your own network go in the git-ignored common/params.local.json (same shape, telemetry.targets only), see README.",
     "host": "10.0.2.2",
     "port": 5555,
+    "targets": {},
     "rate_hz": 50
   },
   "ham": {

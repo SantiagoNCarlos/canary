@@ -19,6 +19,10 @@ AI=${AI:-}
 # RUNMASK=0x1: CPU affinity of the supervisor and of every ctrl_ai (experiment;
 # default: the platform profile compiled into the binaries)
 RUNMASK=${RUNMASK:-}
+# Per-target settings written by `make deploy` (TEL_ARGS: telemetry destination);
+# an explicit TEL_ARGS in the environment wins.
+if [ -z "${TEL_ARGS:-}" ] && [ -f $DIR/target.env ]; then . $DIR/target.env; fi
+TEL_ARGS=${TEL_ARGS:-}
 CMASK=""
 [ -n "$RUNMASK" ] && CMASK="-c $RUNMASK"
 # hamctrl and ctrl_ai find libham.so.2 here (HAM is deployed, not in the image).
@@ -69,5 +73,5 @@ for v in $AI; do MM_ARGS="$MM_ARGS -s $v"; done
 launch model_mgr $CMASK $MM_ARGS; [ -x $BIN/model_mgr ] && { waitfor /dev/canary/status 3 >/dev/null 2>&1 || echo "warning: /dev/canary did not appear"; }
 for v in $AI; do wait_name canary/ai/$v; done
 launch supervisor $SUP_ARGS $CMASK;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
-launch telemetry
+launch telemetry $TEL_ARGS
 exit 0

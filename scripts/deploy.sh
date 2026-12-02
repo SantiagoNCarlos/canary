@@ -6,6 +6,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 require_target
 qssh 20 "mkdir -p $CANARY_DIR/bin $CANARY_DIR/scripts $CANARY_DIR/models $CANARY_DIR/bb $CANARY_DIR/log $CANARY_DIR/lib"
+# Per-target settings read by canary_start.sh: the telemetry destination of
+# TARGET. telemetry.targets.<TARGET> from params.json, overridden by the
+# git-ignored common/params.local.json (addresses of the user's own network),
+# else the compiled-in default.
+tel_args=$(python3 -c '
+import json, os, sys
+target = sys.argv[1]
+t = json.load(open("common/params.json"))["telemetry"]
+o = dict(t.get("targets", {}).get(target, {}))
+if os.path.exists("common/params.local.json"):
+    loc = json.load(open("common/params.local.json")).get("telemetry", {}).get("targets", {})
+    o.update(loc.get(target, {}))
+if target != "tcg" and "host" not in o:
+    sys.stderr.write("warning: no telemetry host for TARGET=%s in common/params.local.json; "
+                     "using %s (see README)\n" % (target, t["host"]))
+print("-h %s -p %s" % (o.get("host", t["host"]), o.get("port", t["port"])))
+' "${TARGET:-tcg}")
+qssh 20 "echo 'TEL_ARGS=\"$tel_args\"' > $CANARY_DIR/target.env"
+echo "target.env: TEL_ARGS=\"$tel_args\" (TARGET=${TARGET:-tcg})"
 if [ "$#" -gt 0 ]; then
     qscp 120 "$@" "$CANARY_TARGET:$CANARY_DIR/bin/"
 fi

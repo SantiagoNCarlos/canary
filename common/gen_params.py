@@ -6,7 +6,8 @@ special: it holds named profiles, and only the selected one (argv[3], else
 its "profile" key) is emitted, as CANARY_PLATFORM_PROFILE and
 CANARY_PLATFORM_<KEY>. Numbers keep their JSON
 spelling (floats get full precision), lists become brace initializers and
-strings become C string literals. Keys starting with '_' are ignored.
+strings become C string literals. Keys starting with '_' and nested objects
+(per-target overrides read by the scripts, e.g. telemetry.targets) are ignored.
 
 Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 """
@@ -50,6 +51,8 @@ def main():
         for key, value in body.items():
             if key.startswith("_"):
                 continue
+            if isinstance(value, dict):
+                continue  # per-target overrides (e.g. telemetry.targets), read by scripts, not compiled
             name = f"CANARY_{section}_{key}".upper()
             lines.append(f"#define {name} {c_value(value)}")
         lines.append("")

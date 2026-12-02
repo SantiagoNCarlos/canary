@@ -8,6 +8,8 @@ build/
 
 # Generated files
 common/params.h
+# per-user overrides with addresses of your own network (README, "KVM target")
+common/params.local.json
 
 # Python
 host/.venv/

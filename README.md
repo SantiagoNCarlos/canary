@@ -126,6 +126,39 @@ The default telemetry instance keeps sending to the Mac meanwhile. The second on
 network load on the target (measured in `docs/evidence/2026-11-25_v1_trace.md`), so it is not
 used for measurements.
 
+### Optional: KVM target (`TARGET=kvm`)
+
+The same x86_64 image can run under QEMU/KVM on a Linux x86 machine, which removes most of the
+TCG timer jitter. Every target command takes `TARGET=kvm`: `make check-target`, `deploy`,
+`start`, `stop`, `status` and `logs`. The default stays `TARGET=tcg`.
+
+1. On the Linux machine (with `/dev/kvm`, `qemu-system-x86`, `tmux`): copy `ifs.bin`,
+   `disk-qemu`, `disk-qemu.vmdk`, `di.params` and then `build/build.date` from the image's
+   `output/` into `~/qnx-qemu/x86/src/`. Copy `scripts/kvm/boot-kvm.sh` to
+   `~/qnx-qemu/boot-kvm.sh` and run it with `tmux new -d -s qemu-kvm ~/qnx-qemu/boot-kvm.sh`.
+   The image is copied into place only when `build.date` changes, so a restart keeps `/data`.
+2. On the build host, add two ssh aliases. QEMU forwards the guest's ssh on 127.0.0.1:2222 of
+   the server only:
+   ```
+   Host kvmhost
+     HostName <server address>
+     User <user>
+     BatchMode yes
+   Host qnx-kvm
+     HostName 127.0.0.1
+     Port 2222
+     User root
+     ProxyJump kvmhost
+   ```
+3. The guest reaches the network through the server's NAT, not through `10.0.2.2`. Tell
+   `make deploy TARGET=kvm` where the dashboard listens. Create `common/params.local.json`,
+   which git ignores, so addresses of your network never enter the repository:
+   ```json
+   { "telemetry": { "targets": { "kvm": { "host": "<dashboard machine address>", "port": 5555 } } } }
+   ```
+   `make deploy` writes the destination into `/data/canary/target.env` on the target, and every
+   start uses it.
+
 
 How the whole system works (processes, the 10 ms tick, blame rules, model states, safety vs. availability): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
