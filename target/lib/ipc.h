@@ -42,6 +42,17 @@ int ipc_handle_system(rcvid_t rcvid, ipc_rxbuf_t *msg);
  * Returns MsgSend()'s result; on failure -1 with errno (ETIMEDOUT when the
  * deadline expired, ESRCH/EBADF when the server is gone).
  */
+/* ISO-2: every Canary server accepts only its legitimate clients. The trusted
+ * side (supervisor, ctrl_safe, actuator_drv, plant_sim, model_mgr, tools) runs
+ * as root; ctrl_ai runs as iso.uid (it drops before reading its model). So a
+ * message is accepted only if the kernel says its sender's effective uid is 0
+ * (ConnectClientInfo() on the _msg_info from MsgReceive()). Returns 1 if the
+ * sender is legitimate; otherwise logs it (rate-limited) and returns 0: the
+ * caller answers MsgError(rcvid, EPERM). Pulses (rcvid 0) are not checked:
+ * pulsing a channel of another uid needs PROCMGR_AID_CONNECTION, which ctrl_ai
+ * has denied and locked. */
+int ipc_client_ok(const struct _msg_info *info, const char *server);
+
 long ipc_send_deadline(int coid, const void *smsg, size_t sbytes,
                        void *rmsg, size_t rbytes, uint64_t deadline_ns);
 

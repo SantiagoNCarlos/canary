@@ -157,6 +157,22 @@ static size_t config_text(char *b, size_t n)
                             CANARY_DEMO_KICK_MS);
 }
 
+/* ISO-2: only root may open the /dev/canary files (their modes are a second layer).
+ * ctrl_ai runs as iso.uid, so a model can neither read the status nor deploy,
+ * roll back, kick or inject faults. ConnectClientInfo() on the open's scoid:
+ * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/connectclientinfo.html */
+static int io_open(resmgr_context_t *ctp, io_open_t *msg, RESMGR_HANDLE_T *handle, void *extra)
+{
+    struct _client_info ci;
+    if (ConnectClientInfo(ctp->info.scoid, &ci, 0) == -1) return errno;
+    if (ci.cred.euid != 0) {
+        LOGW("model_mgr: refused open of %s by pid %d (uid %d): not a legitimate client (ISO-2)",
+             (const char *)(msg->connect.path), (int)ctp->info.pid, (int)ci.cred.euid);
+        return EPERM;
+    }
+    return iofunc_open_default(ctp, msg, handle, extra);
+}
+
 static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
 {
     int status = iofunc_read_verify(ctp, msg, ocb, NULL);
@@ -718,6 +734,7 @@ int main(int argc, char **argv)
     static resmgr_connect_funcs_t cf;
     static resmgr_io_funcs_t iof;
     iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &cf, _RESMGR_IO_NFUNCS, &iof);
+    cf.open = io_open;
     iof.read = io_read;
     iof.write = io_write;
     for (int i = 0; i < F_N; i++) {

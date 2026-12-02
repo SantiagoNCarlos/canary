@@ -59,8 +59,13 @@ int main(void)
     ipc_rxbuf_t msg;
     uint64_t fwd_err = 0;
     while (!*stop) {
-        rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
+        struct _msg_info info;
+        rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, &info);
         if (rcvid == -1) {
+            continue;
+        }
+        if (rcvid > 0 && !ipc_client_ok(&info, "actuator_drv")) {
+            MsgError(rcvid, EPERM); /* ISO-2: not a legitimate client */
             continue;
         }
         if (ipc_handle_system(rcvid, &msg) || rcvid == 0) {

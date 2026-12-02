@@ -1,0 +1,3 @@
+run 1: v4 rollback [(2861, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=0 datagrams 1871
+run 2: v4 rollback [(2860, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=0 datagrams 1872
+run 3: v4 rollback [(2860, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=0 datagrams 1872

@@ -166,9 +166,14 @@ int main(int argc, char **argv)
 
     ipc_rxbuf_t msg;
     while (!*stop) {
-        rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
+        struct _msg_info info;
+        rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, &info);
         if (rcvid == -1) {
             continue; /* EINTR on SIGTERM: loop condition handles it */
+        }
+        if (rcvid > 0 && !ipc_client_ok(&info, "plant_sim")) {
+            MsgError(rcvid, EPERM); /* ISO-2: not a legitimate client */
+            continue;
         }
         if (ipc_handle_system(rcvid, &msg)) {
             continue;

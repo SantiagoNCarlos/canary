@@ -16,6 +16,9 @@
  *    NOT unblock a REPLY-blocked client if the server's channel has _NTO_CHF_UNBLOCK
  *    (the kernel sends the server an unblock pulse instead and waits for its reply):
  *    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/timertimeout.html
+ *  - ConnectClientInfo() (the sender's credentials, from the scoid in the
+ *    _msg_info that MsgReceive() fills): ISO-2 client check:
+ *    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/connectclientinfo.html
  *  - shm_open / ftruncate / mmap:
  *    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/shm_open.html
  *
@@ -32,6 +35,7 @@
 #include <unistd.h>
 
 #include "canary_msg.h"
+#include "log.h"
 
 int ipc_server_attach(const char *name, unsigned chflags, name_attach_t **out)
 {
@@ -70,13 +74,32 @@ int ipc_handle_system(rcvid_t rcvid, ipc_rxbuf_t *msg)
         return 0; /* application pulse (e.g. a timer) */
     }
     if (msg->type == _IO_CONNECT) {
-        /* name_open() connects with an _IO_CONNECT message: accept it. */
+        /* a connect message (e.g. open() of the /dev/name/local path) from a client already checked */
         MsgReply(rcvid, EOK, NULL, 0);
         return 1;
     }
     if (msg->type <= _IO_MAX) {
         MsgError(rcvid, ENOSYS);
         return 1;
+    }
+    return 0;
+}
+
+int ipc_client_ok(const struct _msg_info *info, const char *server)
+{
+    static pid_t last_pid = -1;
+    static unsigned denied;
+    struct _client_info ci;
+    if (ConnectClientInfo(info->scoid, &ci, 0) == -1) {
+        LOGW("%s: refused a message from pid %d: no client info (%s)", server, (int)info->pid, strerror(errno));
+        return 0;
+    }
+    if (ci.cred.euid == 0) return 1;
+    denied++;
+    if (info->pid != last_pid || denied % 100u == 1u) {
+        LOGW("%s: refused pid %d (uid %d, euid %d): not a legitimate client (ISO-2), %u refused so far", server,
+             (int)info->pid, (int)ci.cred.ruid, (int)ci.cred.euid, denied);
+        last_pid = info->pid;
     }
     return 0;
 }

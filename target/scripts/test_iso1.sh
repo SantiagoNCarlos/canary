@@ -13,6 +13,10 @@
 #   2. a running instance (spawned by model_mgr as 1001): uid/prio, fds (no HAM
 #      connection), abilities, rlimits; a HAM restart after SEGV (run as root
 #      by HAM) comes back isolated; the supervisor flies it again
+#   4. ISO-2: as the AI's uid, every message to a trusted server ends in
+#      EPERM, whether it was connected with name_open or a direct ConnectAttach;
+#      /dev/canary cannot be opened, and
+#      the open_actuator fault of the running v2 is DENIED and logged
 # Run as root on the target: sh /data/canary/scripts/test_iso1.sh
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
@@ -82,6 +86,21 @@ sleep 0.5
 pidin -p $v4 -F "%a %b %p %N %J"
 pidin -p $v4 -F "%a %p" | grep -q "20f"; check $? "a hung instance serving a prio-25 request stays at 20 (_NTO_CHF_FIXED_PRIORITY, no inheritance)"
 kill -USR2 $v4
+echo "=== 4. ISO-2: every server accepts only its legitimate clients (the kernel's view of the sender)"
+$BIN/canary_isoprobe
+check $? "as the AI's uid: every message to actuator, plant, ctrl_safe and supervisor (after name_open or a direct ConnectAttach) ends in EPERM"
+on -u 1001:1001 cat /dev/canary/status >/dev/null 2>&1; [ $? -ne 0 ]; check $? "as the AI's uid: /dev/canary/status cannot be opened"
+on -u 1001:1001 sh -c 'echo 16 > /dev/canary/kick' 2>/dev/null; [ $? -ne 0 ]; check $? "as the AI's uid: /dev/canary/kick cannot be opened"
+sleep 1
+echo "v2 open_actuator" > /dev/canary/fault
+sleep 1
+slog2info -b canary_ctrl_ai 2>/dev/null | grep "open_actuator" | tail -n 1
+slog2info -b canary_actuator_drv 2>/dev/null | grep "ISO-2" | tail -n 1
+slog2info -b canary_ctrl_ai 2>/dev/null | grep "open_actuator" | tail -n 1 | grep -q "refused: Operation not permitted"
+check $? "open_actuator fault: the running v2 is DENIED (its command gets EPERM), logged by ctrl_ai"
+slog2info -b canary_actuator_drv 2>/dev/null | grep -q "refused pid .*not a legitimate client (ISO-2)"
+check $? "actuator_drv logged the refused client"
+$BIN/canary_stat -e 0 | grep -q "mode=AI active=v2"; check $? "the supervisor still flies v2 (its own calls are accepted)"
 sh $DIR/scripts/canary_stop.sh >/dev/null
 [ $fail -eq 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"
 exit $fail
