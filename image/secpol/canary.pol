@@ -1,0 +1,37 @@
+# canary.pol - ISO-3 base security policy for Canary (DRAFT, not loaded yet).
+#
+# Intended use (needs an image rebuild, see docs/evidence/2026-12-02_iso3_secpol.md):
+#   mkqnximage --secpol=open --policy=<this file>   plus, in /data/var/secpol/config,
+#   the lines of secpolgenerate.config. In "open" mode every type runs
+#   unrestricted except the ones marked "restricted" there: canary_ai_t is held
+#   to the rules below and everything else keeps working while secpolgenerate
+#   learns its rules. secpolgenerate -l logs every denied check to slog2.
+#
+# Language (QNX SDP 8.0 System Security Guide, "Security policy language"):
+#   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/secpol_language.html
+#   "By default, a process of any type is only allowed to connect to channels
+#   that have the type default", and "the type of a channel defaults to the type
+#   of the process that creates it". So the AI's isolation is what is NOT here.
+#
+# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+
+# The untrusted AI controller (ctrl_ai, one process per model version).
+type canary_ai_t;
+# Everything else in Canary (supervisor, ctrl_safe, actuator_drv, plant_sim,
+# model_mgr, telemetry, blackbox): canary_start.sh starts them with on -T canary_t.
+type canary_t;
+# System services the AI legitimately talks to (names from mkqnximage's startup.sh).
+type slogger_t;
+type devb_t;
+type devb_t__run;
+
+# The supervisor (and model_mgr's probes) connect to the AI's channel canary/ai/<ver>.
+allow canary_t canary_ai_t:channel connect;
+
+# The AI may log (slog2) and read its model file under /data (devb-eide).
+allow canary_ai_t slogger_t:channel connect;
+allow canary_ai_t { devb_t devb_t__run }:channel connect;
+
+# Deliberately absent: any "allow canary_ai_t canary_t:channel connect".
+# The actuator (canary/actuator), the supervisor, the plant and /dev/canary/*
+# are canary_t channels, so the open_actuator fault's name_open is refused.
