@@ -2,7 +2,7 @@
  * test_rules - host tests for common/rules.c (SUP-3 authority/blame, rule c).
  *
  *   test_rules                              run the C self-checks
- *   test_rules --scenario model.cnry F [ms] [delay]
+ *   test_rules --scenario model.cnry F [ms] [delay] [phase]
  *       the supervisor's 10 ms decision logic on the nominal plant, with
  *       `model` on probation as the active AI and a kick of F newtons for ms
  *       (default demo.kick_ms) from upright; prints one line per event
@@ -10,7 +10,8 @@
  *       actuator jump, crash). The rule (c) verdict reaches the main loop
  *       `delay` ticks after the excursion (default 4, as measured on the
  *       target: the eval thread runs the twin rollouts), so a blame by (a)
- *       or (b) in between wins, as on the target.
+ *       or (b) in between wins, as on the target. The kick starts `phase`
+ *       of a tick after a tick boundary (default 0), applied per substep.
  *       Used by test_rules.py to check the SUP-5/SUP-6 predictions.
  *
  * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
@@ -217,6 +218,7 @@ static const char *vname(int v)
  * its verdict g_verdict_delay ticks later, and probation: the first guilty
  * (a)/(b) or a GUILTY verdict rolls the model back (ctrl_safe only after). */
 static int g_verdict_delay = 4;
+static double g_kick_phase; /* kick start, fraction of a tick */
 static double g_handback_jump_max;
 static int loop_run(int (*ctl)(void *, const double[4], double *), void *ctx, double F, int ms, int print,
                     int *guilty_v3_in_kick)
@@ -267,8 +269,15 @@ static int loop_run(int (*ctl)(void *, const double[4], double *), void *ctx, do
         double u = (ai_mode && !rolled) ? ua : us;
         u_prev = u;
         us_prev = us;
-        if (k < ticks) u += F;
-        cp_step(&cp, x, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
+        /* the kick, per substep: it starts g_kick_phase of a tick late (the
+         * target's kick arrives at any point of the 10 ms tick) and lasts ms */
+        const double sub = CANARY_PLANT_CONTROL_DT / CANARY_PLANT_SUBSTEPS;
+        for (int j = 0; j < CANARY_PLANT_SUBSTEPS; j++) {
+            const double t = (k + (j + 0.5) / CANARY_PLANT_SUBSTEPS) * CANARY_PLANT_CONTROL_DT;
+            const double t0 = g_kick_phase * CANARY_PLANT_CONTROL_DT;
+            const double kf = (t >= t0 && t < t0 + ms / 1000.0) ? F : 0.0;
+            cp_step(&cp, x, u + kf, sub, 1);
+        }
         if (!(fabs(x[CP_TH]) < CANARY_PLANT_THETA_LIMIT && fabs(x[CP_X]) < CANARY_PLANT_X_LIMIT)) {
             if (print) printf("tick %d crash\n", k);
             return 1;
@@ -302,6 +311,7 @@ int main(int argc, char **argv)
     cp_params_default(&cp);
     if (argc >= 4 && strcmp(argv[1], "--scenario") == 0) {
         if (argc >= 6) g_verdict_delay = atoi(argv[5]);
+        if (argc >= 7) g_kick_phase = atof(argv[6]);
         return scenario(argv[2], atof(argv[3]), argc >= 5 ? atoi(argv[4]) : CANARY_DEMO_KICK_MS);
     }
     self_checks();
