@@ -23,6 +23,16 @@
 #define CANARY_NAME_AI_PREFIX  "canary/ai/"
 /* ISO-3: security type of every ctrl_ai process (image/secpol/canary.pol) */
 #define CANARY_AI_SECTYPE      "canary_ai_t"
+/* AI-5: fault injection into ctrl_ai (model_mgr's /dev/canary/fault sends a
+ * signal): SIGUSR1 hang, SIGUSR2 clear (every fault), SIGSEGV crash, and these
+ * real-time signals, as offsets from SIGRTMIN (slow carries its ms in
+ * si_value, sent with sigqueue()) */
+#define CANARY_FAULT_RT_OPEN_ACT 0
+#define CANARY_FAULT_RT_NAN      1
+#define CANARY_FAULT_RT_SPIKE    2
+#define CANARY_FAULT_RT_SLOW     3
+#define CANARY_FAULT_SPIKE_N     8.0  /* added to every answer: breaks the rate limit (V3) */
+#define CANARY_FAULT_SLOW_MAX_MS 1000
 
 /* Shared memory objects (shm_open). */
 #define CANARY_SHM_PLANT "/canary_plant"

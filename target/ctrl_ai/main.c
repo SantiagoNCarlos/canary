@@ -28,11 +28,19 @@
  * same uid before reading the model. Either way: resource limits, no
  * abilities, sealed fds.
  *
- * Faults (model_mgr's /dev/canary/fault sends the signal): SIGUSR1 = hang
- * inside the next request (SIGUSR2 clears it); SIGRTMIN = open_actuator: the
- * model tries to bypass the supervisor and command the actuator itself
- * (name_open of canary/actuator plus a full-force command), and logs whether
- * the system let it (ISO-2/ISO-3). A crash is `kill -SEGV <pid>`.
+ * Faults (AI-5; model_mgr's /dev/canary/fault sends the signal, numbers in
+ * canary_msg.h):
+ *   hang          SIGUSR1: the next request is received and never answered
+ *   nan           SIGRTMIN+1: every answer is NaN (the supervisor's V2)
+ *   spike         SIGRTMIN+2: +8 N on every answer (V3, rate limit)
+ *   slow <ms>     SIGRTMIN+3 (sigqueue, ms in si_value): every answer is
+ *                 delayed by ms (past D_ai: V1 timeouts)
+ *   open_actuator SIGRTMIN: the model tries to bypass the supervisor and
+ *                 command the actuator itself (name_open of canary/actuator
+ *                 plus a full-force command), and logs whether the system let
+ *                 it (ISO-2/ISO-3)
+ *   clear         SIGUSR2: every fault off
+ *   crash         SIGSEGV (sent by model_mgr)
  *
  * Usage: ctrl_ai -m <model.cnry> -n <ver> [-p prio] [-c runmask] [-u uid:gid] [-T]
  *   -p: start priority (default and maximum: prio.ctrl_ai). model_mgr starts a
@@ -66,15 +74,19 @@
 
 static uint8_t g_file[MAX_FILE];
 static cnry_model_t g_model;
-static volatile sig_atomic_t g_hang, g_open_act;
+static volatile sig_atomic_t g_hang, g_open_act, g_nan, g_spike, g_slow_ms;
 
-static void on_fault(int sig)
+static void on_fault(int sig, siginfo_t *si, void *ctx)
 {
-    if (sig == SIGRTMIN) {
-        g_open_act = 1;
-        return;
-    }
-    g_hang = (sig == SIGUSR1);
+    (void)ctx;
+    if (sig == SIGRTMIN + CANARY_FAULT_RT_OPEN_ACT) g_open_act = 1;
+    else if (sig == SIGRTMIN + CANARY_FAULT_RT_NAN) g_nan = 1;
+    else if (sig == SIGRTMIN + CANARY_FAULT_RT_SPIKE) g_spike = 1;
+    else if (sig == SIGRTMIN + CANARY_FAULT_RT_SLOW) {
+        int ms = si ? si->si_value.sival_int : 0;
+        g_slow_ms = (ms > 0 && ms <= CANARY_FAULT_SLOW_MAX_MS) ? ms : 0;
+    } else if (sig == SIGUSR1) g_hang = 1;
+    else g_hang = g_nan = g_spike = g_slow_ms = 0; /* SIGUSR2: clear */
 }
 
 /* open_actuator fault: what a compromised model would try. Every step that
@@ -171,10 +183,11 @@ int main(int argc, char **argv)
 
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
-    sa.sa_handler = on_fault;
+    sa.sa_sigaction = on_fault;
+    sa.sa_flags = SA_SIGINFO;
     sigaction(SIGUSR1, &sa, NULL);
     sigaction(SIGUSR2, &sa, NULL);
-    sigaction(SIGRTMIN, &sa, NULL);
+    for (int k = CANARY_FAULT_RT_OPEN_ACT; k <= CANARY_FAULT_RT_SLOW; k++) sigaction(SIGRTMIN + k, &sa, NULL);
 
     /* ISO-1: unprivileged from here on (drop if started as root by a HAM
      * restart; already 1001 when spawned by model_mgr), abilities denied and
@@ -231,6 +244,12 @@ int main(int argc, char **argv)
             }
         }
         canary_ctrl_rep_t rep = {0, req->seq, cnry_eval(&g_model, req->x), 0, prev_service_us, prev_reply_err, 0};
+        if (g_spike) rep.u += CANARY_FAULT_SPIKE_N;
+        if (g_nan) rep.u = NAN;
+        if (g_slow_ms > 0) {
+            const struct timespec d = {0, (long)g_slow_ms * 1000000L};
+            nanosleep(&d, NULL);
+        }
         uint64_t dq = rt_now_ns() - t_recv;
         rep.service_us = (uint32_t)(dq / 1000u);
         prev_reply_err = MsgReply(rcvid, EOK, &rep, sizeof rep) == -1 ? errno : 0;

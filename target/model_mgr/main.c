@@ -10,9 +10,8 @@
  *                             shadow (CMD_SET_SHADOW to the supervisor)
  *   /dev/canary/rollback  w   "1": manual rollback of the active model
  *   /dev/canary/kick      w   "<newtons> [ms]": force impulse on the plant
- *   /dev/canary/fault     w   "<ver> hang|clear|crash|open_actuator": fault injection into a
- *                             running ctrl_ai (nan, spike, slow
- *                             arrive with AI-5)
+ *   /dev/canary/fault     w   "<ver> hang|nan|spike|slow <ms>|clear|crash|open_actuator":
+ *                             fault injection into a running ctrl_ai (AI-5)
  *   /dev/canary/config    r   current deadlines and thresholds (writes: later)
  *
  * The version is the file name without ".cnry" (v4.cnry -> v4). A write
@@ -475,17 +474,27 @@ static int do_kick(char *arg)
 static int do_fault(char *arg)
 {
     char ver[CANARY_VER_LEN + 1], what[16];
-    if (sscanf(arg, "%16s %15s", ver, what) != 2 || !valid_ver(ver)) return EINVAL;
+    int ms = 0;
+    int n = sscanf(arg, "%16s %15s %d", ver, what, &ms);
+    if (n < 2 || !valid_ver(ver)) return EINVAL;
     int sig;
     if (strcmp(what, "hang") == 0) sig = SIGUSR1;
     else if (strcmp(what, "clear") == 0) sig = SIGUSR2;
     else if (strcmp(what, "crash") == 0) sig = SIGSEGV;
-    else if (strcmp(what, "open_actuator") == 0) sig = SIGRTMIN;
-    else return ENOTSUP; /* nan, spike, slow: AI-5 */
+    else if (strcmp(what, "open_actuator") == 0) sig = SIGRTMIN + CANARY_FAULT_RT_OPEN_ACT;
+    else if (strcmp(what, "nan") == 0) sig = SIGRTMIN + CANARY_FAULT_RT_NAN;
+    else if (strcmp(what, "spike") == 0) sig = SIGRTMIN + CANARY_FAULT_RT_SPIKE;
+    else if (strcmp(what, "slow") == 0) {
+        if (n != 3 || ms < 1 || ms > CANARY_FAULT_SLOW_MAX_MS) return EINVAL;
+        sig = SIGRTMIN + CANARY_FAULT_RT_SLOW;
+    } else return ENOTSUP;
     pid_t pid = instance_pid(ver);
     if (pid <= 0) return ENOENT;
-    if (kill(pid, sig) == -1) return errno;
-    LOGW("model_mgr: fault %s -> %s (pid %d)", what, ver, (int)pid);
+    /* sigqueue() carries slow's ms in si_value; for the others it is kill() with a value:
+     * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/s/sigqueue.html */
+    if (sigqueue(pid, sig, (union sigval){.sival_int = ms}) == -1) return errno;
+    if (sig == SIGRTMIN + CANARY_FAULT_RT_SLOW) LOGW("model_mgr: fault slow %d ms -> %s (pid %d)", ms, ver, (int)pid);
+    else LOGW("model_mgr: fault %s -> %s (pid %d)", what, ver, (int)pid);
     return 0;
 }
 
