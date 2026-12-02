@@ -1,0 +1,33 @@
+tmo_minimal: client FIFO 55, server FIFO 20, 2 CPU(s), FIFO 40 load on each CPU for 1500 ms
+server channel flags 0x49 (FIXED_PRIORITY|DISCONNECT|COID_DISCONNECT, as ctrl_ai; no UNBLOCK)
+A  no load: MsgSend ok after 47.4 us (deadline 3000 us)
+B  SEND phase (server busy, client queued), loads on every CPU: MsgSend Connection timed out after 3330.9 us (deadline 3000 us)
+C  REPLY phase, server already ran (blocked in nanosleep), loads from +1 ms: MsgSend Connection timed out after 3129.0 us (deadline 3000 us)
+    -- halfway through the load (read at FIFO 50) --
+    client main thread (pid 12595221 tid 1): REPLY, priority 55 (real 55)
+    server thread      (pid 12599318 tid 1): READY, priority 20 (real 20)
+D  REPLY phase, server woken by the message but never ran, loads on every CPU: MsgSend Connection timed out after 1497348.5 us (deadline 3000 us)
+E  as D, channel without FIXED_PRIORITY (server inherits 55): MsgSend ok after 14.5 us (deadline 3000 us)
+
+tmo_minimal: client FIFO 55, server FIFO 20, 2 CPU(s), FIFO 40 load on each CPU for 1500 ms
+server channel flags 0x49 (FIXED_PRIORITY|DISCONNECT|COID_DISCONNECT, as ctrl_ai; no UNBLOCK)
+A  no load: MsgSend ok after 47.3 us (deadline 3000 us)
+B  SEND phase (server busy, client queued), loads on every CPU: MsgSend Connection timed out after 3393.2 us (deadline 3000 us)
+C  REPLY phase, server already ran (blocked in nanosleep), loads from +1 ms: MsgSend Connection timed out after 4073.8 us (deadline 3000 us)
+    -- halfway through the load (read at FIFO 50) --
+    client main thread (pid 12640277 tid 1): REPLY, priority 55 (real 55)
+    server thread      (pid 12644374 tid 1): READY, priority 20 (real 20)
+D  REPLY phase, server woken by the message but never ran, loads on every CPU: MsgSend Connection timed out after 1497491.2 us (deadline 3000 us)
+E  as D, channel without FIXED_PRIORITY (server inherits 55): MsgSend ok after 14.9 us (deadline 3000 us)
+
+tmo_minimal: client FIFO 55, server FIFO 20, 2 CPU(s), FIFO 40 load on each CPU for 1500 ms
+server channel flags 0x49 (FIXED_PRIORITY|DISCONNECT|COID_DISCONNECT, as ctrl_ai; no UNBLOCK)
+A  no load: MsgSend ok after 48.0 us (deadline 3000 us)
+B  SEND phase (server busy, client queued), loads on every CPU: MsgSend Connection timed out after 3441.3 us (deadline 3000 us)
+C  REPLY phase, server already ran (blocked in nanosleep), loads from +1 ms: MsgSend Connection timed out after 3311.8 us (deadline 3000 us)
+    -- halfway through the load (read at FIFO 50) --
+    client main thread (pid 12685333 tid 1): REPLY, priority 55 (real 55)
+    server thread      (pid 12689430 tid 1): READY, priority 20 (real 20)
+D  REPLY phase, server woken by the message but never ran, loads on every CPU: MsgSend Connection timed out after 1497330.6 us (deadline 3000 us)
+E  as D, channel without FIXED_PRIORITY (server inherits 55): MsgSend ok after 16.1 us (deadline 3000 us)
+
