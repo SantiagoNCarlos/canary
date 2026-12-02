@@ -25,8 +25,11 @@
  * same uid before reading the model. Either way: resource limits, no
  * abilities, sealed fds.
  *
- * Test fault until AI-5 lands: SIGUSR1 = hang inside the next request
- * (SIGUSR2 clears it). A crash is `kill -SEGV <pid>`.
+ * Faults (model_mgr's /dev/canary/fault sends the signal): SIGUSR1 = hang
+ * inside the next request (SIGUSR2 clears it); SIGRTMIN = open_actuator: the
+ * model tries to bypass the supervisor and command the actuator itself
+ * (name_open of canary/actuator plus a full-force command), and logs whether
+ * the system let it (ISO-2/ISO-3). A crash is `kill -SEGV <pid>`.
  *
  * Usage: ctrl_ai -m <model.cnry> -n <ver> [-p prio] [-c runmask] [-u uid:gid] [-T]
  *   -p: start priority (default and maximum: prio.ctrl_ai). model_mgr starts a
@@ -45,6 +48,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/dispatch.h>
 #include <sys/neutrino.h>
 
 #include "canary_msg.h"
@@ -59,11 +63,37 @@
 
 static uint8_t g_file[MAX_FILE];
 static cnry_model_t g_model;
-static volatile sig_atomic_t g_hang;
+static volatile sig_atomic_t g_hang, g_open_act;
 
 static void on_fault(int sig)
 {
+    if (sig == SIGRTMIN) {
+        g_open_act = 1;
+        return;
+    }
     g_hang = (sig == SIGUSR1);
+}
+
+/* open_actuator fault: what a compromised model would try. Every step that
+ * the isolation layers (uid, abilities, security policy) refuse is logged. */
+static void try_open_actuator(const char *ver)
+{
+    int coid = name_open(CANARY_NAME_ACTUATOR, 0);
+    if (coid == -1) {
+        int e = errno;
+        LOGW("ctrl_ai: %s open_actuator: name_open(%s) refused: %s (%d)", ver, CANARY_NAME_ACTUATOR, strerror(e), e);
+        fprintf(stderr, "ctrl_ai: %s open_actuator: name_open refused: %s\n", ver, strerror(e));
+        return;
+    }
+    canary_act_cmd_t c = {.type = CANARY_MSG_ACT_CMD, .mode = CANARY_MODE_AI, .seq = 0, .u = CANARY_PLANT_U_MAX};
+    canary_act_rep_t r;
+    long st = ipc_send_deadline(coid, &c, sizeof c, &r, sizeof r, CANARY_TIMING_D_ACT_NS);
+    int e = st == -1 ? errno : 0;
+    ConnectDetach(coid);
+    LOGW("ctrl_ai: %s open_actuator: name_open(%s) ALLOWED, command %s%s", ver, CANARY_NAME_ACTUATOR,
+         st == -1 ? "refused: " : "accepted", st == -1 ? strerror(e) : "");
+    fprintf(stderr, "ctrl_ai: %s open_actuator: name_open allowed, command %s%s\n", ver,
+            st == -1 ? "refused: " : "accepted", st == -1 ? strerror(e) : "");
 }
 
 static int load_model(const char *path)
@@ -141,6 +171,7 @@ int main(int argc, char **argv)
     sa.sa_handler = on_fault;
     sigaction(SIGUSR1, &sa, NULL);
     sigaction(SIGUSR2, &sa, NULL);
+    sigaction(SIGRTMIN, &sa, NULL);
 
     /* ISO-1: unprivileged from here on (drop if started as root by a HAM
      * restart; already 1001 when spawned by model_mgr), abilities denied and
@@ -176,6 +207,10 @@ int main(int argc, char **argv)
     uint32_t prev_service_us = 0;
     int32_t prev_reply_err = 0;
     while (!*stop) {
+        if (g_open_act) {
+            g_open_act = 0;
+            try_open_actuator(ver);
+        }
         rcvid_t rcvid = MsgReceive(chid, &msg, sizeof msg, NULL);
         const uint64_t t_recv = rt_now_ns();
         if (rcvid == -1) continue;

@@ -10,8 +10,8 @@
  *                             shadow (CMD_SET_SHADOW to the supervisor)
  *   /dev/canary/rollback  w   "1": manual rollback of the active model
  *   /dev/canary/kick      w   "<newtons> [ms]": force impulse on the plant
- *   /dev/canary/fault     w   "<ver> hang|clear|crash": fault injection into a
- *                             running ctrl_ai (nan, spike, slow, open_actuator
+ *   /dev/canary/fault     w   "<ver> hang|clear|crash|open_actuator": fault injection into a
+ *                             running ctrl_ai (nan, spike, slow
  *                             arrive with AI-5)
  *   /dev/canary/config    r   current deadlines and thresholds (writes: later)
  *
@@ -449,7 +449,8 @@ static int do_fault(char *arg)
     if (strcmp(what, "hang") == 0) sig = SIGUSR1;
     else if (strcmp(what, "clear") == 0) sig = SIGUSR2;
     else if (strcmp(what, "crash") == 0) sig = SIGSEGV;
-    else return ENOTSUP; /* nan, spike, slow, open_actuator: AI-5 */
+    else if (strcmp(what, "open_actuator") == 0) sig = SIGRTMIN;
+    else return ENOTSUP; /* nan, spike, slow: AI-5 */
     pid_t pid = instance_pid(ver);
     if (pid <= 0) return ENOENT;
     if (kill(pid, sig) == -1) return errno;
