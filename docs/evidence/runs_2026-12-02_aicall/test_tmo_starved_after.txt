@@ -1,0 +1,18 @@
+== A: fixed priority, idle
+send 1: ok after 113.9 us (deadline 3000 us)
+send 2: ok after 47.4 us (deadline 3000 us)
+== B: fixed priority, FIFO 40 load on the server's CPU for 2 s
+send 1: Connection timed out after 1715494.7 us (deadline 3000 us)
+== C: inherited priority, the same load
+send 1: ok after 72.8 us (deadline 3000 us)
+send 2: ok after 14.6 us (deadline 3000 us)
+== D: fixed priority, the server hangs inside the request, then the same load
+send 1: Connection timed out after 3915.4 us (deadline 3000 us)
+send 1: Connection timed out after 3739.3 us (deadline 3000 us)
+send 2: Connection timed out after 3998.0 us (deadline 3000 us)
+== E: Canary (v2 active) under 2 FIFO 40 load(s), one per CPU, for 3s
+supervisor: period_us mean=10000.0 min=9753.3 max=10285.4 overruns=0 loop_max_us=4041.6
+supervisor: rtt_max_us safe=142.4 ai=368.9 act=430.5 misses safe=0 ai=312 act=0 ai_fallback_ticks=412 switch_tick=311 stale_state=0
+supervisor: ai_caller_busy=300 (ticks the active AI had not returned an earlier request: V1, no send)
+plant ticks in the window: 510; without a command: 0; plant flags: OK; supervisor max period 10285.4 us, overruns 0; ticks with the AI caller busy: 300
+PASS: every tick kept, the plant never lost its command

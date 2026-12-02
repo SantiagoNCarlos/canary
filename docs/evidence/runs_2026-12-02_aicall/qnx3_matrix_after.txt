@@ -1,0 +1,8 @@
+16576534   1 fake_ai             20f RUNNING       
+RESULT mode=fixed noload hang=3s window=5s: plant ticks without a command: 0; supervisor max period: 10244.6 us; ctrl_safe misses: 0; AI timeouts: 302
+17801238   1 fake_ai             20f READY         
+RESULT mode=fixed load hang=3s window=5s: plant ticks without a command: 0; supervisor max period: 10203.0 us; ctrl_safe misses: 0; AI timeouts: 404
+19083286   1 fake_ai             54f RUNNING       
+RESULT mode=inherit noload hang=3s window=5s: plant ticks without a command: 0; supervisor max period: 10331.4 us; ctrl_safe misses: 0; AI timeouts: 301
+20389910   1 fake_ai             54f RUNNING       
+RESULT mode=inherit load hang=3s window=5s: plant ticks without a command: 0; supervisor max period: 10205.2 us; ctrl_safe misses: 0; AI timeouts: 302
