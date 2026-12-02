@@ -1,0 +1,168 @@
+started ham (pid 1671191)
+started blackbox (pid 1716248)
+started plant_sim (pid 1749018)
+started actuator_drv (pid 1789979)
+started ctrl_safe (pid 1830940)
+started model_mgr (pid 1871901)
+started supervisor (pid 1912862)
+started telemetry (pid 1953823)
+=== 0. start: no active model
+plant: tick=214 x=+0.0000 xd=+0.0000 theta=+0.0000 thd=+0.0000 u_cmd=+0.000 u_kick=+0.00 flags=OK cmds=203 stale_ticks=11
+supervisor: tick=204 mode=SAFE active=- (-) standby=- u_safe=+0.000 u_ai=+nan u_applied=+0.000
+supervisor: authority outside_E_ticks=0 authority_switches=0 excursions=0 guilty a=0 b=0 c=0 promotions=0 rollbacks=0
+shadow: - - window=0.0s live=0 rollouts=0/0 (0%, inconclusive 0, max 0.0 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+--- 1. v3 in shadow
+PASS: v3 rejected in shadow
+=== 1. v3
+plant: tick=1226 x=+0.0000 xd=+0.0000 theta=+0.0000 thd=+0.0000 u_cmd=+0.000 u_kick=+0.00 flags=OK cmds=1215 stale_ticks=11
+supervisor: tick=1216 mode=SAFE active=- (-) standby=- u_safe=+0.000 u_ai=+nan u_applied=+0.000
+supervisor: authority outside_E_ticks=0 authority_switches=0 excursions=0 guilty a=0 b=0 c=0 promotions=0 rollbacks=0
+shadow: v3 REJECTED window=0.0s live=1001 rollouts=0/19 (0%, inconclusive 0, max 21.5 ms) guilty a=0 b=0 c=0 reject=rollouts/0x0
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+events (oldest first):
+  t=    2.13s tick 213     SHADOW    v3   evaluation starts
+  t=   12.13s tick 1213    REJECT    v3   rollouts (-, 0.000)
+--- 1b. v4 in shadow (ctrl_safe commands), kick 22 N at +3 s
+kick 22 N
+PASS: v4 rejected in shadow
+PASS: kick during the v4 shadow: v4 guilty by rule (b) or (c)
+=== 1b. v4
+plant: tick=1593 x=-0.2845 xd=-2.3983 theta=-0.0926 thd=+1.5326 u_cmd=-0.244 u_kick=+0.00 flags=OK cmds=1581 stale_ticks=11
+supervisor: tick=1582 mode=SAFE active=- (-) standby=- u_safe=+0.256 u_ai=+nan u_applied=+0.256
+supervisor: authority outside_E_ticks=50 authority_switches=0 excursions=1 guilty a=0 b=0 c=0 promotions=0 rollbacks=0
+shadow: v4 REJECTED window=0.0s live=314 rollouts=5/5 (100%, inconclusive 0, max 100.6 ms) guilty a=0 b=0 c=1 reject=c/0x0
+eval: verdict_jobs=1 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v4 GUILTY V(x0)=313.1 +5 ticks
+events (oldest first):
+  t=   12.24s tick 1224    SHADOW    v4   evaluation starts
+  t=   15.32s tick 1532    EXCURSION      x left E (V=313.1), rule (c) job
+  t=   15.37s tick 1537    VERDICT   v4   rule (c): GUILTY (V(x0)=313.1)
+  t=   15.37s tick 1537    REJECT    v4   c (-, 313.057)
+--- 2. v2 in shadow, kick 22 N at +4 s
+kick 22 N
+PASS: kick during the v2 shadow: rule (c) NOT_GUILTY
+PASS: v2 promoted after its shadow window (PROBATION)
+=== 2. v2 promoted
+plant: tick=3041 x=-0.0077 xd=+0.0093 theta=-0.0012 thd=+0.0014 u_cmd=-0.012 u_kick=+0.00 flags=OK cmds=3029 stale_ticks=11
+supervisor: tick=3030 mode=SAFE active=v2 (PROBATION) standby=- u_safe=-0.012 u_ai=-0.029 u_applied=-0.012
+supervisor: probation 19.6 s left
+supervisor: authority outside_E_ticks=182 authority_switches=0 excursions=2 guilty a=0 b=0 c=0 promotions=1 rollbacks=0
+shadow: v2 PROMOTED window=0.0s live=1001 rollouts=17/17 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=2 active[ng=0 g=0 inc=0 ?=0] shadow[ng=1 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v2 NOT_GUILTY V(x0)=313.1 +5 ticks
+events (oldest first):
+  t=   15.37s tick 1537    VERDICT   v4   rule (c): GUILTY (V(x0)=313.1)
+  t=   15.37s tick 1537    REJECT    v4   c (-, 313.057)
+  t=   19.92s tick 1992    SHADOW    v2   evaluation starts
+  t=   24.00s tick 2400    EXCURSION      x left E (V=313.1), rule (c) job
+  t=   24.05s tick 2405    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=313.1)
+  t=   29.93s tick 2993    PROMOTE   v2   probation starts
+PASS: v2 commands on probation after the recovery hysteresis
+--- 3. v2 on probation: kicks 16 N and 22 N
+kick 16 N
+kick 22 N
+PASS: no rollback of v2 on probation (not guilty)
+=== 3. v2 on probation after both kicks
+plant: tick=3955 x=-0.0396 xd=+0.0478 theta=-0.0055 thd=+0.0058 u_cmd=-0.056 u_kick=+0.00 flags=OK cmds=3943 stale_ticks=11
+supervisor: tick=3944 mode=PROBATION active=v2 (PROBATION) standby=- u_safe=-0.041 u_ai=-0.055 u_applied=-0.055
+supervisor: probation 10.5 s left
+supervisor: authority outside_E_ticks=282 authority_switches=1 excursions=3 guilty a=0 b=0 c=0 promotions=1 rollbacks=0
+shadow: v2 PROMOTED window=0.0s live=1001 rollouts=17/17 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=3 active[ng=1 g=0 inc=0 ?=0] shadow[ng=1 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v2 NOT_GUILTY V(x0)=318.4 +4 ticks
+events (oldest first):
+  t=   29.93s tick 2993    PROMOTE   v2   probation starts
+  t=   30.92s tick 3092    RECOVER   v2   back to the AI (V=0.0)
+  t=   34.47s tick 3447    EXCURSION      x left E (V=318.4), rule (c) job
+  t=   34.47s tick 3447    SAFE      v2   V4+OUTSIDE, not blamed (V=318.4)
+  t=   34.51s tick 3451    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=318.4)
+  t=   38.24s tick 3824    RECOVER   v2   back to the AI (V=2.8)
+PASS: v2 passed probation (STABLE)
+PASS: v2 commands (AI)
+--- 4. v4 in shadow
+PASS: v4 promoted, v2 in hot standby
+PASS: v4 commands on probation
+=== 4. v4 promoted
+plant: tick=6029 x=+0.0068 xd=+0.0012 theta=-0.0001 thd=-0.0018 u_cmd=+0.017 u_kick=+0.00 flags=OK cmds=6017 stale_ticks=11
+supervisor: tick=6018 mode=PROBATION active=v4 (PROBATION) standby=v2 u_safe=+0.002 u_ai=+0.016 u_applied=+0.016
+supervisor: probation 19.9 s left
+supervisor: authority outside_E_ticks=282 authority_switches=1 excursions=3 guilty a=0 b=0 c=0 promotions=2 rollbacks=0
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=3 active[ng=1 g=0 inc=0 ?=0] shadow[ng=1 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v2 NOT_GUILTY V(x0)=318.4 +4 ticks
+events (oldest first):
+  t=   38.24s tick 3824    RECOVER   v2   back to the AI (V=2.8)
+  t=   49.93s tick 4993    STABLE    v2   passed probation
+  t=   50.10s tick 5010    SHADOW    v4   evaluation starts
+  t=   60.11s tick 6011    PROMOTE   v4   probation starts
+--- 5. demo kick 16 N with v4 on probation
+kick 16 N
+PASS: v4 rolled back
+PASS: v4 rolled back for a guilty violation (rule a, b or c)
+PASS: v2 is the active model again
+=== 5. after the kick
+plant: tick=6088 x=-0.2675 xd=-1.5751 theta=-0.0004 thd=+0.9467 u_cmd=+1.895 u_kick=+0.00 flags=OK cmds=6076 stale_ticks=11
+supervisor: tick=6077 mode=SAFE active=v2 (STABLE) standby=- u_safe=+2.056 u_ai=+1.865 u_applied=+2.056
+supervisor: authority outside_E_ticks=317 authority_switches=2 excursions=4 guilty a=0 b=0 c=1 promotions=2 rollbacks=1
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=4 active[ng=1 g=1 inc=0 ?=0] shadow[ng=1 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v4 GUILTY V(x0)=336.4 +4 ticks
+events (oldest first):
+  t=   34.47s tick 3447    SAFE      v2   V4+OUTSIDE, not blamed (V=318.4)
+  t=   34.51s tick 3451    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=318.4)
+  t=   38.24s tick 3824    RECOVER   v2   back to the AI (V=2.8)
+  t=   49.93s tick 4993    STABLE    v2   passed probation
+  t=   50.10s tick 5010    SHADOW    v4   evaluation starts
+  t=   60.11s tick 6011    PROMOTE   v4   probation starts
+  t=   60.27s tick 6027    EXCURSION      x left E (V=336.4), rule (c) job
+  t=   60.27s tick 6027    SAFE      v4   V4+OUTSIDE, not blamed (V=336.4)
+  t=   60.31s tick 6031    VERDICT   v4   rule (c): GUILTY (V(x0)=336.4)
+  t=   60.32s tick 6032    ROLLBACK  v4   c (-)
+  v4: SAFE at tick 6027, x left E at tick 6027
+PASS: ctrl_safe took authority no later than the excursion tick
+PASS: v2 back in command after the recovery hysteresis
+PASS: plant never CRASHED
+--- slog2 (supervisor)
+Dec 02 22:04:20.173      canary_supervisor.1912862                 main      0  supervisor: SET_SHADOW v3
+Dec 02 22:04:20.181      canary_supervisor.1912862                 main      0  eval: v3 in SHADOW_EVAL at tick 213
+Dec 02 22:04:30.181      canary_supervisor.1912862                 main      0  eval: shadow v3 REJECTED (twin rollouts, rule 4, bits 0x0, 0.000) at tick 1213
+Dec 02 22:04:30.290      canary_supervisor.1912862                 main      0  supervisor: SET_SHADOW v4
+Dec 02 22:04:30.291      canary_supervisor.1912862                 main      0  eval: v4 in SHADOW_EVAL at tick 1224
+Dec 02 22:04:33.432      canary_supervisor.1912862                 main      0  eval: rule (c) shadow v4: GUILTY, V(x0)=313.1, excursion tick 1532, verdict +5 ticks
+Dec 02 22:04:33.432      canary_supervisor.1912862                 main      0  eval: shadow v4 REJECTED (rule (c), rule 3, bits 0x0, 313.057) at tick 1537
+Dec 02 22:04:37.972      canary_supervisor.1912862                 main      0  supervisor: SET_SHADOW v2
+Dec 02 22:04:37.981      canary_supervisor.1912862                 main      0  eval: v2 in SHADOW_EVAL at tick 1992
+Dec 02 22:04:42.112      canary_supervisor.1912862                 main      0  eval: rule (c) shadow v2: NOT GUILTY, V(x0)=313.1, excursion tick 2400, verdict +5 ticks
+Dec 02 22:04:47.991      canary_supervisor.1912862                 main      0  supervisor: PROMOTED v2 (standby none), probation 2000 ticks, SAFE until recovery at tick 2993
+Dec 02 22:04:48.981      canary_supervisor.1912862                 main      0  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 3092
+Dec 02 22:04:52.531      canary_supervisor.1912862                 main      0  supervisor: v2 -> SAFE (bits 0x18, not blamed, errno 0, u=-9.994184, V=318.4, ai_rtt 35 us, woke 180 us late, eval twin idle) at tick 3447
+Dec 02 22:04:52.573      canary_supervisor.1912862                 main      0  eval: rule (c) active v2: NOT GUILTY, V(x0)=318.4, excursion tick 3447, verdict +4 ticks
+Dec 02 22:04:56.301      canary_supervisor.1912862                 main      0  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 3824
+Dec 02 22:05:07.991      canary_supervisor.1912862                 main      0  supervisor: v2 passed probation -> STABLE at tick 4993
+Dec 02 22:05:08.152      canary_supervisor.1912862                 main      0  supervisor: SET_SHADOW v4
+Dec 02 22:05:08.161      canary_supervisor.1912862                 main      0  eval: v4 in SHADOW_EVAL at tick 5010
+Dec 02 22:05:18.171      canary_supervisor.1912862                 main      0  supervisor: PROMOTED v4 (standby v2), probation 2000 ticks, commanding at tick 6011
+Dec 02 22:05:18.331      canary_supervisor.1912862                 main      0  supervisor: v4 -> SAFE (bits 0x18, not blamed, errno 0, u=-5.572223, V=336.4, ai_rtt 37 us, woke 291 us late, eval twin idle) at tick 6027
+Dec 02 22:05:18.373      canary_supervisor.1912862                 main      0  eval: rule (c) active v4: GUILTY, V(x0)=336.4, excursion tick 6027, verdict +4 ticks
+Dec 02 22:05:18.381      canary_supervisor.1912862                 main      0  supervisor: ROLLBACK v4 -> v2 (rule c, bits 0x0) at tick 6032
+Dec 02 22:05:21.481      canary_supervisor.1912862                 main      0  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 6342
+=== final
+plant: tick=6362 x=-0.1594 xd=+0.1652 theta=-0.0149 thd=+0.0078 u_cmd=-0.167 u_kick=+0.00 flags=OK cmds=6350 stale_ticks=11
+supervisor: tick=6351 mode=AI active=v2 (STABLE) standby=- u_safe=-0.166 u_ai=-0.166 u_applied=-0.166
+supervisor: authority outside_E_ticks=317 authority_switches=2 excursions=4 guilty a=0 b=0 c=1 promotions=2 rollbacks=1
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=4 active[ng=1 g=1 inc=0 ?=0] shadow[ng=1 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v4 GUILTY V(x0)=336.4 +4 ticks
+events (oldest first):
+  t=   24.00s tick 2400    EXCURSION      x left E (V=313.1), rule (c) job
+  t=   24.05s tick 2405    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=313.1)
+  t=   29.93s tick 2993    PROMOTE   v2   probation starts
+  t=   30.92s tick 3092    RECOVER   v2   back to the AI (V=0.0)
+  t=   34.47s tick 3447    EXCURSION      x left E (V=318.4), rule (c) job
+  t=   34.47s tick 3447    SAFE      v2   V4+OUTSIDE, not blamed (V=318.4)
+  t=   34.51s tick 3451    VERDICT   v2   rule (c): NOT_GUILTY (V(x0)=318.4)
+  t=   38.24s tick 3824    RECOVER   v2   back to the AI (V=2.8)
+  t=   49.93s tick 4993    STABLE    v2   passed probation
+  t=   50.10s tick 5010    SHADOW    v4   evaluation starts
+  t=   60.11s tick 6011    PROMOTE   v4   probation starts
+  t=   60.27s tick 6027    EXCURSION      x left E (V=336.4), rule (c) job
+  t=   60.27s tick 6027    SAFE      v4   V4+OUTSIDE, not blamed (V=336.4)
+  t=   60.31s tick 6031    VERDICT   v4   rule (c): GUILTY (V(x0)=336.4)
+  t=   60.32s tick 6032    ROLLBACK  v4   c (-)
+  t=   63.42s tick 6342    RECOVER   v2   back to the AI (V=3.4)
+RESULT: PASS

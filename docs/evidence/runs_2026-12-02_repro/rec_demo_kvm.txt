@@ -1,0 +1,4 @@
+deploy v3
+deploy v4
+kick
+recorded 1869 datagrams in /data/canary/log/repro_demo.log (status in /data/canary/log/repro_demo.log.status)

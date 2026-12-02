@@ -1,0 +1,27 @@
+=== demo run 1/1
+PASS: start: v2 in command
+PASS: v3 rejected in shadow
+PASS: v2 kept command while v3 was evaluated
+PASS: v4 rejected in shadow after the kick
+PASS: v4 guilty by rule (b) or (c)
+PASS: v2 back in command
+PASS: v4 promoted (probation)
+PASS: v4 rolled back
+PASS: rollback by rule (b) or (c)
+PASS: v2 back in command after the rollback
+PASS: hang: ctrl_safe in command
+PASS: hang: u_safe applied in the detection tick
+PASS: hang: killed, restarted by HAM, v2 back
+PASS: hang: new instance (9707552 -> 13004832)
+PASS: kill -9: restarted by HAM, v2 back
+PASS: kill -9: new instance (13004832 -> 13180951)
+PASS: open_actuator refused
+PASS: v2 still in command
+PASS: the pendulum never went CRASHED
+PASS: an event dump was written (/data/canary/bb/latest.bin)
+PASS
+PASS: black box dump verifies (chain OK: every record matches its hash and links to its predecessor anchors OK: 14 external anchor(s) inside the dump match )
+PASS: a changed byte is detected (CHAIN BROKEN: record seq 18869 (index 749, offset 191856): content does not match its hash (altered))
+run 1: PASS
+1/1 runs passed
+DEMO: PASS
