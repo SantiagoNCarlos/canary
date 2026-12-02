@@ -1,0 +1,18 @@
+traced cycle 1: platform_faults=0 wake_late_max=635us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 2: platform_faults=0 wake_late_max=507us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 3: platform_faults=0 wake_late_max=509us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 4: platform_faults=0 wake_late_max=590us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 5: platform_faults=0 wake_late_max=877us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 6: platform_faults=0 wake_late_max=536us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 7: platform_faults=0 wake_late_max=713us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+traced cycle 8: platform_faults=0 wake_late_max=729us ticks>=2ms=0 secpolgenerate_saw_the_spawns=no
+TOTAL traced 8 cycles: platform_faults=0 ticks>=2ms=0 worst_wake_late=877us cycles_seen_by_secpolgenerate=0
+plain cycle 1: platform_faults=0 wake_late_max=1559us ticks>=2ms=0 secpolgenerate_saw_the_spawns=yes
+plain cycle 2: platform_faults=1 wake_late_max=5218us ticks>=2ms=2 secpolgenerate_saw_the_spawns=yes
+plain cycle 3: platform_faults=1 wake_late_max=10790us ticks>=2ms=1 secpolgenerate_saw_the_spawns=yes
+plain cycle 4: platform_faults=0 wake_late_max=685us ticks>=2ms=0 secpolgenerate_saw_the_spawns=yes
+plain cycle 5: platform_faults=0 wake_late_max=669us ticks>=2ms=0 secpolgenerate_saw_the_spawns=yes
+plain cycle 6: platform_faults=0 wake_late_max=716us ticks>=2ms=0 secpolgenerate_saw_the_spawns=yes
+plain cycle 7: platform_faults=0 wake_late_max=612us ticks>=2ms=0 secpolgenerate_saw_the_spawns=yes
+plain cycle 8: platform_faults=1 wake_late_max=9389us ticks>=2ms=1 secpolgenerate_saw_the_spawns=yes
+TOTAL plain 8 cycles: platform_faults=3 ticks>=2ms=4 worst_wake_late=10790us cycles_seen_by_secpolgenerate=8

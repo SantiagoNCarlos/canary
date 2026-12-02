@@ -1,0 +1,18 @@
+plain cycle 1: platform_faults=0 wake_late_max=606us ticks>=2ms=0
+plain cycle 2: platform_faults=1 wake_late_max=8966us ticks>=2ms=1
+plain cycle 3: platform_faults=1 wake_late_max=5757us ticks>=2ms=1
+plain cycle 4: platform_faults=0 wake_late_max=819us ticks>=2ms=0
+plain cycle 5: platform_faults=1 wake_late_max=3343us ticks>=2ms=1
+plain cycle 6: platform_faults=0 wake_late_max=482us ticks>=2ms=0
+plain cycle 7: platform_faults=2 wake_late_max=9303us ticks>=2ms=2
+plain cycle 8: platform_faults=1 wake_late_max=8626us ticks>=2ms=1
+TOTAL plain 8 cycles: platform_faults=6 ticks>=2ms=6 worst_wake_late=9303us secpolgenerate_entries_for_canary_ai_t=0
+traced cycle 1: platform_faults=0 wake_late_max=638us ticks>=2ms=0
+traced cycle 2: platform_faults=0 wake_late_max=460us ticks>=2ms=0
+traced cycle 3: platform_faults=0 wake_late_max=553us ticks>=2ms=0
+traced cycle 4: platform_faults=0 wake_late_max=780us ticks>=2ms=0
+traced cycle 5: platform_faults=0 wake_late_max=757us ticks>=2ms=0
+traced cycle 6: platform_faults=0 wake_late_max=619us ticks>=2ms=0
+traced cycle 7: platform_faults=0 wake_late_max=558us ticks>=2ms=0
+traced cycle 8: platform_faults=0 wake_late_max=1317us ticks>=2ms=0
+TOTAL traced 8 cycles: platform_faults=0 ticks>=2ms=0 worst_wake_late=1317us secpolgenerate_entries_for_canary_ai_t=0
