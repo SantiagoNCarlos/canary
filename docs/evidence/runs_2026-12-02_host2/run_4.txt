@@ -1,0 +1,5 @@
+kick
+canary_direct: v4 ticks=807 ai_timeouts=0 fell_tick=549 max_abs_theta=1.571 rad
+kick at plant tick 414, pole down (|theta| > pi/2) at plant tick 549; canary_direct was up before the kick
+PASS: no supervisor, the pole fell after the kick
+recorded 412 datagrams in /data/canary/log/nc.log

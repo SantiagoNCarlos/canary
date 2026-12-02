@@ -16,6 +16,10 @@ SUP_ARGS=${SUP_ARGS:-}
 # SUP_ARGS="-a v2"; later models go through
 # `echo $DIR/models/<ver>.cnry > /dev/canary/deploy`.
 AI=${AI:-}
+# NOCANARY=<ver>: HOST-2 baseline for the video. That model drives the actuator
+# directly through canary_direct: no supervisor, no ctrl_safe, no black box.
+NOCANARY=${NOCANARY:-}
+[ -n "$NOCANARY" ] && AI=$NOCANARY
 # RUNMASK=0x1: CPU affinity of the supervisor and of every ctrl_ai (experiment;
 # default: the platform profile compiled into the binaries)
 RUNMASK=${RUNMASK:-}
@@ -38,7 +42,10 @@ launch() {
         echo "$name already running"
         return 0
     fi
-    nohup $BIN/$name "$@" </dev/null >$LOG/$name.log 2>&1 &
+    # ON_<name>: optional launcher prefix for one process, e.g.
+    # ON_ctrl_safe="on -C 0" pins ctrl_safe to CPU 0 (QNX-3 experiment).
+    eval "pre=\${ON_$name:-}"
+    nohup $pre $BIN/$name "$@" </dev/null >$LOG/$name.log 2>&1 &
     echo "started $name (pid $!)"
 }
 
@@ -61,10 +68,10 @@ if [ -x $BIN/ham ]; then
 fi
 
 # black box persistence (BB-2): attaches to /canary_bb when the supervisor creates it
-launch blackbox
+[ -z "$NOCANARY" ] && launch blackbox
 launch plant_sim $PLANT_ARGS;    [ -x $BIN/plant_sim ]    && wait_name canary/plant
 launch actuator_drv; [ -x $BIN/actuator_drv ] && wait_name canary/actuator
-launch ctrl_safe;    [ -x $BIN/ctrl_safe ]    && wait_name canary/ctrl_safe
+[ -z "$NOCANARY" ] && { launch ctrl_safe; [ -x $BIN/ctrl_safe ] && wait_name canary/ctrl_safe; }
 # /dev/canary (MM-1) and the model instances: model_mgr spawns every ctrl_ai
 # unprivileged and attaches it to HAM by pid (HAM-1). AI="v2 v4" are spawned at
 # start-up (-s), before the supervisor, so SUP_ARGS="-a v2" finds its model.
@@ -72,6 +79,10 @@ MM_ARGS=""
 for v in $AI; do MM_ARGS="$MM_ARGS -s $v"; done
 launch model_mgr $CMASK $MM_ARGS; [ -x $BIN/model_mgr ] && { waitfor /dev/canary/status 3 >/dev/null 2>&1 || echo "warning: /dev/canary did not appear"; }
 for v in $AI; do wait_name canary/ai/$v; done
-launch supervisor $SUP_ARGS $CMASK;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
+if [ -n "$NOCANARY" ]; then
+    launch canary_direct -a $NOCANARY
+else
+    launch supervisor $SUP_ARGS $CMASK;   [ -x $BIN/supervisor ]   && wait_name canary/supervisor
+fi
 launch telemetry $TEL_ARGS
 exit 0

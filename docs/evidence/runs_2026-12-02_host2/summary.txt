@@ -1,0 +1,5 @@
+run 1: kick at plant tick 413, CRASHED first seen at plant tick 550 (1370 ms after the kick)
+run 2: kick at plant tick 414, CRASHED first seen at plant tick 550 (1360 ms after the kick)
+run 3: kick at plant tick 413, CRASHED first seen at plant tick 545 (1320 ms after the kick)
+run 4: kick at plant tick 414, CRASHED first seen at plant tick 550 (1360 ms after the kick)
+run 5: kick at plant tick 414, CRASHED first seen at plant tick 550 (1360 ms after the kick)
