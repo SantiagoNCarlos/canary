@@ -4,7 +4,8 @@
 # passed, the rule that caught v4 on probation, blamed V1, platform faults,
 # AI replies slower than 1/2 ms and timeouts. Output in build/exp/<label>/
 # (run_N.txt, stat_N.txt, summary.txt). The target must already have the
-# build under test deployed (make deploy).
+# build under test deployed (make deploy; checked, else nothing runs). Run 1
+# is the smoke run; fail-fast: see batch_stop in qnx_env.sh (MAX_FAIL).
 #   e.g. scripts/sup56_batch.sh before 20 ; scripts/sup56_batch.sh after 20
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
@@ -14,7 +15,9 @@ label="$1"; runs="${2:-20}"; extra="${3:-}"
 out="build/exp/$label"
 mkdir -p "$out"
 require_target
+require_deployed
 : > "$out/summary.txt"
+nfail=0
 for i in $(seq 1 "$runs"); do
     qssh 300 "$extra DEPLOY=1 STATFILE=/tmp/sup56_stat.txt sh $CANARY_DIR/scripts/test_sup56.sh" > "$out/run_$i.txt" 2>&1
     qscp 30 "$CANARY_TARGET:/tmp/sup56_stat.txt" "$out/stat_$i.txt" 2>/dev/null || : > "$out/stat_$i.txt"
@@ -38,6 +41,8 @@ print(f"run {i}: {ok}/{n} {res} v4_rule={','.join(f'{a}({b})' for a, b in rb) or
       f"replies={tot}{' FAIL: ' + fails if fails else ''}")
 EOF
     tail -1 "$out/summary.txt"
+    tail -1 "$out/summary.txt" | awk '{exit $4 == "PASS"}' && nfail=$((nfail + 1))
+    if batch_stop "$i" "$nfail"; then echo "BATCH STOPPED after run $i" >> "$out/summary.txt"; break; fi
 done
 python3 - "$out" <<'EOF' | tee -a "$out/summary.txt"
 import re, sys

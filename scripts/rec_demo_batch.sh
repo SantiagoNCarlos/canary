@@ -5,18 +5,23 @@
 # telemetry, blamed V1 and platform faults. Output in build/exp/<label>/.
 #   e.g. CANARY_TARGET=qnx-kvm scripts/rec_demo_batch.sh kvm_rd 10
 # RD_ARGS is passed to rec_demo.sh before the output file (e.g. RD_ARGS=--warmup).
+# A run passes if v4 is rolled back by rule RD_RULE (default c), every event
+# reached the telemetry and no V1 was blamed. The build must be deployed
+# (checked). Run 1 is the smoke run; fail-fast: batch_stop in qnx_env.sh.
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/qnx_env.sh
 require_target
+require_deployed
 out=build/exp/$1; mkdir -p $out; : > $out/summary.txt
+nfail=0
 for i in $(seq 1 ${2:-10}); do
   qssh 300 "sh /data/canary/scripts/rec_demo.sh ${RD_ARGS:-} /data/canary/log/rd.log" > $out/run_$i.txt 2>&1
   qscp 60 $CANARY_TARGET:/data/canary/log/rd.log $out/rd_$i.log; qscp 30 $CANARY_TARGET:/data/canary/log/rd.log.status $out/rd_$i.status
   python3 - $out $i >> $out/summary.txt <<'PY'
-import sys, re, collections
+import os, sys, re, collections
 sys.path.insert(0, "host/dashboard")
 import dashboard as D
 d, i = sys.argv[1], sys.argv[2]
@@ -39,9 +44,16 @@ last = [l for l in lines if l.startswith("CNRY3") and " evn=" in l][-1]
 evn = int(re.search(r"evn=(\d+)", last).group(1))
 v1 = re.search(r"v1_blamed=(\d+)", st)
 pf = re.search(r"platform_faults=(\d+)", st)
-print(f"run {i}: v4 rollback {sorted(rb)} guilty a/b/c={g.groups() if g else '?'} "
+# a run passes when v4 is rolled back by the expected rule (RD_RULE, default
+# c), every event reached the recorded telemetry, and no V1 was blamed
+want = os.environ.get("RD_RULE", "c")
+ok = (any(r[1] == "v4" and r[2] == want for r in rb) and len(evs) == evn
+      and v1 is not None and v1.group(1) == "0")
+print(f"run {i}: {'PASS' if ok else 'FAIL'} v4 rollback {sorted(rb)} guilty a/b/c={g.groups() if g else '?'} "
       f"dashboard events {len(evs)}/{evn} sent; v1_blamed={v1.group(1) if v1 else '?'} pf={pf.group(1) if pf else '?'} "
       f"datagrams {len(lines)}")
 PY
   tail -1 $out/summary.txt
+  tail -1 $out/summary.txt | awk '{exit $3 == "PASS"}' && nfail=$((nfail + 1))
+  if batch_stop "$i" "$nfail"; then echo "BATCH STOPPED after run $i" >> $out/summary.txt; break; fi
 done

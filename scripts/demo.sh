@@ -11,6 +11,7 @@ set -uo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."
 require_target
+require_deployed
 N="${N:-1}"
 PY="${PY:-python3}"
 out=build/demo; mkdir -p "$out"
@@ -44,6 +45,7 @@ for i in $(seq 1 "$N"); do
         echo "FAIL: no black box dump to verify"; run_ok=0
     fi
     if [ $run_ok = 1 ]; then echo "run $i: PASS"; ok=$((ok + 1)); else echo "run $i: FAIL"; fi
+    if batch_stop "$i" $((i - ok)); then N=$i; break; fi   # smoke run and fail-fast (qnx_env.sh)
 done
 echo "$ok/$N runs passed"
 if [ "$ok" = "$N" ]; then echo "DEMO: PASS"; exit 0; fi
