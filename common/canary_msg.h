@@ -32,6 +32,8 @@
 #define CANARY_FAULT_RT_SPIKE    2
 #define CANARY_FAULT_RT_SLOW     3
 #define CANARY_FAULT_SPIKE_N     8.0  /* added to every answer: breaks the rate limit (V3) */
+/* largest kick force accepted, N (model_mgr's /dev/canary/kick and plant_sim) */
+#define CANARY_KICK_F_MAX 1000.0
 #define CANARY_FAULT_SLOW_MAX_MS 1000
 
 /* Shared memory objects (shm_open). */

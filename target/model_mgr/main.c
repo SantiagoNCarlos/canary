@@ -53,6 +53,7 @@
 #include <sched.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -283,19 +284,32 @@ static int spawn_instance(const char *model, const char *ver, int prio, pid_t *o
     snprintf(mask_s, sizeof mask_s, "0x%llx", (unsigned long long)g_runmask);
     char *argv[] = {bin, "-m", (char *)model, "-n", (char *)ver, "-p", prio_s, "-c", mask_s, NULL};
 
-    int logfd = open(logp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    /* review R19: no symlink in the log directory can redirect this root open */
+    int logfd = open(logp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
     if (logfd == -1) return errno;
     posix_spawnattr_t a;
     posix_spawn_file_actions_t fa;
-    posix_spawnattr_init(&a);
+    int ae = posix_spawnattr_init(&a);
+    if (ae) {
+        close(logfd);
+        return ae;
+    }
     struct sched_param sp = {.sched_priority = prio};
-    posix_spawnattr_setschedpolicy(&a, SCHED_FIFO);
-    posix_spawnattr_setschedparam(&a, &sp);
-    posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM);
-    posix_spawnattr_setcred(&a, CANARY_ISO_AI_UID, CANARY_ISO_AI_GID);
     uint32_t xf = 0;
-    posix_spawnattr_getxflags(&a, &xf);
-    posix_spawnattr_setxflags(&a, xf | POSIX_SPAWN_SETCRED);
+    /* review R19: the credentials and the priority are part of the isolation:
+     * any attribute that cannot be set means no spawn (fail closed) */
+    if (!ae) ae = posix_spawnattr_setschedpolicy(&a, SCHED_FIFO);
+    if (!ae) ae = posix_spawnattr_setschedparam(&a, &sp);
+    if (!ae) ae = posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_SETSCHEDPARAM);
+    if (!ae) ae = posix_spawnattr_setcred(&a, CANARY_ISO_AI_UID, CANARY_ISO_AI_GID);
+    if (!ae) ae = posix_spawnattr_getxflags(&a, &xf);
+    if (!ae) ae = posix_spawnattr_setxflags(&a, xf | POSIX_SPAWN_SETCRED);
+    if (ae) {
+        LOGE("model_mgr: %s: spawn attributes: %s: not spawned", ver, strerror(ae));
+        posix_spawnattr_destroy(&a);
+        close(logfd);
+        return ae;
+    }
     if (secpol_posix_spawnattr_settypeid(NULL, &a, CANARY_AI_SECTYPE, SECPOL_TYPE_NAME) == -1) {
         int e = errno ? errno : EPERM;
         LOGE("model_mgr: %s: cannot set security type %s (%s): not spawned", ver, CANARY_AI_SECTYPE, strerror(e));
@@ -340,6 +354,29 @@ static int wait_name(const char *ver, int ms)
 }
 
 /*
+ * Review R1: an AI instance can hold a REPLY-blocked client for ever (its own
+ * channel with _NTO_CHF_UNBLOCK defeats TimerTimeout). This thread is the
+ * resource manager: while it waits on an instance it says which one, and the
+ * hang killer thread kills an instance that holds it past MM_AI_WDOG_NS.
+ */
+#define MM_AI_WDOG_NS 1000000000ull
+static char g_wd_ver[CANARY_VER_LEN];
+static _Atomic int g_wd_on;
+static _Atomic uint64_t g_wd_since;
+
+static void wd_enter(const char *ver)
+{
+    snprintf(g_wd_ver, sizeof g_wd_ver, "%s", ver);
+    atomic_store(&g_wd_since, rt_now_ns());
+    atomic_store(&g_wd_on, 1);
+}
+
+static void wd_leave(void)
+{
+    atomic_store(&g_wd_on, 0);
+}
+
+/*
  * Warm-up before the shadow starts: a freshly spawned instance answers its
  * first requests late (cold start, HAM attach in the serving thread). With V1
  * blamed at once (timing.v1_blame_ticks = 1) that would reject a good model in
@@ -359,7 +396,9 @@ static int warm_up(const char *ver, int *tries_out)
     while (ok < WARM_OK && rt_now_ns() < t_end) {
         canary_ctrl_req_t req = {CANARY_MSG_CTRL_REQ, CANARY_CTRL_F_TWIN, (uint32_t)++tries, {0, 0, 0, 0}};
         canary_ctrl_rep_t rep;
+        wd_enter(ver);
         long r = ipc_send_deadline(coid, &req, sizeof req, &rep, sizeof rep, CANARY_TIMING_D_AI_NS);
+        wd_leave();
         ok = (r != -1 && rep.status == 0 && rep.seq == req.seq) ? ok + 1 : 0;
         usleep(10000);
     }
@@ -388,10 +427,42 @@ static int raise_instance(pid_t pid)
     return n > 0 ? 0 : ESRCH;
 }
 
+/* Review R11: a deploy that fails after spawning its instance does not leave
+ * it running (HAM would also keep restarting it). A reused instance (spawned
+ * = -1) belongs to an earlier deploy and is left alone. */
+static void abandon_instance(const char *ver, pid_t spawned)
+{
+    if (spawned <= 0) return;
+    pthread_mutex_lock(&g_mm_lock);
+    ham_ext_detach(ver);
+    pthread_mutex_unlock(&g_mm_lock);
+    if (kill(spawned, SIGKILL) == -1 && errno != ESRCH) {
+        LOGW("model_mgr: %s: kill of the abandoned instance (pid %d): %s", ver, (int)spawned, strerror(errno));
+    }
+}
+
 static int do_deploy(char *arg)
 {
     char path[PATH_MAX];
     if (realpath(arg, path) == NULL) return errno;
+    /* Review R8: only models in <dir>/models, owned by root and writable by
+     * root only. HAM restarts an instance from the same path with no shadow
+     * and no probation, so the file must not be replaceable by anyone else
+     * (the AI's own uid included) after it was evaluated. */
+    char mdir[PATH_MAX + 8], mreal[PATH_MAX];
+    snprintf(mdir, sizeof mdir, "%s/models", g_dir);
+    if (realpath(mdir, mreal) == NULL) return errno;
+    size_t ml = strlen(mreal);
+    if (strncmp(path, mreal, ml) != 0 || path[ml] != '/' || strchr(path + ml + 1, '/') != NULL) {
+        LOGW("model_mgr: deploy of %s refused: models are deployed from %s only", path, mreal);
+        return EACCES;
+    }
+    struct stat mst;
+    if (stat(path, &mst) == -1) return errno;
+    if (mst.st_uid != 0 || (mst.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+        LOGW("model_mgr: deploy of %s refused: not owned by root or writable by others", path);
+        return EACCES;
+    }
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
     size_t bl = strlen(base);
@@ -433,6 +504,7 @@ static int do_deploy(char *arg)
     e = warm_up(ver, &tries);
     if (e) {
         LOGE("model_mgr: %s did not answer %d requests in a row within D_ai (%d tries)", ver, WARM_OK, tries);
+        abandon_instance(ver, spawned);
         return e;
     }
     LOGI("model_mgr: %s warm: %d consecutive on-time replies after %d requests", ver, WARM_OK, tries);
@@ -440,6 +512,7 @@ static int do_deploy(char *arg)
         e = raise_instance(spawned);
         if (e) {
             LOGE("model_mgr: raising %s (pid %d) to prio %d: %s", ver, (int)spawned, CANARY_PRIO_CTRL_AI, strerror(e));
+            abandon_instance(ver, spawned);
             return e;
         }
         LOGI("model_mgr: %s raised from prio %d to %d for its shadow", ver, CANARY_PRIO_CTRL_AI_LOAD, CANARY_PRIO_CTRL_AI);
@@ -447,6 +520,7 @@ static int do_deploy(char *arg)
     e = ipc_sup_cmd(CANARY_SUP_CMD_SET_SHADOW, ver);
     if (e) {
         LOGE("model_mgr: SET_SHADOW %s: %s", ver, strerror(e));
+        abandon_instance(ver, spawned);
         return e;
     }
     LOGI("model_mgr: deployed %s -> shadow", path);
@@ -457,7 +531,7 @@ static int do_kick(char *arg)
 {
     char *end;
     double f = strtod(arg, &end);
-    if (end == arg || !(f > -1000.0 && f < 1000.0)) return EINVAL;
+    if (end == arg || !(f > -CANARY_KICK_F_MAX && f < CANARY_KICK_F_MAX)) return EINVAL;
     long ms = strtol(end, NULL, 10);
     if (ms <= 0) ms = CANARY_DEMO_KICK_MS;
     if (ms > 5000) return EINVAL;
@@ -520,10 +594,15 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     if (status != EOK) return status;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
     size_t nbytes = _IO_WRITE_GET_NBYTES(msg);
-    if (nbytes > (size_t)ctp->info.srcmsglen - (size_t)ctp->offset - sizeof(io_write_t)) return EBADMSG;
+    /* review R15: no unsigned underflow, and only the bytes really received */
+    if ((size_t)ctp->info.srcmsglen < (size_t)ctp->offset + sizeof(io_write_t) ||
+        nbytes > (size_t)ctp->info.srcmsglen - (size_t)ctp->offset - sizeof(io_write_t))
+        return EBADMSG;
     char buf[PATH_MAX + 32];
     if (nbytes >= sizeof buf) return E2BIG;
-    if (resmgr_msgget(ctp, buf, nbytes, sizeof(msg->i)) == -1) return errno;
+    ssize_t got = resmgr_msgget(ctp, buf, nbytes, sizeof(msg->i));
+    if (got == -1) return errno;
+    if ((size_t)got != nbytes) return EBADMSG;
     buf[nbytes] = '\0';
     trim(buf);
 
@@ -550,6 +629,38 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
  * sees the death and restarts the instance; the supervisor reconnects.
  */
 static uint64_t g_kills;
+static int find_pids(const char *ver, pid_t *out, int max);
+static int is_ctrl_ai(pid_t pid);
+
+/* SIGKILL every ctrl_ai serving <ver> (found from /proc, no message to it) */
+static void kill_ver(const char *ver, const char *why)
+{
+    pid_t pids[8];
+    int n = find_pids(ver, pids, 8);
+    if (n == 0) LOGW("model_mgr: %s %s, but no ctrl_ai serves it", ver, why);
+    for (int i = 0; i < n; i++) {
+        if (!is_ctrl_ai(pids[i])) continue;
+        int r = kill(pids[i], SIGKILL);
+        g_kills++;
+        LOGW("model_mgr: %s (pid %d) %s: SIGKILL %s (kill #%llu)", ver, (int)pids[i], why, r == 0 ? "sent" : strerror(errno),
+             (unsigned long long)g_kills);
+    }
+}
+
+/* review R1: the resource manager thread held by an instance */
+static void wd_check(void)
+{
+    static uint64_t last;
+    if (!atomic_load(&g_wd_on)) return;
+    const uint64_t now = rt_now_ns(), since = atomic_load(&g_wd_since);
+    if (now < since || now - since < MM_AI_WDOG_NS) return;
+    if (last != 0 && now - last < MM_AI_WDOG_NS) return;
+    last = now;
+    char ver[CANARY_VER_LEN];
+    memcpy(ver, g_wd_ver, sizeof ver);
+    ver[sizeof ver - 1] = '\0';
+    kill_ver(ver, "holds model_mgr's resource manager (review R1)");
+}
 
 static int is_ctrl_ai(pid_t pid)
 {
@@ -688,6 +799,7 @@ static void *hang_killer(void *arg)
     const canary_shm_t *ss = NULL;
     for (;;) {
         usleep(CANARY_HAM_HANG_POLL_MS * 1000);
+        wd_check();
         if (ss == NULL) ss = ipc_shm_open_ro(CANARY_SHM_SUP);
         if (!ss) continue;
         canary_sup_metrics_t m;
@@ -702,7 +814,14 @@ static void *hang_killer(void *arg)
         if (m.hang_seq == seen) continue;
         seen = m.hang_seq;
         pid_t pid = (pid_t)m.hang_pid;
-        if (pid <= 0 || !is_ctrl_ai(pid)) {
+        if (pid <= 0) { /* the supervisor does not know the pid yet (review R1): find it from the version */
+            char hv[CANARY_VER_LEN];
+            memcpy(hv, m.hang_ver, sizeof hv);
+            hv[sizeof hv - 1] = '\0';
+            if (valid_ver(hv)) kill_ver(hv, "hung (kill request by version)");
+            continue;
+        }
+        if (!is_ctrl_ai(pid)) {
             LOGW("model_mgr: kill request #%llu for %s: pid %d is not a ctrl_ai, ignored", (unsigned long long)seen,
                  m.hang_ver, (int)pid);
             fprintf(stderr, "model_mgr: kill request for pid %d ignored (not a ctrl_ai)\n", (int)pid);
