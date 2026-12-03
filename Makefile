@@ -6,6 +6,7 @@
 #   make models        train the demo models into build/models/*.cnry
 #   make kick-sweep    calibrate the demo kick (writes params.json demo.kick_*)
 #   make image         build the QNX QEMU image (IMAGE_DIR=~/canary-image), ENV-4
+#   make analyze       static analysis of the safety core (gcc -fanalyzer, cppcheck + MISRA C:2012)
 #   make deploy        copy binaries, scripts and models to <target>:/data/canary
 #   make secpol        install the security policy (ISO-3), then restart QEMU
 #   make check-target | start | stop | status | logs | demo
@@ -78,7 +79,7 @@ VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
 .PHONY: all target gen host test test-c test-py clean deploy check-target models \
-        start stop status logs run demo envprobe kick-sweep bbfetch secpol image
+        start stop status logs run demo envprobe kick-sweep bbfetch secpol image analyze
 
 all: target
 
@@ -149,6 +150,10 @@ clean:
 # ---------------------------------------------------------- target ops ----
 check-target:
 	@scripts/check_target.sh
+
+# Static analysis of the safety core: build/analysis/ (docs/MISRA_DEVIATIONS.md)
+analyze:
+	@QNX_SDP=$(QNX_SDP) scripts/static_analysis.sh
 
 # ENV-4: the QEMU image with every option Canary needs (scripts/mkimage.sh)
 image:
