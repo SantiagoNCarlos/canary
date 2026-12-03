@@ -5,7 +5,7 @@ find, and are the serious ones fixed without changing the behaviour shown so far
 
 **Answer.**
 - The review found 19 issues: 2 high, 6 medium and 11 low. None was critical.
-- 15 were confirmed and fixed, among them both highs:
+- 11 were confirmed and fixed (R1–R5, R8, R11–R15) and 1 partly (R19), among them both highs:
   - **R1:** an untrusted AI could block the supervisor's evaluation thread and model_mgr for ever;
   - **R2:** a model could be promoted while the active one was still on probation.
 - One sub-claim of R1 was shown false on the target, and the rest are deferred, with reasons.
