@@ -5,8 +5,9 @@
 # telemetry, blamed V1 and platform faults. Output in build/exp/<label>/.
 #   e.g. CANARY_TARGET=qnx-kvm scripts/rec_demo_batch.sh kvm_rd 10
 # RD_ARGS is passed to rec_demo.sh before the output file (e.g. RD_ARGS=--warmup).
-# A run passes if v4 is rolled back by rule RD_RULE (default c), every event
-# reached the telemetry and no V1 was blamed. The build must be deployed
+# A run passes if v4 is rolled back by a rule in RD_RULE (default "b|c"), the
+# plant never crashed, every event reached the telemetry and no V1 was blamed;
+# the rule that acted is in the report. The build must be deployed
 # (checked). Run 1 is the smoke run; fail-fast: batch_stop in qnx_env.sh.
 #
 # Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
@@ -44,10 +45,13 @@ last = [l for l in lines if l.startswith("CNRY3") and " evn=" in l][-1]
 evn = int(re.search(r"evn=(\d+)", last).group(1))
 v1 = re.search(r"v1_blamed=(\d+)", st)
 pf = re.search(r"platform_faults=(\d+)", st)
-# a run passes when v4 is rolled back by the expected rule (RD_RULE, default
-# c), every event reached the recorded telemetry, and no V1 was blamed
-want = os.environ.get("RD_RULE", "c")
-ok = (any(r[1] == "v4" and r[2] == want for r in rb) and len(evs) == evn
+# a run passes when v4 is rolled back by one of the rules in RD_RULE (default
+# "b|c": on probation both catch v4, brief section 4.6 and SUP-6), the plant
+# never crashed, every event reached the recorded telemetry and no V1 was
+# blamed. Which rule acted is reported, as information.
+want = set(os.environ.get("RD_RULE", "b|c").split("|"))
+crashed = re.search(r"^plant:.*flags=\S*CRASHED", st, re.M) is not None
+ok = (any(r[1] == "v4" and r[2] in want for r in rb) and not crashed and len(evs) == evn
       and v1 is not None and v1.group(1) == "0")
 print(f"run {i}: {'PASS' if ok else 'FAIL'} v4 rollback {sorted(rb)} guilty a/b/c={g.groups() if g else '?'} "
       f"dashboard events {len(evs)}/{evn} sent; v1_blamed={v1.group(1) if v1 else '?'} pf={pf.group(1) if pf else '?'} "
