@@ -126,7 +126,7 @@ static void prune(void)
             }
         }
         closedir(d);
-        seqs[mi] = ~0ull;
+        seqs[mi] = ~0ULL;
     }
 }
 
@@ -206,7 +206,7 @@ int main(int argc, char **argv)
     int chid = ChannelCreate(_NTO_CHF_PRIVATE);
     timer_t tid;
     int tcoid;
-    if (chid == -1 || rt_periodic_pulse_timer(chid, PULSE, CANARY_PRIO_BLACKBOX, POLL_MS * 1000000ull, &tid, &tcoid)) {
+    if (chid == -1 || rt_periodic_pulse_timer(chid, PULSE, CANARY_PRIO_BLACKBOX, POLL_MS * 1000000ULL, &tid, &tcoid)) {
         fprintf(stderr, "blackbox: timer: %s\n", strerror(errno));
         return 1;
     }
@@ -261,7 +261,7 @@ int main(int argc, char **argv)
             LOGI("blackbox: trigger %s %s at seq %llu (tick %llu)", ev_name(rec.ev.type), rec.ev.ver,
                  (unsigned long long)seen, (unsigned long long)rec.tick);
         }
-        int lost = moving && now - head_t > (uint64_t)LOST_MS * 1000000ull;
+        int lost = moving && now - head_t > (uint64_t)LOST_MS * 1000000ULL;
         if (pend_until && (head >= pend_until || lost)) {
             char reason[24];
             snprintf(reason, sizeof reason, "event:%s", strchr(pend_name, '_') + 1);
@@ -282,7 +282,7 @@ int main(int argc, char **argv)
             dumps++;
             prune();
         }
-        if (now - anchor_t > (uint64_t)ANCHOR_MS * 1000000ull && head > 0 && head - 1 != anchor_seq) {
+        if (now - anchor_t > (uint64_t)ANCHOR_MS * 1000000ULL && head > 0 && head - 1 != anchor_seq) {
             anchor_t = now;
             canary_bb_rec_t rec;
             if (bb_read(bb, head - 1, &rec) == 0) {
@@ -297,7 +297,7 @@ int main(int argc, char **argv)
                 if (sock != -1 && n > 0) sendto(sock, line, (size_t)n, MSG_DONTWAIT, (struct sockaddr *)&dst, sizeof dst);
             }
         }
-        if (now - periodic_t > (uint64_t)PERIODIC_MS * 1000000ull && moving) {
+        if (now - periodic_t > (uint64_t)PERIODIC_MS * 1000000ULL && moving) {
             periodic_t = now;
             dump(bb, head > LAST_RECORDS ? head - LAST_RECORDS : 0, head, "latest", "periodic");
         }

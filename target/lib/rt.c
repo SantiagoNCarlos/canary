@@ -26,7 +26,7 @@ uint64_t rt_now_ns(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
 }
 
 int rt_set_fifo(int prio)
@@ -53,8 +53,8 @@ int rt_periodic_pulse_timer(int chid, int pulse_code, int pulse_prio,
         errno = e;
         return -1;
     }
-    it.it_value.tv_sec = (time_t)(period_ns / 1000000000ull);
-    it.it_value.tv_nsec = (long)(period_ns % 1000000000ull);
+    it.it_value.tv_sec = (time_t)(period_ns / 1000000000ULL);
+    it.it_value.tv_nsec = (long)(period_ns % 1000000000ULL);
     it.it_interval = it.it_value;
     if (timer_settime(*out_timer, 0, &it, NULL) == -1) {
         int e = errno;
@@ -89,11 +89,11 @@ int rt_periodic_pulse_timer_abs(int chid, int pulse_code, int pulse_prio, uint64
         return -1;
     }
     uint64_t t0 = rt_now_ns() + period_ns;
-    t0 = (t0 + 999999ull) / 1000000ull * 1000000ull;
-    it.it_value.tv_sec = (time_t)(t0 / 1000000000ull);
-    it.it_value.tv_nsec = (long)(t0 % 1000000000ull);
-    it.it_interval.tv_sec = (time_t)(period_ns / 1000000000ull);
-    it.it_interval.tv_nsec = (long)(period_ns % 1000000000ull);
+    t0 = (t0 + 999999ULL) / 1000000ULL * 1000000ULL;
+    it.it_value.tv_sec = (time_t)(t0 / 1000000000ULL);
+    it.it_value.tv_nsec = (long)(t0 % 1000000000ULL);
+    it.it_interval.tv_sec = (time_t)(period_ns / 1000000000ULL);
+    it.it_interval.tv_nsec = (long)(period_ns % 1000000000ULL);
     if (timer_settime(*out_timer, TIMER_ABSTIME | TIMER_PRECISE, &it, NULL) == -1) {
         int e = errno;
         timer_delete(*out_timer);

@@ -114,8 +114,8 @@ typedef struct {
     _Atomic int stop;
 } sup_shared_t;
 
-#define EVAL_AI_WDOG_NS 1000000000ull    /* 1 s: a twin or live request takes at most D_ai */
-#define EVAL_AI_WDOG_REPEAT_NS 1000000000ull
+#define EVAL_AI_WDOG_NS 1000000000ULL    /* 1 s: a twin or live request takes at most D_ai */
+#define EVAL_AI_WDOG_REPEAT_NS 1000000000ULL
 
 /* Seqlock helpers for in-process snapshots (single writer). */
 static inline void sl_write(_Atomic uint32_t *seq, void *dst, const void *src, size_t n)

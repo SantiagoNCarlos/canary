@@ -165,7 +165,7 @@ int ipc_sup_cmd(uint16_t cmd, const char *ver)
     if (coid == -1) return errno;
     canary_status_rep_t rep;
     int e = 0;
-    if (ipc_send_deadline(coid, &c, sizeof c, &rep, sizeof rep, 100000000ull) == -1) {
+    if (ipc_send_deadline(coid, &c, sizeof c, &rep, sizeof rep, 100000000ULL) == -1) {
         e = errno;
     } else {
         e = rep.status;

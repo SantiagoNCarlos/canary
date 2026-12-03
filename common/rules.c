@@ -171,7 +171,7 @@ int rules_rollout_in_env(const cp_params_t *cp, const double x0[CP_NX], int step
 
 double rules_uniform(uint64_t *rng)
 {
-    uint64_t s = *rng ? *rng : 0x9e3779b97f4a7c15ull;
+    uint64_t s = *rng ? *rng : 0x9e3779b97f4a7c15ULL;
     s ^= s << 13;
     s ^= s >> 7;
     s ^= s << 17;

@@ -31,7 +31,7 @@ static uint64_t g_last_open_ns;
 static void plant_connect(void)
 {
     uint64_t now = rt_now_ns();
-    if (g_plant != -1 || now - g_last_open_ns < 100000000ull) return;
+    if (g_plant != -1 || now - g_last_open_ns < 100000000ULL) return;
     g_last_open_ns = now;
     g_plant = name_open(CANARY_NAME_PLANT, 0);
     if (g_plant != -1) LOGI("actuator: connected to %s", CANARY_NAME_PLANT);

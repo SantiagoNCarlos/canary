@@ -78,7 +78,7 @@ static pthread_t g_thr;
 static canary_shm_t *g_shm;
 static canary_eval_metrics_t em; /* private copy, published on every wake-up */
 static cp_params_t g_cp;
-static uint64_t g_rng = 0x5eed2026c0ffee01ull;
+static uint64_t g_rng = 0x5eed2026c0ffee01ULL;
 static uint32_t g_seq;
 static uint64_t g_now;               /* latest supervisor tick seen */
 static int g_shadow = -1;            /* slot of the shadow, -1 none */
@@ -449,7 +449,7 @@ static void shadow_live(const tickdata_t *td, int *budget)
     /* platform fault: the main loop was late in this tick, or this thread got
      * the CPU back from the shadow's deadline more than platform_late_us late */
     int platform = td->platform_fault ||
-                   (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + CANARY_PLATFORM_LATE_US * 1000ull);
+                   (e == ETIMEDOUT && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + CANARY_PLATFORM_LATE_US * 1000ULL);
     /* V3 on the shadow's own command sequence vs the LQR's, only across consecutive ticks */
     int consecutive = g_shadow_have_prev && g_shadow_last_tick + 1 == td->tick;
     double up = consecutive ? g_shadow_u_prev : u;

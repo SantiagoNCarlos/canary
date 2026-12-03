@@ -359,7 +359,7 @@ static int wait_name(const char *ver, int ms)
  * resource manager: while it waits on an instance it says which one, and the
  * hang killer thread kills an instance that holds it past MM_AI_WDOG_NS.
  */
-#define MM_AI_WDOG_NS 1000000000ull
+#define MM_AI_WDOG_NS 1000000000ULL
 static char g_wd_ver[CANARY_VER_LEN];
 static _Atomic int g_wd_on;
 static _Atomic uint64_t g_wd_since;
@@ -392,7 +392,7 @@ static int warm_up(const char *ver, int *tries_out)
     int coid = name_open(name, 0);
     if (coid == -1) return errno;
     int ok = 0, tries = 0;
-    uint64_t t_end = rt_now_ns() + (uint64_t)WARM_MAX_MS * 1000000ull;
+    uint64_t t_end = rt_now_ns() + (uint64_t)WARM_MAX_MS * 1000000ULL;
     while (ok < WARM_OK && rt_now_ns() < t_end) {
         canary_ctrl_req_t req = {CANARY_MSG_CTRL_REQ, CANARY_CTRL_F_TWIN, (uint32_t)++tries, {0, 0, 0, 0}};
         canary_ctrl_rep_t rep;
@@ -540,7 +540,7 @@ static int do_kick(char *arg)
     if (coid == -1) return errno;
     canary_status_rep_t rep;
     int e = 0;
-    if (ipc_send_deadline(coid, &k, sizeof k, &rep, sizeof rep, 100000000ull) == -1) e = errno;
+    if (ipc_send_deadline(coid, &k, sizeof k, &rep, sizeof rep, 100000000ULL) == -1) e = errno;
     name_close(coid);
     if (!e) LOGI("model_mgr: kick %.2f N for %ld ms", f, ms);
     return e;
@@ -582,7 +582,7 @@ static int do_config(const char *arg)
     if (coid == -1) return errno;
     canary_status_rep_t rep;
     int e = 0;
-    if (ipc_send_deadline(coid, &r, sizeof r, &rep, sizeof rep, 100000000ull) == -1) e = errno;
+    if (ipc_send_deadline(coid, &r, sizeof r, &rep, sizeof rep, 100000000ULL) == -1) e = errno;
     name_close(coid);
     if (!e) LOGW("model_mgr: plant reset");
     return e;
@@ -730,7 +730,7 @@ static void reap(const char *ver)
         for (int k = 0; k < MAX_INST; k++)
             if (g_pending[k].pid == 0) {
                 g_pending[k].pid = pids[i];
-                g_pending[k].at_ns = rt_now_ns() + KILL_AFTER_MS * 1000000ull;
+                g_pending[k].at_ns = rt_now_ns() + KILL_AFTER_MS * 1000000ULL;
                 break;
             }
     }
@@ -766,7 +766,7 @@ static void reaper_step(const canary_sup_metrics_t *m)
             in->lost_ns = 0;
         } else if (in->had_role) {
             if (in->lost_ns == 0) in->lost_ns = now;
-            if (now - in->lost_ns > REAP_AFTER_MS * 1000000ull) {
+            if (now - in->lost_ns > REAP_AFTER_MS * 1000000ULL) {
                 memcpy(doomed[nd++], in->ver, CANARY_VER_LEN);
                 in->used = 0;
             }
