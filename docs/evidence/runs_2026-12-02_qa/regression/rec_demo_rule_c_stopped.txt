@@ -1,0 +1,3 @@
+run 1: PASS v4 rollback [(2862, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=3 datagrams 1871
+run 2: FAIL v4 rollback [(2859, 'v4', 'b', 'V4')] guilty a/b/c=('0', '1', '0') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1874
+BATCH STOPPED after run 2

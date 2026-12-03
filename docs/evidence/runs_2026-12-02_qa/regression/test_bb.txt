@@ -1,0 +1,41 @@
+=== 1. cost
+blackbox: 372507 records written, append cost max 326.0 us mean 14.6 us (0.15 % of the period), eval events dropped 0
+PASS: mean append cost < 5 % of the period (0.15 %)
+=== 2. HAM-2: crash v2
+372514_LOST_v2.bin
+latest.bin
+PASS: the HAM death pulse of v2 reached the black box (trigger seen)
+PASS: an event dump covering it was written (triggers close together share one window)
+=== 3. kill -9 supervisor
+supervisor: tick=1423
+PASS: supervisor-lost dump written
+PASS: blackbox survived the supervisor
+=== 3b. permissions: root only
+nrw-------  3 root root 16777288 2026-12-02 22:03 /dev/shmem/canary_bb
+drwx------  2 root root 4096 2026-12-03 13:53 /data/canary/bb
+total 2252
+-rw-------  1 root root 384880 2026-12-03 13:53 372514_LOST_v2.bin
+-rw-------  1 root root 384112 2026-12-03 13:53 373431_supervisor-lost.bin
+PASS: /canary_bb is 0600 root (shm objects list as type n)
+PASS: /data/canary/bb is 0700 root
+PASS: every dump is 0600
+PASS: uid 1001 cannot read the shm ring
+canary_bbprobe: shm_open(/canary_bb): Permission denied
+PASS: uid 1001 cannot shm_open /canary_bb
+PASS: uid 1001 cannot read a dump (/data/canary/bb/372514_LOST_v2.bin)
+PASS: uid 1001 cannot list the dumps
+=== 4. restart the supervisor
+Dec 03 13:53:17.107    canary_supervisor.248168479                 main*     0  supervisor: black box /canary_bb, 65536 records, continuing the chain at seq 373431
+Dec 03 13:53:15.641      canary_blackbox.247246873                 main      0  blackbox: the ring stopped at seq 373431 for 300 ms: dumped the last 1500 records to 373431_supervisor-lost.bin
+Dec 03 13:53:17.110      canary_blackbox.247246873                 main      0  blackbox: anchor seq 373431 hash 2caebf4bc4ae453b430206e8db6398a0040160cf1372e53cc35c238ef3aa5140
+Dec 03 13:53:18.110      canary_blackbox.247246873                 main      0  blackbox: anchor seq 373530 hash a2b127e5ae75fcddb0bb864b6ffce07af49b3dc471d0bbff61751d85992ad8ab
+Dec 03 13:53:19.160      canary_blackbox.247246873                 main      0  blackbox: anchor seq 373635 hash 207426693b82d99d814dc7e3caf26e4bec39e4e1869f6a90aae6546491d30e15
+Dec 03 13:53:20.210      canary_blackbox.247246873                 main      0  blackbox: anchor seq 373740 hash aae93bd1fcbf3ac7df0e9e63e0adca09f89e18fc70c29d4cb97adc16f3323c1d
+Dec 03 13:53:21.210      canary_blackbox.247246873                 main      0  blackbox: anchor seq 373840 hash e8c1ba98ae39b47cc5445e09cd8301282fe1896456925c9c27e80a4ce28b262d
+Dec 03 13:53:22.260      canary_blackbox.247246873                 main      0  blackbox: anchor seq 373945 hash 9d739ff92154584b19faa5983ad72611370079cabb2e8da7cac62eeac7b65c52
+Dec 03 13:53:23.310      canary_blackbox.247246873                 main      0  blackbox: anchor seq 374050 hash dd6919b3a9b7a3e8d538096e92409e9cc35d2133d8c79fdbdb624a7d2b346fc9
+total 2252
+-rw-------  1 root root 384880 2026-12-03 13:53 372514_LOST_v2.bin
+-rw-------  1 root root 384112 2026-12-03 13:53 373431_supervisor-lost.bin
+-rw-------  1 root root 384112 2026-12-03 13:53 latest.bin
+RESULT: PASS

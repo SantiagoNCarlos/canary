@@ -1,0 +1,92 @@
+PASS: 1. HAM-2 notification armed on canary_ai_v2
+PASS: v2 commands
+--- 2. crash
+PASS: the eval thread re-opened canary/ai/v2 (SUP-8)
+PASS: HAM restarted v2 (245108768 -> 245350423)
+PASS: HAM-2: death pulse received (ham_events 0 -> 1)
+PASS: HAM event in the events ring
+PASS: v2 validated again and back in command
+supervisor: tick=436 mode=AI active=v2 (STABLE) standby=- u_safe=+0.017 u_ai=-0.003 u_applied=-0.003
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=1 ham_events=1 shadow_platform_faults=0
+  t=    3.15s tick 315     HAM       v2   died (HAM-2 pulse)
+  t=    3.15s tick 315     LOST      v2   errno 9
+  t=    3.15s tick 315     SAFE      v2   V1, guilty (a) (V=0.0)
+  t=    3.25s tick 325     RECONNECT v2   connection re-opened
+  t=    4.25s tick 425     RECOVER   v2   back to the AI (V=0.0)
+--- 3. hang
+PASS: SAFE right after the hang
+PASS: after kill + restart, v2 back in command
+PASS: HAM-2 death pulse after the hung instance was killed (1 -> 2)
+PASS: HANG event (kill request) in the events ring
+  t=    3.25s tick 325     RECONNECT v2   connection re-opened
+  t=    4.25s tick 425     RECOVER   v2   back to the AI (V=0.0)
+  t=    6.42s tick 642     SAFE      v2   V1, guilty (a) (V=0.0)
+  t=    6.51s tick 651     HANG      v2   pid 245350423: kill requested
+  t=    6.52s tick 652     HAM       v2   died (HAM-2 pulse)
+  t=    6.52s tick 652     LOST      v2   errno 3
+  t=    6.62s tick 662     RECONNECT v2   connection re-opened
+  t=    7.62s tick 762     RECOVER   v2   back to the AI (V=0.0)
+--- 4. crash again
+PASS: v2 back after the second crash
+PASS: notification re-armed: HAM event on the second crash too
+PASS: plant never CRASHED
+--- final status
+plant: tick=1146 x=+0.0045 xd=-0.0040 theta=-0.0000 thd=+0.0019 u_cmd=-0.007 u_kick=+0.00 flags=OK cmds=1133 stale_ticks=13 last_kick=+0.00@0
+supervisor: tick=1133 mode=AI active=v2 (STABLE) standby=- u_safe=+0.012 u_ai=-0.007 u_applied=-0.007
+supervisor: period_us mean=10000.0 min=3135.1 max=16823.0 overruns=1 loop_max_us=4172.2
+supervisor: rtt_max_us safe=401.2 ai=348.9 act=386.7 misses safe=0 ai=43 act=0 ai_fallback_ticks=343 switch_tick=1015 stale_state=0
+supervisor: ai_caller_busy=0 (ticks the active AI had not returned an earlier request: V1, no send)
+supervisor: rtt_us p50/p99/max safe=60/230/401 ai=40/230/349 act=100/220/387
+supervisor: switch detection->u_safe applied: 3 measured, last 56 us (0 ticks), max 65 us (0 ticks); tick start->u_safe applied last 135 us max 4164 us
+supervisor: V(x)=0.002 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=43 V2=0 V3=0 V4=0 last_viol=0x1 switch_reason=0x1 recover_tick=1125 switches=3
+supervisor: authority outside_E_ticks=0 authority_switches=0 excursions=0 guilty a=43 b=0 c=0 promotions=0 rollbacks=0
+supervisor: platform_faults=2 (profile kvm > 2699 us: late wake 2, late deadline 0) wake_late max=6883.0us hist[<0.25ms 709 <0.5 319 <1 101 <2 1 <5 2 >=5 1]
+blackbox: 371994 records written, append cost max 68.5 us mean 11.9 us (0.12 % of the period), eval events dropped 0
+supervisor: v1_blamed=43 ai_rtt_hist[<0.1ms 842 <0.25 245 <0.5 5 <1 0 <2 0 <3 0 timeout 11]
+shadow: - - window=0.0s live=0 rollouts=0/0 (0%, inconclusive 0, max 0.0 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=3 ham_events=3 shadow_platform_faults=0
+events (oldest first):
+  t=    3.15s tick 315     HAM       v2   died (HAM-2 pulse)
+  t=    3.15s tick 315     LOST      v2   errno 9
+  t=    3.15s tick 315     SAFE      v2   V1, guilty (a) (V=0.0)
+  t=    3.25s tick 325     RECONNECT v2   connection re-opened
+  t=    4.25s tick 425     RECOVER   v2   back to the AI (V=0.0)
+  t=    6.42s tick 642     SAFE      v2   V1, guilty (a) (V=0.0)
+  t=    6.51s tick 651     HANG      v2   pid 245350423: kill requested
+  t=    6.52s tick 652     HAM       v2   died (HAM-2 pulse)
+  t=    6.52s tick 652     LOST      v2   errno 3
+  t=    6.62s tick 662     RECONNECT v2   connection re-opened
+  t=    7.62s tick 762     RECOVER   v2   back to the AI (V=0.0)
+  t=   10.15s tick 1015    HAM       v2   died (HAM-2 pulse)
+  t=   10.15s tick 1015    LOST      v2   errno 9
+  t=   10.15s tick 1015    SAFE      v2   V1, guilty (a) (V=0.0)
+  t=   10.25s tick 1025    RECONNECT v2   connection re-opened
+  t=   11.25s tick 1125    RECOVER   v2   back to the AI (V=0.0)
+--- slog2 (supervisor: HAM, reconnect)
+Dec 03 13:52:38.427    canary_supervisor.245145631                 main      0  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:40.576    canary_supervisor.245145631                 main      0  supervisor: lost canary/ai/v2 (errno 9)
+Dec 03 13:52:40.576    canary_supervisor.245145631                 main      0  supervisor: v2 -> SAFE (bits 0x1, guilty (a), errno 9, u=nan, V=0.0, ai_rtt 2 us, woke 0 us late, eval twin idle) at tick 315
+Dec 03 13:52:40.577    canary_supervisor.245145631                 main      0  eval: HAM-2: v2 died at tick 315
+Dec 03 13:52:40.677    canary_supervisor.245145631                 main      0  eval: re-opened canary/ai/v2 (SUP-8)
+Dec 03 13:52:40.677    canary_supervisor.245145631                 main      0  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:41.676    canary_supervisor.245145631                 main      0  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 425
+Dec 03 13:52:43.850    canary_supervisor.245145631                 main      0  supervisor: v2 -> SAFE (bits 0x1, guilty (a), errno 260, u=nan, V=0.0, ai_rtt 4042 us, woke 0 us late, eval twin idle) at tick 642
+Dec 03 13:52:43.949    canary_supervisor.245145631                 main      0  supervisor: lost canary/ai/v2 (errno 3)
+Dec 03 13:52:43.952    canary_supervisor.245145631                 main      0  eval: HAM-2: v2 died at tick 652
+Dec 03 13:52:44.047    canary_supervisor.245145631                 main      0  eval: re-opened canary/ai/v2 (SUP-8)
+Dec 03 13:52:44.047    canary_supervisor.245145631                 main      0  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:45.046    canary_supervisor.245145631                 main      0  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 762
+Dec 03 13:52:47.576    canary_supervisor.245145631                 main      0  supervisor: lost canary/ai/v2 (errno 9)
+Dec 03 13:52:47.576    canary_supervisor.245145631                 main      0  supervisor: v2 -> SAFE (bits 0x1, guilty (a), errno 9, u=nan, V=0.0, ai_rtt 3 us, woke 0 us late, eval twin idle) at tick 1015
+Dec 03 13:52:47.579    canary_supervisor.245145631                 main      0  eval: HAM-2: v2 died at tick 1015
+Dec 03 13:52:47.677    canary_supervisor.245145631                 main      0  eval: re-opened canary/ai/v2 (SUP-8)
+Dec 03 13:52:47.677    canary_supervisor.245145631                 main      0  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:48.676    canary_supervisor.245145631                 main      0  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 1125
+--- ham.log
+2026/12/03 13:52:40: canary: ctrl_ai died, restarting
+ctrl_ai: model /data/canary/models/v2.cnry (crc cec2d1c6) serving canary/ai/v2 at prio 20 as uid 1001, RLIMIT_AS 32 MB
+2026/12/03 13:52:43: canary: ctrl_ai died, restarting
+ctrl_ai: model /data/canary/models/v2.cnry (crc cec2d1c6) serving canary/ai/v2 at prio 20 as uid 1001, RLIMIT_AS 32 MB
+2026/12/03 13:52:47: canary: ctrl_ai died, restarting
+ctrl_ai: model /data/canary/models/v2.cnry (crc cec2d1c6) serving canary/ai/v2 at prio 20 as uid 1001, RLIMIT_AS 32 MB
+RESULT: PASS

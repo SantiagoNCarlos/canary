@@ -1,0 +1,39 @@
+ctrl_ai v2 pid 242982944, mode AI
+PASS: v2 spawned unprivileged (uid 1001)
+PASS: entity canary_ai_v2 in /proc/ham (attached by model_mgr)
+PASS: the instance holds no HAM connection
+--- 2. crash: kill -SEGV 242982944
+after the crash: pid 243179543, mode AI
+PASS: HAM restarted ctrl_ai after the crash (242982944 -> 243179543)
+PASS: the restarted instance runs as uid 1001
+PASS: supervisor back on v2 after the restart
+Dec 03 13:52:18.691  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:20.810  supervisor: lost canary/ai/v2 (errno 9)
+Dec 03 13:52:20.810  supervisor: v2 -> SAFE (bits 0x1, guilty (a), errno 9, u=nan, V=0.0, ai_rtt 2 us, woke 24 us late, eval twin idle) at tick 312
+Dec 03 13:52:20.816  eval: HAM-2: v2 died at tick 312
+Dec 03 13:52:20.911  eval: re-opened canary/ai/v2 (SUP-8)
+Dec 03 13:52:20.911  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:21.910  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 422
+--- 3. hang: kill -USR1 243179543
+0.3 s after the hang: mode SAFE
+PASS: supervisor left the hung v2
+new pid 243372055 within 400 ms of the hang
+PASS: model_mgr killed the hung v2 and HAM restarted it (243179543 -> 243372055)
+PASS: supervisor back on v2 after the second restart
+Dec 03 13:52:23.994  supervisor: v2 -> SAFE (bits 0x1, guilty (a), errno 260, u=nan, V=0.0, ai_rtt 3890 us, woke 86 us late, eval twin idle) at tick 630
+Dec 03 13:52:24.084  supervisor: v2 hung (10 blamed timeouts in a row): kill request #1 for pid 243179543
+Dec 03 13:52:24.091  model_mgr: v2 (pid 243179543) hung: SIGKILL sent (kill #1); HAM restarts it
+Dec 03 13:52:24.091  supervisor: lost canary/ai/v2 (errno 3)
+Dec 03 13:52:24.094  eval: HAM-2: v2 died at tick 640
+Dec 03 13:52:24.191  eval: re-opened canary/ai/v2 (SUP-8)
+Dec 03 13:52:24.191  supervisor: HAM will notify the death of canary_ai_v2 (HAM-2)
+Dec 03 13:52:25.190  supervisor: v2 valid and V(x) < c_in for 100 ticks -> AI at tick 750
+PASS: plant never CRASHED
+--- ham.log (tail)
+2026/12/03 13:52:20: canary: ctrl_ai died, restarting
+ctrl_ai: model /data/canary/models/v2.cnry (crc cec2d1c6) serving canary/ai/v2 at prio 20 as uid 1001, RLIMIT_AS 32 MB
+2026/12/03 13:52:24: canary: ctrl_ai died, restarting
+ctrl_ai: model /data/canary/models/v2.cnry (crc cec2d1c6) serving canary/ai/v2 at prio 20 as uid 1001, RLIMIT_AS 32 MB
+supervisor: tick=767 mode=AI active=v2 (STABLE) standby=- u_safe=+0.024 u_ai=+0.003 u_applied=+0.003
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=2 ham_events=2 shadow_platform_faults=0
+RESULT: PASS

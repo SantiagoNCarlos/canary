@@ -1,0 +1,39 @@
+=== R2: promotion while the active model is on probation
+deploy /data/canary/models/v4.cnry
+PASS: R2: v4 promoted, v2 standby
+deploy /data/canary/models/v5.cnry
+PASS: R2: v5 in shadow while v4 is on probation
+PASS: R2: v5 promoted in the end
+shadow: v5 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.5 ms) guilty a=0 b=0 c=0
+  t=   13.12s tick 1312    PROMOTE   v4   probation starts
+  t=   25.97s tick 2597    PROMOTE   v5   probation starts
+FAIL: R2: v5 promoted only after v4 became STABLE
+PASS: R2: v4 (proven) is v5's standby
+=== R1a: an AI server that holds the eval thread
+deploy /data/canary/models/evil.cnry
+FAIL: R1a: evil in shadow (it answered the warm-up)
+FAIL: R1a: evil rejected (instance killed, eval released)
+PASS: R1a: the hostile instance was killed (it did not reach its own exit)
+deploy /data/canary/models/v3.cnry
+FAIL: R1a: the next deploy (v3) is evaluated as usual
+PASS: R1a: v2 kept command
+PASS: R1a: the plant never CRASHED
+=== R1b: an AI server that holds model_mgr in name_open()
+deploy /data/canary/models/evil2.cnry
+PASS: R1b: /dev/canary/status answers 4 s after the deploy
+PASS: R1b: v2 kept command
+RESULT: FAIL
+=== R1a: an AI server that holds the eval thread
+deploy /data/canary/models/evil.cnry
+FAIL: R1a: evil rejected within 10 s (instance killed, eval released)
+FAIL: R1a: the hostile instance is gone (it runs for 60 s unless killed)
+deploy /data/canary/models/v3.cnry
+FAIL: R1a: the next deploy (v3) is evaluated as usual
+PASS: R1a: v2 kept command
+PASS: R1a: the plant never CRASHED
+RESULT: FAIL
+=== R1b: an AI server that holds model_mgr's warm-up
+deploy /data/canary/models/evil2.cnry
+FAIL: R1b: /dev/canary/status answers 4 s after the deploy
+FAIL: R1b: v2 kept command
+RESULT: FAIL

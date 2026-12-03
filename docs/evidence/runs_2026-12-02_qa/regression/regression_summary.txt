@@ -1,0 +1,17 @@
+== 2026-12-03 10:46:18 regression after_qa2 on qnx-kvm (6a3e08d)
+deploy verified: 54 files on qnx-kvm:/data/canary match the local build (SHA-256)
+-- 1. smoke: one run of every test
+sup56_batch.sh x1: 1/1 PASS
+rec_demo_batch.sh x1: 1/1 PASS
+PASS test_review (14 checks)
+PASS test_kick (19 checks)
+PASS test_iso1 (54 checks)
+PASS test_ham1 (10 checks)
+PASS test_sup8_ham2 (14 checks)
+PASS test_bb (12 checks)
+PASS test_tmo_starved (1 checks)
+PASS rec_nocanary (1 checks)
+-- 2. batches
+sup56_batch.sh x20: 20/20 PASS
+rec_demo_batch.sh x10: 1/2 PASS (BATCH STOPPED)
+REGRESSION STOPPED: rec_demo batch

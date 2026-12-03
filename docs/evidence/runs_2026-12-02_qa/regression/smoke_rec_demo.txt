@@ -1,0 +1,1 @@
+run 1: PASS v4 rollback [(2865, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1876

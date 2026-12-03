@@ -1,0 +1,2 @@
+run 1: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=3 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3363
+TOTAL 1 runs: 1 PASS; v1_blamed 0; platform faults 3; AI replies >= 1 ms 0 (0 per 10k), >= 2 ms 0 (0 per 10k), timeouts 0

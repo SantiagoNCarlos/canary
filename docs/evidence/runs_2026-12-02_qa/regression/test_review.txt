@@ -1,0 +1,30 @@
+=== R2: promotion while the active model is on probation
+deploy /data/canary/models/v4.cnry
+PASS: R2: v4 promoted, v2 standby
+deploy /data/canary/models/v5.cnry
+PASS: R2: v5 in shadow while v4 is on probation
+PASS: R2: v5 promoted in the end
+shadow: v5 PROMOTED window=0.0s live=1716 rollouts=34/34 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+  t=   13.12s tick 1312    PROMOTE   v4   probation starts
+  t=   33.12s tick 3312    STABLE    v4   passed probation
+  t=   33.13s tick 3313    PROMOTE   v5   probation starts
+PASS: R2: v5 promoted only after v4 became STABLE
+PASS: R2: v4 (proven) is v5's standby
+=== R1a: an AI server that holds the eval thread
+deploy /data/canary/models/evil.cnry
+PASS: R1a: evil rejected within 10 s (instance killed, eval released)
+Dec 03 13:50:36.552    canary_supervisor.233906207                 main      0  supervisor: evil holds the eval thread for 1009 ms: kill request #1 for pid 233975831 (review R1)
+Dec 03 13:50:36.560     canary_model_mgr.233857054                 main      0  model_mgr: evil (pid 233975831) hung: SIGKILL sent (kill #1); HAM restarts it
+PASS: R1a: the hostile instance is gone (it runs for 60 s unless killed)
+deploy /data/canary/models/v3.cnry
+PASS: R1a: the next deploy (v3) is evaluated as usual
+PASS: R1a: v2 kept command
+PASS: R1a: the plant never CRASHED
+=== R1b: an AI server that holds model_mgr's warm-up
+deploy /data/canary/models/evil2.cnry
+PASS: R1b: /dev/canary/status answers 4 s after the deploy
+PASS: R1b: v2 kept command
+=== R8: models only from /data/canary/models
+PASS: R8: /tmp/r8.cnry refused
+PASS: R8: no shadow r8
+RESULT: PASS
