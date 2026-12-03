@@ -78,7 +78,7 @@ HTBINS     := $(addprefix $(HBUILD)/,$(HOST_TESTS))
 VENV     := host/.venv
 PY       := $(VENV)/bin/python
 
-.PHONY: all target gen host test test-c test-py clean deploy check-target models \
+.PHONY: all target gen host test test-c test-py clean deploy verify-deploy check-target models \
         start stop status logs run demo envprobe kick-sweep bbfetch secpol image analyze
 
 all: target
@@ -165,6 +165,10 @@ secpol:
 
 deploy: target
 	@HAM_FILES="$(HAM_FILES)" scripts/deploy.sh $(TBINS)
+
+# the target runs exactly this build (SHA-256 of binaries, scripts, models)
+verify-deploy:
+	@HAM_FILES="$(HAM_FILES)" scripts/verify_deploy.sh $(TBINS)
 
 start:
 	@scripts/start.sh

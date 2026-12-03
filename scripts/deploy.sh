@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # make deploy: copy binaries, target scripts and models to $CANARY_DIR on the target.
 # Usage: [AUTOSTART=1|0] deploy.sh <binary>...
+#   Stops everything on the target first (scripts/stop.sh), and checks the
+#   SHA-256 of every file copied afterwards (scripts/verify_deploy.sh): any
+#   failure stops the deploy with a non-zero exit.
 #   AUTOSTART=1 writes /data/canary/autostart (AI=v2 SUP_ARGS="-a v2"): an image
 #   built with scripts/mkimage.sh then starts Canary at boot (ENV-4);
 #   AUTOSTART=0 removes it; unset leaves it as it is.
@@ -8,6 +11,10 @@ set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."
 require_target
+# nothing from an earlier run may be left: a busy binary is not replaced, and a
+# leftover test shell could start the old build again (scripts/stop.sh fails
+# loudly if anything survives)
+scripts/stop.sh
 qssh 20 "mkdir -p $CANARY_DIR/bin $CANARY_DIR/scripts $CANARY_DIR/models $CANARY_DIR/bb $CANARY_DIR/log $CANARY_DIR/lib"
 # Per-target settings read by canary_start.sh: the telemetry destination of
 # TARGET. telemetry.targets.<TARGET> from params.json, overridden by the
@@ -59,5 +66,6 @@ case "${AUTOSTART:-}" in
 esac
 # sync: nothing stays in the cache if QEMU is stopped right after a deploy
 qssh 30 "chmod 755 $CANARY_DIR/bin/* $CANARY_DIR/scripts/*.sh; sync"
+# every file on the target must be the one built here (fails loudly otherwise)
+HAM_FILES="${HAM_FILES:-}" scripts/verify_deploy.sh "$@"
 echo "deployed $# binaries and $ham_n HAM files to $CANARY_TARGET:$CANARY_DIR"
-qssh 20 "ls -l $CANARY_DIR/bin"
