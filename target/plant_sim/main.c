@@ -107,7 +107,9 @@ static void on_tick(plant_t *p)
 
     if (!(p->flags & CANARY_PLANT_F_CRASHED)) {
         cp_step(&p->cp, p->x, u, CANARY_PLANT_CONTROL_DT, CANARY_PLANT_SUBSTEPS);
-        if (fabs(p->x[CP_X]) > CANARY_PLANT_X_LIMIT || fabs(p->x[CP_TH]) > CANARY_PLANT_THETA_LIMIT) {
+        /* review R14: a non-finite state is a crash too (the tests below are false for NaN) */
+        if (!isfinite(p->x[CP_X]) || !isfinite(p->x[CP_XDOT]) || !isfinite(p->x[CP_TH]) || !isfinite(p->x[CP_THDOT]) ||
+            fabs(p->x[CP_X]) > CANARY_PLANT_X_LIMIT || fabs(p->x[CP_TH]) > CANARY_PLANT_THETA_LIMIT) {
             p->flags |= CANARY_PLANT_F_CRASHED;
             LOGE("plant: CRASHED at tick %llu x=%.3f theta=%.3f", (unsigned long long)p->tick,
                  p->x[CP_X], p->x[CP_TH]);
@@ -194,6 +196,7 @@ int main(int argc, char **argv)
         }
         switch (msg.type) {
         case CANARY_MSG_PLANT_CMD: {
+            if (ipc_refuse_short(rcvid, &info, sizeof(canary_plant_cmd_t))) break;
             const canary_plant_cmd_t *c = (const canary_plant_cmd_t *)&msg;
             double u = c->u;
             if (!isfinite(u)) u = 0.0;
@@ -208,8 +211,13 @@ int main(int argc, char **argv)
             break;
         }
         case CANARY_MSG_PLANT_KICK: {
+            if (ipc_refuse_short(rcvid, &info, sizeof(canary_plant_kick_t))) break;
             const canary_plant_kick_t *k = (const canary_plant_kick_t *)&msg;
-            p->kick_force = isfinite(k->force) ? k->force : 0.0;
+            /* review R14: finite and bounded (a huge force would make the state NaN) */
+            double f = isfinite(k->force) ? k->force : 0.0;
+            if (f > CANARY_KICK_F_MAX) f = CANARY_KICK_F_MAX;
+            if (f < -CANARY_KICK_F_MAX) f = -CANARY_KICK_F_MAX;
+            p->kick_force = f;
             p->kick_ticks_left = (int)((k->duration_ms + 9u) / 10u);
             p->kick_count++;
             p->kick_tick = p->tick;
@@ -219,6 +227,7 @@ int main(int argc, char **argv)
             break;
         }
         case CANARY_MSG_PLANT_RESET: {
+            if (ipc_refuse_short(rcvid, &info, sizeof(canary_plant_reset_t))) break;
             memcpy(p->x, p->x0, sizeof p->x);
             p->u_cmd = 0.0;
             p->kick_ticks_left = 0;

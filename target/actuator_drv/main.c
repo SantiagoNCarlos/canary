@@ -75,6 +75,7 @@ int main(void)
             MsgError(rcvid, ENOSYS);
             continue;
         }
+        if (ipc_refuse_short(rcvid, &info, sizeof(canary_act_cmd_t))) continue;
         const canary_act_cmd_t *cmd = (const canary_act_cmd_t *)&msg;
         canary_act_rep_t rep = {0, cmd->seq, cmd->u};
         plant_connect();
