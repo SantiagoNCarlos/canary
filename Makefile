@@ -24,7 +24,7 @@ QNX_ENV ?= $(QNX_SDP)/qnxsdp-env.sh
 
 QCC      ?= qcc -Vgcc_ntox86_64
 HOSTCC   ?= gcc
-WARN     := -Wall -Wextra
+WARN     := -Wall -Wextra -Werror=implicit-function-declaration  # MISRA 17.3 (mandatory), docs/MISRA_DEVIATIONS.md
 CSTD     := -std=c11
 QCFLAGS  := $(CSTD) -D_QNX_SOURCE $(WARN) -O2 -g -Icommon -Itarget/lib
 HCFLAGS  := $(CSTD) -D_DEFAULT_SOURCE $(WARN) -O2 -g -Icommon
