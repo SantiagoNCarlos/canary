@@ -534,8 +534,16 @@ static int do_kick(char *arg)
     errno = 0; /* MISRA 22.8: errno is tested after each conversion */
     double f = strtod(arg, &end);
     if (errno != 0 || end == arg || !(f > -CANARY_KICK_F_MAX && f < CANARY_KICK_F_MAX)) return EINVAL;
-    long ms = strtol(end, NULL, 10);
-    if (errno != 0) return EINVAL;
+    /* the duration is optional ("16" or "16 300"). Convert it only if it is
+     * there: QNX's strtol() sets EINVAL when there is nothing to convert. */
+    long ms = 0;
+    while (*end == ' ' || *end == '\t') end++;
+    if (*end != '\0' && *end != '\n') {
+        char *end2;
+        errno = 0;
+        ms = strtol(end, &end2, 10);
+        if (errno != 0 || end2 == end) return EINVAL;
+    }
     if (ms <= 0) ms = CANARY_DEMO_KICK_MS;
     if (ms > 5000) return EINVAL;
     canary_plant_kick_t k = {CANARY_MSG_PLANT_KICK, 0, (uint32_t)ms, f};
