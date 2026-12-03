@@ -1,0 +1,21 @@
+# test_kick.sh with model_mgr built from ea1908c (status.c from a732eb8+ for the last_kick field)
+PASS: plant status shows last_kick
+FAIL: write "16" accepted
+FAIL: "16": the plant got it (last_kick +0.00@0 -> +0.00@0)
+FAIL: "16": the plant applies 16.00 N for 100 ms
+PASS: write "4 300" accepted
+PASS: "4 300": the plant got it (last_kick +0.00@0 -> +4.00@649)
+PASS: "4 300": the plant applies 4.00 N for 300 ms
+PASS: write "  5   250  " accepted
+PASS: "  5   250  ": the plant got it (last_kick +4.00@649 -> +5.00@973)
+PASS: "  5   250  ": the plant applies 5.00 N for 250 ms
+PASS: write "abc" refused
+PASS: "abc": the plant got nothing
+PASS: write "16 abc" refused
+PASS: "16 abc": the plant got nothing
+PASS: write "16 6000" refused
+PASS: "16 6000": the plant got nothing
+PASS: write "5000" refused
+PASS: "5000": the plant got nothing
+PASS: the plant never CRASHED
+RESULT: FAIL

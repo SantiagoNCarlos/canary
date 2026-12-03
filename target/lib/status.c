@@ -153,11 +153,11 @@ size_t status_format(char *buf, size_t n, int n_events)
     int have_e = es && canary_seq_read(es, &e, sizeof e, 100) == 0;
 
     if (ps && canary_seq_read(ps, &p, sizeof p, 100) == 0) {
-        put(&o, "plant: tick=%llu x=%+.4f xd=%+.4f theta=%+.4f thd=%+.4f u_cmd=%+.3f u_kick=%+.2f flags=%s%s%s%s cmds=%llu stale_ticks=%llu\n",
+        put(&o, "plant: tick=%llu x=%+.4f xd=%+.4f theta=%+.4f thd=%+.4f u_cmd=%+.3f u_kick=%+.2f flags=%s%s%s%s cmds=%llu stale_ticks=%llu last_kick=%+.2f@%llu\n",
             (unsigned long long)p.tick, p.x[0], p.x[1], p.x[2], p.x[3], p.u_cmd, p.u_kick, p.flags ? "" : "OK",
             (p.flags & CANARY_PLANT_F_STALE) ? "STALE " : "", (p.flags & CANARY_PLANT_F_CRASHED) ? "CRASHED " : "",
             (p.flags & CANARY_PLANT_F_KICK) ? "KICK" : "", (unsigned long long)p.cmd_count,
-            (unsigned long long)p.stale_ticks);
+            (unsigned long long)p.stale_ticks, p.kick_force, (unsigned long long)p.kick_tick);
     } else {
         put(&o, "plant: (no shm %s)\n", CANARY_SHM_PLANT);
     }
