@@ -127,12 +127,17 @@ int main(int argc, char **argv)
     int opt;
 
     cp_params_default(&p->cp);
+    int bad = 0;
     while ((opt = getopt(argc, argv, "x:t:n:")) != -1) {
         switch (opt) {
-        case 'x': p->x[CP_X] = atof(optarg); break;
-        case 't': p->x[CP_TH] = atof(optarg); break;
-        case 'n': test_ticks = atoi(optarg); break;
-        default:
+        /* MISRA 21.7: strtod/strtol instead of atof/atoi; 22.8/22.9: errno
+         * cleared before and tested after each call (test options only) */
+        case 'x': errno = 0; p->x[CP_X] = strtod(optarg, NULL); bad = errno != 0; break;
+        case 't': errno = 0; p->x[CP_TH] = strtod(optarg, NULL); bad = errno != 0; break;
+        case 'n': errno = 0; test_ticks = (int)strtol(optarg, NULL, 10); bad = errno != 0; break;
+        default: bad = 1; break;
+        }
+        if (bad) {
             fprintf(stderr, "usage: plant_sim [-x x0] [-t theta0] [-n ticks]\n");
             return 2;
         }

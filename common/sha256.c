@@ -18,7 +18,7 @@ static const uint32_t K[64] = {
     0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u,
 };
 
-static uint32_t rotr(uint32_t x, int n)
+static uint32_t rotr(uint32_t x, unsigned n)
 {
     return (x >> n) | (x << (32U - n));
 }
@@ -93,7 +93,7 @@ void sha256_final(sha256_t *s, uint8_t out[32])
         s->n = 0;
     }
     memset(s->buf + s->n, 0, 56 - s->n);
-    for (int i = 0; i < 8; i++) s->buf[56 + i] = (uint8_t)(bits >> (56 - 8 * i));
+    for (int i = 0; i < 8; i++) s->buf[56 + i] = (uint8_t)(bits >> (unsigned)(56 - 8 * i));
     block(s, s->buf);
     for (int i = 0; i < 8; i++) {
         out[4 * i] = (uint8_t)(s->h[i] >> 24);

@@ -79,7 +79,7 @@ static void bits_str(unsigned b, char *s, size_t n)
     s[0] = '\0';
     size_t len = 0;
     for (int i = 0; i < 5; i++) {
-        if (b & (1u << i)) len += (size_t)snprintf(s + len, n > len ? n - len : 0, "%s%s", len ? "+" : "", names[i]);
+        if (b & (1U << (unsigned)i)) len += (size_t)snprintf(s + len, n > len ? n - len : 0, "%s%s", len ? "+" : "", names[i]);
     }
     if (len == 0) snprintf(s, n, "-");
 }
@@ -112,7 +112,7 @@ static void event_line(out_t *o, const canary_event_t *e)
     case CANARY_EV_RECONNECT: put(o, "RECONNECT %-4s connection re-opened\n", e->ver); break;
     case CANARY_EV_HANG: put(o, "HANG      %-4s pid %u: kill requested\n", e->ver, e->bits); break;
     case CANARY_EV_HAM: put(o, "HAM       %-4s %s (HAM-2 pulse)\n", e->ver, e->bits == 1 ? "died" : "missed its heartbeat"); break;
-    default: put(o, "event %u\n", e->type);
+    default: put(o, "event %u\n", e->type); break;
     }
 }
 
@@ -172,9 +172,9 @@ size_t status_format(char *buf, size_t n, int n_events)
             put(&o, "supervisor: probation %.1f s left\n", left > 0 ? left : 0.0);
         }
         put(&o, "supervisor: period_us mean=%.1f min=%.1f max=%.1f overruns=%llu loop_max_us=%.1f\n", mean,
-            s.period_min_ns / 1e3, s.period_max_ns / 1e3, (unsigned long long)s.overrun_ticks, s.loop_max_ns / 1e3);
+            (double)s.period_min_ns / 1e3, (double)s.period_max_ns / 1e3, (unsigned long long)s.overrun_ticks, (double)s.loop_max_ns / 1e3);
         put(&o, "supervisor: rtt_max_us safe=%.1f ai=%.1f act=%.1f misses safe=%llu ai=%llu act=%llu ai_fallback_ticks=%llu switch_tick=%llu stale_state=%llu\n",
-            s.safe_rtt_max_ns / 1e3, s.ai_rtt_max_ns / 1e3, s.act_rtt_max_ns / 1e3, (unsigned long long)s.miss_safe,
+            (double)s.safe_rtt_max_ns / 1e3, (double)s.ai_rtt_max_ns / 1e3, (double)s.act_rtt_max_ns / 1e3, (unsigned long long)s.miss_safe,
             (unsigned long long)s.miss_ai, (unsigned long long)s.miss_act, (unsigned long long)s.ai_fallbacks,
             (unsigned long long)s.switch_tick, (unsigned long long)s.stale_state);
         put(&o, "supervisor: ai_caller_busy=%llu (ticks the active AI had not returned an earlier request: V1, no send)\n",
@@ -182,10 +182,10 @@ size_t status_format(char *buf, size_t n, int n_events)
         /* SUP-7: p50/p99 from the fine histograms (bin upper edges: 10 us below 1 ms, 50 us up to 3 ms) */
         put(&o, "supervisor: rtt_us p50/p99/max safe=%u/%u/%.0f ai=%u/%u/%.0f act=%u/%u/%.0f\n",
             canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_SAFE], 500), canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_SAFE], 990),
-            s.safe_rtt_max_ns / 1e3, canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 500),
-            canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 990), s.ai_rtt_max_ns / 1e3,
+            (double)s.safe_rtt_max_ns / 1e3, canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 500),
+            canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_AI], 990), (double)s.ai_rtt_max_ns / 1e3,
             canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_ACT], 500), canary_rtt_pct_us(s.rtt_hist[CANARY_RTT_ACT], 990),
-            s.act_rtt_max_ns / 1e3);
+            (double)s.act_rtt_max_ns / 1e3);
         put(&o, "supervisor: switch detection->u_safe applied: %llu measured, last %u us (%u ticks), max %u us (%u ticks); tick start->u_safe applied last %u us max %u us\n",
             (unsigned long long)s.sw_measured, (unsigned)s.sw_det_us_last, (unsigned)s.sw_ticks_last,
             (unsigned)s.sw_det_us_max, (unsigned)s.sw_ticks_max, (unsigned)s.sw_tick_us_last, (unsigned)s.sw_tick_us_max);
@@ -199,12 +199,12 @@ size_t status_format(char *buf, size_t n, int n_events)
             (unsigned long long)s.guilty[3], (unsigned long long)s.promotions, (unsigned long long)s.rollbacks);
         put(&o, "supervisor: platform_faults=%llu (profile " CANARY_PLATFORM_PROFILE " > %d us: late wake %llu, late deadline %llu) wake_late max=%.1fus hist[<0.25ms %llu <0.5 %llu <1 %llu <2 %llu <5 %llu >=5 %llu]\n",
             (unsigned long long)s.platform_faults, CANARY_PLATFORM_LATE_US, (unsigned long long)s.platform_wake,
-            (unsigned long long)s.platform_timeout, s.wake_late_max_ns / 1e3, (unsigned long long)s.wake_late_hist[0],
+            (unsigned long long)s.platform_timeout, (double)s.wake_late_max_ns / 1e3, (unsigned long long)s.wake_late_hist[0],
             (unsigned long long)s.wake_late_hist[1], (unsigned long long)s.wake_late_hist[2],
             (unsigned long long)s.wake_late_hist[3], (unsigned long long)s.wake_late_hist[4],
             (unsigned long long)s.wake_late_hist[5]);
         put(&o, "blackbox: %llu records written, append cost max %.1f us mean %.1f us (%.2f %% of the period), eval events dropped %llu\n",
-            (unsigned long long)s.bb_head, s.bb_cost_max_ns / 1e3,
+            (unsigned long long)s.bb_head, (double)s.bb_cost_max_ns / 1e3,
             s.bb_cost_n ? (double)s.bb_cost_sum_ns / (double)s.bb_cost_n / 1e3 : 0.0,
             s.bb_cost_n ? 100.0 * (double)s.bb_cost_sum_ns / (double)s.bb_cost_n / CANARY_TIMING_PERIOD_NS : 0.0,
             (unsigned long long)s.bb_evq_dropped);
@@ -221,7 +221,7 @@ size_t status_format(char *buf, size_t n, int n_events)
         put(&o, "shadow: %s %s window=%.1fs live=%llu rollouts=%llu/%llu (%.0f%%, inconclusive %llu, max %.1f ms) guilty a=%llu b=%llu c=%llu",
             e.shadow_ver[0] ? e.shadow_ver : "-", shadow_name(e.shadow_state), e.shadow_state == CANARY_SHADOW_EVAL ? win : 0.0,
             (unsigned long long)e.live_n, (unsigned long long)e.rollouts_ok, (unsigned long long)e.rollouts_n,
-            100.0 * rate, (unsigned long long)e.rollouts_inconclusive, e.rollout_max_ns / 1e6,
+            100.0 * rate, (unsigned long long)e.rollouts_inconclusive, (double)e.rollout_max_ns / 1e6,
             (unsigned long long)e.guilty[1], (unsigned long long)e.guilty[2], (unsigned long long)e.guilty[3]);
         if (e.shadow_state == CANARY_SHADOW_REJECTED) put(&o, " reject=%s/0x%x", rule_name(e.reject_rule), e.reject_bits);
         put(&o, "\n");

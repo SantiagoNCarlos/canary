@@ -264,7 +264,7 @@ static void rollback(sup_t *s, int rule, uint32_t bits)
     if (s->ai_cmd) to_safe(s, bits, bits, rule);
     ev(s, CANARY_EV_ROLLBACK, (uint16_t)rule, bits, m->v_now, bad);
     LOGW("supervisor: ROLLBACK %s -> %s (rule %c, bits 0x%x) at tick %llu", slot_ver(bad),
-         s->standby >= 0 ? slot_ver(s->standby) : "ctrl_safe", rule ? 'a' + rule - 1 : 'm', bits,
+         s->standby >= 0 ? slot_ver(s->standby) : "ctrl_safe", (rule >= 1 && rule <= 3) ? "abc"[rule - 1] : 'm', bits,
          (unsigned long long)m->tick);
     atomic_store(&g_sh.slots[bad].dead, 1);
     s->active = s->standby;
@@ -518,7 +518,7 @@ static void on_tick(sup_t *s)
         if (chk.viol & ~CANARY_V_OUTSIDE) {
             m->last_viol = chk.viol;
             for (int i = 0; i < 4; i++)
-                if (chk.viol & (1u << i)) m->viol[i]++;
+                if (chk.viol & (1U << (unsigned)i)) m->viol[i]++;
         }
         if (chk.guilty) {
             m->guilty[chk.rule]++;
@@ -547,6 +547,8 @@ static void on_tick(sup_t *s)
                  "this one %u us, tick %llu",
                  slot_ver(slot), g_last_rep.prev_service_us, g_last_rep.prev_reply_err, g_last_rep.service_us,
                  (unsigned long long)m->tick);
+        } else {
+            /* no follow-up pending (MISRA 15.7) */
         }
 
         if (s->ai_cmd) {
@@ -729,7 +731,9 @@ int main(int argc, char **argv)
     g_sh.runmask = CANARY_PLATFORM_RUNMASK;
     while ((opt = getopt(argc, argv, "a:X:c:")) != -1) {
         if (opt == 'c') {
+            errno = 0; /* MISRA 22.8 */
             g_sh.runmask = strtoull(optarg, NULL, 0);
+            if (errno != 0) g_sh.runmask = 0;
             continue;
         }
         if (opt == 'a' && valid_ver(optarg)) {

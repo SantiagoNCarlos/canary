@@ -143,6 +143,8 @@ static int dump(const canary_bb_t *bb, uint64_t from, uint64_t to, const char *n
             n++;
         } else if (n > 0) {
             break; /* keep the dump contiguous */
+        } else {
+            /* not readable yet and nothing collected: try the next record (MISRA 15.7) */
         }
     }
     if (n == 0) return 0;

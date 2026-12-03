@@ -196,8 +196,8 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb)
         return _RESMGR_NPARTS(0);
     }
     SETIOV(ctp->iov, g_text[f] + ocb->offset, nbytes);
-    _IO_SET_READ_NBYTES(ctp, nbytes);
-    ocb->offset += nbytes;
+    _IO_SET_READ_NBYTES(ctp, (long)nbytes); /* nbytes <= sizeof g_text[f] */
+    ocb->offset += (off_t)nbytes;
     return _RESMGR_NPARTS(1);
 }
 
@@ -394,7 +394,8 @@ static int warm_up(const char *ver, int *tries_out)
     int ok = 0, tries = 0;
     uint64_t t_end = rt_now_ns() + (uint64_t)WARM_MAX_MS * 1000000ULL;
     while (ok < WARM_OK && rt_now_ns() < t_end) {
-        canary_ctrl_req_t req = {CANARY_MSG_CTRL_REQ, CANARY_CTRL_F_TWIN, (uint32_t)++tries, {0, 0, 0, 0}};
+        ++tries; /* MISRA 13.1: no side effect inside the initializer list */
+        canary_ctrl_req_t req = {CANARY_MSG_CTRL_REQ, CANARY_CTRL_F_TWIN, (uint32_t)tries, {0, 0, 0, 0}};
         canary_ctrl_rep_t rep;
         wd_enter(ver);
         long r = ipc_send_deadline(coid, &req, sizeof req, &rep, sizeof rep, CANARY_TIMING_D_AI_NS);
@@ -530,9 +531,11 @@ static int do_deploy(char *arg)
 static int do_kick(char *arg)
 {
     char *end;
+    errno = 0; /* MISRA 22.8: errno is tested after each conversion */
     double f = strtod(arg, &end);
-    if (end == arg || !(f > -CANARY_KICK_F_MAX && f < CANARY_KICK_F_MAX)) return EINVAL;
+    if (errno != 0 || end == arg || !(f > -CANARY_KICK_F_MAX && f < CANARY_KICK_F_MAX)) return EINVAL;
     long ms = strtol(end, NULL, 10);
+    if (errno != 0) return EINVAL;
     if (ms <= 0) ms = CANARY_DEMO_KICK_MS;
     if (ms > 5000) return EINVAL;
     canary_plant_kick_t k = {CANARY_MSG_PLANT_KICK, 0, (uint32_t)ms, f};
@@ -613,10 +616,10 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
     case F_KICK: e = do_kick(buf); break;
     case F_FAULT: e = do_fault(buf); break;
     case F_CONFIG: e = do_config(buf); break;
-    default: e = EBADF;
+    default: e = EBADF; break;
     }
     if (e) return e;
-    _IO_SET_WRITE_NBYTES(ctp, nbytes);
+    _IO_SET_WRITE_NBYTES(ctp, (long)nbytes); /* bounded by the message length above */
     ocb->attr->flags |= IOFUNC_ATTR_MTIME | IOFUNC_ATTR_CTIME;
     return _RESMGR_NPARTS(0);
 }
@@ -687,7 +690,9 @@ static int find_pids(const char *ver, pid_t *out, int max)
     struct dirent *e;
     while ((e = readdir(d)) != NULL && n < max) {
         char *end;
+        errno = 0; /* MISRA 22.8 */
         long pid = strtol(e->d_name, &end, 10);
+        if (errno != 0) continue;
         if (*end || pid <= 1) continue;
         char p[64], buf[512];
         snprintf(p, sizeof p, "/proc/%ld/cmdline", pid);
@@ -770,6 +775,8 @@ static void reaper_step(const canary_sup_metrics_t *m)
                 memcpy(doomed[nd++], in->ver, CANARY_VER_LEN);
                 in->used = 0;
             }
+        } else {
+            /* never had a role: not reapable (MISRA 15.7) */
         }
     }
     pthread_mutex_unlock(&g_mm_lock);
@@ -788,7 +795,8 @@ static void reaper_step(const canary_sup_metrics_t *m)
 static void *hang_killer(void *arg)
 {
     (void)arg;
-    rt_set_fifo(CANARY_PRIO_MODEL_MGR);
+    int r = rt_set_fifo(CANARY_PRIO_MODEL_MGR);
+    if (r != 0) LOGW("model_mgr: hang killer: SCHED_FIFO %d: %s", CANARY_PRIO_MODEL_MGR, strerror(r));
     uint64_t seen = 0;
     int first = 1;
     /* /canary_sup is mapped once and kept: the supervisor creates it without
@@ -880,7 +888,12 @@ int main(int argc, char **argv)
              CANARY_PRIO_CTRL_AI, CANARY_ISO_AI_UID, waited < 0 ? "did NOT register" : "registered", waited);
     }
     pthread_t killer;
-    pthread_create(&killer, NULL, hang_killer, NULL);
+    int kr = pthread_create(&killer, NULL, hang_killer, NULL);
+    if (kr != 0) {
+        /* fail closed: without the hang killer a hung AI instance is never killed (R1) */
+        fprintf(stderr, "model_mgr: hang killer thread: %s\n", strerror(kr));
+        return 1;
+    }
 
     dispatch_t *dpp = dispatch_create();
     if (dpp == NULL) {

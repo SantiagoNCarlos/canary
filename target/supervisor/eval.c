@@ -336,6 +336,8 @@ static void verdict_done(task_t *tk, int ai_result)
     } else if (tk->slot == g_shadow) {
         em.guilty[RULE_C]++;
         shadow_reject(RULE_C, 0, em.last_verdict_v, "rule (c)");
+    } else {
+        /* the shadow was replaced or rejected meanwhile: nothing to act on (MISRA 15.7) */
     }
 }
 
@@ -386,6 +388,8 @@ static void task_run(int *budget)
             } else if (tk->k >= tk->steps) {
                 done = 1;
                 result = tk->kind != TASK_VERDICT ? 1 : rules_recovered(tk->x);
+            } else {
+                /* still inside the horizon: next step (MISRA 15.7) */
             }
         }
         if (!done) return; /* budget exhausted: continue on the next tick */
@@ -469,7 +473,7 @@ static void shadow_live(const tickdata_t *td, int *budget)
     em.live_n++;
     if (platform && chk.viol) em.platform_faults++;
     for (int b = 0; b < 5; b++)
-        if (chk.viol & (1u << b)) em.live_viol[b]++;
+        if (chk.viol & (1U << (unsigned)b)) em.live_viol[b]++;
     if (chk.guilty) {
         em.guilty[chk.rule]++;
         shadow_reject(chk.rule, chk.guilty, u, chk.rule == RULE_A ? "rule (a)" : "rule (b)");

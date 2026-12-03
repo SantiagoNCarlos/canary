@@ -46,7 +46,7 @@ int rt_periodic_pulse_timer(int chid, int pulse_code, int pulse_prio,
     if (coid == -1) {
         return -1;
     }
-    SIGEV_PULSE_INIT(&ev, coid, pulse_prio, pulse_code, 0);
+    SIGEV_PULSE_INIT(&ev, coid, (short)pulse_prio, (short)pulse_code, 0); /* sigev_priority, sigev_code are short */
     if (timer_create(CLOCK_MONOTONIC, &ev, out_timer) == -1) {
         int e = errno;
         ConnectDetach(coid);
@@ -81,7 +81,7 @@ int rt_periodic_pulse_timer_abs(int chid, int pulse_code, int pulse_prio, uint64
     if (coid == -1) {
         return -1;
     }
-    SIGEV_PULSE_INIT(&ev, coid, pulse_prio, pulse_code, 0);
+    SIGEV_PULSE_INIT(&ev, coid, (short)pulse_prio, (short)pulse_code, 0); /* sigev_priority, sigev_code are short */
     if (timer_create(CLOCK_MONOTONIC, &ev, out_timer) == -1) {
         int e = errno;
         ConnectDetach(coid);
@@ -94,7 +94,7 @@ int rt_periodic_pulse_timer_abs(int chid, int pulse_code, int pulse_prio, uint64
     it.it_value.tv_nsec = (long)(t0 % 1000000000ULL);
     it.it_interval.tv_sec = (time_t)(period_ns / 1000000000ULL);
     it.it_interval.tv_nsec = (long)(period_ns % 1000000000ULL);
-    if (timer_settime(*out_timer, TIMER_ABSTIME | TIMER_PRECISE, &it, NULL) == -1) {
+    if (timer_settime(*out_timer, (int)(TIMER_ABSTIME | TIMER_PRECISE), &it, NULL) == -1) {
         int e = errno;
         timer_delete(*out_timer);
         ConnectDetach(coid);
