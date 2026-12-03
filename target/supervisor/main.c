@@ -102,6 +102,8 @@ typedef struct {
     rt_late_t lat;
     canary_bb_t *bb;     /* black box ring (BB-1), NULL if it could not be mapped */
     uint8_t bb_prev[32]; /* hash of the last record written */
+    int prob_slot;       /* slot promoted at prob_start_tick, -1 none (R5) */
+    uint64_t eval_wd_last_ns; /* last kill request for an instance holding the eval thread (R1) */
 } sup_t;
 
 #define PLATFORM_LATE_NS ((uint64_t)CANARY_PLATFORM_LATE_US * 1000u)
@@ -267,6 +269,7 @@ static void rollback(sup_t *s, int rule, uint32_t bits)
     atomic_store(&g_sh.slots[bad].dead, 1);
     s->active = s->standby;
     s->standby = -1;
+    s->prob_slot = -1;
     m->life = s->active >= 0 ? CANARY_LIFE_STABLE : CANARY_LIFE_NONE;
     m->rollbacks++;
     s->good_ai = 0;
@@ -283,6 +286,7 @@ static void promote(sup_t *s, int slot)
     s->active = slot;
     m->life = CANARY_LIFE_PROBATION;
     m->prob_start_tick = m->tick;
+    s->prob_slot = slot;
     m->promotions++;
     s->good_ai = 0;
     s->late_ticks = 0;
@@ -300,15 +304,47 @@ static void apply_eval_decisions(sup_t *s)
     if (p >= 0) promote(s, p);
     int g = atomic_exchange(&g_sh.guilty_c_slot, -1);
     if (g >= 0) {
+        const uint64_t jt = atomic_load(&g_sh.guilty_c_tick);
         s->m.guilty[RULE_C]++;
         s->m.last_guilty_rule = RULE_C;
-        if (g == s->active && s->m.life == CANARY_LIFE_PROBATION) {
+        /* Review R5: the verdict arrives a few ticks after the excursion (more
+         * under load). What counts is when the excursion happened: one inside
+         * the probation window rolls back even if the window has closed since. */
+        const int in_prob = s->m.life == CANARY_LIFE_PROBATION ||
+                            (s->prob_slot == g && jt >= s->m.prob_start_tick &&
+                             jt - s->m.prob_start_tick < (uint64_t)T_PROB_TICKS);
+        if (g == s->active && in_prob) {
             rollback(s, RULE_C, 0);
         } else {
             LOGW("supervisor: rule (c) found %s guilty; %s, no rollback", slot_ver(g),
                  g == s->active ? "active model is STABLE" : "no longer active");
         }
     }
+}
+
+/*
+ * Review R1: an AI instance that holds the eval thread (see sup.h). Ask
+ * model_mgr to kill it through the hang-kill request (HAM-1), once a second
+ * while it lasts; the kill releases the eval thread's call, and the shadow is
+ * rejected as lost (an active instance is restarted by HAM, SUP-8). model_mgr
+ * finds the pid from the version if the slot's pid is not known yet.
+ */
+static void eval_watchdog(sup_t *s, uint64_t now)
+{
+    const int slot = atomic_load(&g_sh.eval_ai_slot);
+    if (slot < 0 || slot >= SUP_SLOTS) return;
+    const uint64_t since = atomic_load(&g_sh.eval_ai_since_ns);
+    if (now < since || now - since < EVAL_AI_WDOG_NS) return;
+    if (s->eval_wd_last_ns != 0 && now - s->eval_wd_last_ns < EVAL_AI_WDOG_REPEAT_NS) return;
+    s->eval_wd_last_ns = now;
+    canary_sup_metrics_t *m = &s->m;
+    const int pid = atomic_load(&g_sh.slots[slot].pid);
+    m->hang_pid = pid > 0 ? (uint32_t)pid : 0;
+    ver_copy(m->hang_ver, g_sh.slots[slot].ver);
+    m->hang_seq++;
+    ev(s, CANARY_EV_HANG, 1, m->hang_pid, 0.0, slot);
+    LOGW("supervisor: %s holds the eval thread for %llu ms: kill request #%llu for pid %u (review R1)",
+         m->hang_ver, (unsigned long long)((now - since) / 1000000u), (unsigned long long)m->hang_seq, m->hang_pid);
 }
 
 static uint32_t mode_of(const sup_t *s)
@@ -340,6 +376,7 @@ static void on_tick(sup_t *s)
     s->prev_wake = wake;
 
     apply_eval_decisions(s);
+    eval_watchdog(s, wake);
     drain_eval_events(s);
     link_maybe_open(&s->safe, m->tick);
     link_maybe_open(&s->act, m->tick);
@@ -348,8 +385,13 @@ static void on_tick(sup_t *s)
     if (s->plant_shm == NULL) {
         s->plant_shm = ipc_shm_open_ro(CANARY_SHM_PLANT);
     }
-    if (s->plant_shm == NULL || canary_seq_read(s->plant_shm, &s->st, sizeof s->st, 8) != 0) {
+    /* Review R3: read into a temporary and keep it only if consistent; a
+     * failed read leaves the last good state, never a mix of two plant ticks */
+    canary_plant_state_t st_new;
+    if (s->plant_shm == NULL || canary_seq_read(s->plant_shm, &st_new, sizeof st_new, 8) != 0) {
         m->stale_state++;
+    } else {
+        s->st = st_new;
     }
     const double *x = s->st.x;
     const int in_env = rules_in_env(x);
@@ -376,8 +418,8 @@ static void on_tick(sup_t *s)
         if (r == -1) {
             e = errno;
             link_fail(&s->safe, e);
-        } else if (rep.seq != req.seq || rep.status != 0) {
-            e = EBADMSG;
+        } else if (rep.seq != req.seq || rep.status != 0 || !isfinite(rep.u)) {
+            e = EBADMSG; /* a non-finite u_safe would pass the clamp below (review R14) */
         } else {
             u_safe = rep.u;
         }
@@ -611,7 +653,7 @@ static void on_tick(sup_t *s)
     if (cost > m->bb_cost_max_ns) m->bb_cost_max_ns = cost;
     m->bb_cost_sum_ns += cost;
     m->bb_cost_n++;
-    tickdata_t td = {m->tick, {x[0], x[1], x[2], x[3]}, u_safe, in_env, s->active, platform, 0};
+    tickdata_t td = {m->tick, {x[0], x[1], x[2], x[3]}, u_safe, in_env, s->active, platform, (int32_t)m->life};
     sl_write(&g_sh.tick_seq, &g_sh.tick, &td, sizeof td);
     uint64_t loop = rt_now_ns() - wake;
     if (loop > m->loop_max_ns) m->loop_max_ns = loop;
@@ -620,7 +662,10 @@ static void on_tick(sup_t *s)
     s->shm->u.sup = *m;
     canary_seq_write_end(s->shm);
     if (atomic_exchange(&g_sh.eval_waiting, 0)) {
-        MsgSendPulse(g_sh.eval_coid, CANARY_PRIO_SUPERVISOR_EVAL, EVAL_PULSE_TICK, 0);
+        /* review R13: if the pulse cannot be queued, try again next tick */
+        if (MsgSendPulse(g_sh.eval_coid, CANARY_PRIO_SUPERVISOR_EVAL, EVAL_PULSE_TICK, 0) == -1) {
+            atomic_store(&g_sh.eval_waiting, 1);
+        }
     }
 }
 
@@ -678,6 +723,7 @@ int main(int argc, char **argv)
     s->safe = (link_t){CANARY_NAME_CTRL_SAFE, -1, 0};
     s->act = (link_t){CANARY_NAME_ACTUATOR, -1, 0};
     s->active = s->standby = -1;
+    s->prob_slot = -1;
     s->u_ai_prev_slot = -1;
     s->prev_in_env = 1;
     g_sh.runmask = CANARY_PLATFORM_RUNMASK;
@@ -743,7 +789,10 @@ int main(int argc, char **argv)
     s->m.mode = mode_of(s);
 
     name_attach_t *att = NULL;
-    int chid = ipc_server_attach(CANARY_NAME_SUPERVISOR, _NTO_CHF_DISCONNECT | _NTO_CHF_COID_DISCONNECT, &att);
+    /* review R12: fixed priority, so a command (from model_mgr at 30) is handled
+     * at the supervisor's own priority, like the tick pulse (QNX-3) */
+    int chid = ipc_server_attach(CANARY_NAME_SUPERVISOR,
+                                 _NTO_CHF_DISCONNECT | _NTO_CHF_COID_DISCONNECT | _NTO_CHF_FIXED_PRIORITY, &att);
     if (chid == -1) {
         fprintf(stderr, "supervisor: name_attach: %s\n", strerror(errno));
         return 1;
@@ -796,6 +845,7 @@ int main(int argc, char **argv)
             if (msg.pulse.code == TICK_PULSE) on_tick(s);
             continue;
         }
+        if (ipc_refuse_short(rcvid, &info, sizeof(canary_sup_cmd_t))) continue; /* review R15 */
         if (msg.type == CANARY_MSG_SUP_CMD) {
             on_command(s, rcvid, (const canary_sup_cmd_t *)&msg);
             continue;

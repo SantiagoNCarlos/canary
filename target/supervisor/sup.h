@@ -62,7 +62,7 @@ typedef struct {
     int32_t in_env;
     int32_t active;         /* slot of the active model, -1 none */
     int32_t platform_fault; /* the supervisor was late in this tick */
-    int32_t reserved;
+    int32_t life;           /* enum canary_life of the active model (no promotion during probation, R2) */
 } tickdata_t;
 
 /* Rule (c) job: x_k just left E. */
@@ -91,6 +91,15 @@ typedef struct {
     /* eval -> main */
     _Atomic int promote_slot; /* -1 none */
     _Atomic int guilty_c_slot; /* rule (c) found this slot guilty, -1 none */
+    _Atomic uint64_t guilty_c_tick; /* tick of that excursion (written before guilty_c_slot, R5) */
+
+    /* eval -> main: the eval thread is waiting on an AI instance (a message to
+     * slot eval_ai_slot since eval_ai_since_ns), -1 none. An instance can hold
+     * a REPLY-blocked client for ever (its own channel with _NTO_CHF_UNBLOCK
+     * defeats TimerTimeout), so the main thread asks model_mgr to kill one
+     * that holds the eval thread longer than EVAL_AI_WDOG_NS (review R1). */
+    _Atomic int eval_ai_slot;
+    _Atomic uint64_t eval_ai_since_ns;
 
     char stress_ver[CANARY_VER_LEN]; /* supervisor -X <ver>: twin rollouts in a loop (experiment), "" = off */
     uint64_t runmask;                /* CPU affinity of both threads (0 = any) */
@@ -104,6 +113,9 @@ typedef struct {
     _Atomic int twin_busy; /* eval thread is running twin work in this wake-up (diagnostics) */
     _Atomic int stop;
 } sup_shared_t;
+
+#define EVAL_AI_WDOG_NS 1000000000ull    /* 1 s: a twin or live request takes at most D_ai */
+#define EVAL_AI_WDOG_REPEAT_NS 1000000000ull
 
 /* Seqlock helpers for in-process snapshots (single writer). */
 static inline void sl_write(_Atomic uint32_t *seq, void *dst, const void *src, size_t n)
@@ -135,7 +147,7 @@ static inline void ver_copy(char dst[CANARY_VER_LEN], const char *src)
     size_t n = 0;
     while (n < CANARY_VER_LEN - 1 && src && src[n]) n++;
     memset(dst, 0, CANARY_VER_LEN);
-    memcpy(dst, src, n);
+    if (src) memcpy(dst, src, n); /* memcpy from NULL is undefined even for n = 0 (gcc -fanalyzer) */
 }
 
 /* eval.c */

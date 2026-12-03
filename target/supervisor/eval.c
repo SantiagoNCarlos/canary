@@ -106,7 +106,23 @@ static void ev(uint16_t type, uint16_t rule, uint32_t bits, double value, const 
     }
 }
 
-static int ask_ai(int coid, const double x[4], uint16_t flags, double *u)
+/* Review R1: TimerTimeout() does not release a REPLY-blocked client when the
+ * server's channel has _NTO_CHF_UNBLOCK, which any (unprivileged) instance can
+ * set. While this thread waits on slot <slot> it says so; the main thread asks
+ * model_mgr to kill an instance that holds it past EVAL_AI_WDOG_NS, and the
+ * kill releases the call (ESRCH). */
+static void wd_enter(int slot)
+{
+    atomic_store(&g_sh->eval_ai_since_ns, rt_now_ns());
+    atomic_store(&g_sh->eval_ai_slot, slot);
+}
+
+static void wd_leave(void)
+{
+    atomic_store(&g_sh->eval_ai_slot, -1);
+}
+
+static int ask_ai(int slot, int coid, const double x[4], uint16_t flags, double *u)
 {
     if (coid == -1) return ENOTCONN;
     canary_ctrl_req_t req;
@@ -115,7 +131,11 @@ static int ask_ai(int coid, const double x[4], uint16_t flags, double *u)
     req.seq = ++g_seq;
     memcpy(req.x, x, sizeof req.x);
     canary_ctrl_rep_t rep;
-    if (ipc_send_deadline(coid, &req, sizeof req, &rep, sizeof rep, CANARY_TIMING_D_AI_NS) == -1) return errno;
+    wd_enter(slot);
+    long r = ipc_send_deadline(coid, &req, sizeof req, &rep, sizeof rep, CANARY_TIMING_D_AI_NS);
+    int e = errno;
+    wd_leave();
+    if (r == -1) return e;
     if (rep.seq != req.seq || rep.status != 0) return EBADMSG;
     *u = rep.u;
     return 0;
@@ -311,6 +331,7 @@ static void verdict_done(task_t *tk, int ai_result)
          s->ver, names[v & 3], em.last_verdict_v, (unsigned long long)tk->job_tick, em.last_verdict_ticks);
     if (v != VERDICT_GUILTY) return;
     if (tk->is_active) {
+        atomic_store(&g_sh->guilty_c_tick, tk->job_tick); /* before the slot: main reads the slot first */
         atomic_store(&g_sh->guilty_c_slot, tk->slot);
     } else if (tk->slot == g_shadow) {
         em.guilty[RULE_C]++;
@@ -350,7 +371,7 @@ static void task_run(int *budget)
         while (*budget > 0 && !done) {
             double u;
             (*budget)--;
-            err = ask_ai(coid, tk->x, CANARY_CTRL_F_TWIN, &u);
+            err = ask_ai(tk->slot, coid, tk->x, CANARY_CTRL_F_TWIN, &u);
             if (tk->kind == TASK_STRESS) em.stress_calls++;
             if (err) {
                 done = 1;
@@ -418,7 +439,7 @@ static void shadow_live(const tickdata_t *td, int *budget)
     double u = NAN;
     (*budget)--;
     uint64_t t0 = rt_now_ns();
-    int e = ask_ai(coid, td->x, 0, &u);
+    int e = ask_ai(g_shadow, coid, td->x, 0, &u);
     uint64_t rtt = rt_now_ns() - t0;
     if (e == ESRCH || e == EBADF) {
         shadow_reject(CANARY_REJECT_LOST, (uint32_t)e, 0.0, "instance lost");
@@ -469,10 +490,19 @@ static void shadow_schedule_rollout(const tickdata_t *td)
     task_push(TASK_ROLLOUT, g_shadow, 0, x0, CANARY_SHADOW_ROLLOUT_STEPS, td->tick);
 }
 
-static void shadow_criterion(void)
+static void shadow_criterion(const tickdata_t *td)
 {
     if (g_shadow < 0 || g_now - em.window_start_tick < W_EVAL_TICKS) return;
     if (em.rollouts_n < CANARY_SHADOW_N_MIN) return; /* keep collecting */
+    /* Review R2: never promote while the active model is on probation. The
+     * promotion would make it the standby and drop the last proven model, and
+     * a later rollback would restore it as STABLE without its probation. The
+     * shadow keeps being evaluated and is promoted once the active is STABLE. */
+    if (td == NULL || td->life == CANARY_LIFE_PROBATION) return;
+    /* Review R4: not while its own rule (c) verdict is pending, nor outside E */
+    if (!td->in_env) return;
+    for (int i = 0; i < g_qn; i++)
+        if (g_q[i].kind == TASK_VERDICT && g_q[i].slot == g_shadow) return;
     double rate = (double)em.rollouts_ok / (double)em.rollouts_n;
     if (rate < CANARY_SHADOW_R_MIN) {
         shadow_reject(CANARY_REJECT_ROLLOUTS, 0, rate, "twin rollouts");
@@ -546,7 +576,7 @@ static void step(void)
     }
     task_run(&budget);
     atomic_store(&g_sh->twin_busy, 0);
-    shadow_criterion();
+    shadow_criterion(have ? &td : NULL);
     publish();
 }
 
@@ -582,6 +612,7 @@ int eval_start(sup_shared_t *sh)
     g_sh = sh;
     cp_params_default(&g_cp);
     for (int i = 0; i < SUP_SLOTS; i++) g_last_open_try[i] = 0;
+    atomic_store(&sh->eval_ai_slot, -1);
     g_chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY);
     if (g_chid == -1) return -1;
     sh->eval_coid = ConnectAttach(0, 0, g_chid, _NTO_SIDE_CHANNEL, 0);

@@ -6,6 +6,7 @@
 #ifndef CANARY_IPC_H
 #define CANARY_IPC_H
 
+#include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/dispatch.h>
@@ -52,6 +53,16 @@ int ipc_handle_system(rcvid_t rcvid, ipc_rxbuf_t *msg);
  * pulsing a channel of another uid needs PROCMGR_AID_CONNECTION, which ctrl_ai
  * has denied and locked. */
 int ipc_client_ok(const struct _msg_info *info, const char *server);
+
+/* Review R15: a message shorter than the structure it claims to be is refused
+ * (MsgError EBADMSG) instead of being parsed with stale bytes of the receive
+ * buffer. Returns 1 if it was refused. */
+static inline int ipc_refuse_short(rcvid_t rcvid, const struct _msg_info *info, size_t need)
+{
+    if (info->msglen >= (ssize_t)need) return 0;
+    MsgError(rcvid, EBADMSG);
+    return 1;
+}
 
 long ipc_send_deadline(int coid, const void *smsg, size_t sbytes,
                        void *rmsg, size_t rbytes, uint64_t deadline_ns);
