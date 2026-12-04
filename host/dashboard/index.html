@@ -312,18 +312,24 @@ function drawChart() {
   };
   g.save(); g.beginPath(); g.rect(L, 0, w - L - R, h); g.clip();
   line("uk", css("--kick"), 2); line("uf", css("--safe"), 1.6); line("us", css("--shadow"), 1.6, [5, 3]); line("ua", css("--prob"), 1.6); line("uap", "#111", 2.6);
-  // event marks; labels that would overlap go to the next row
+  // event marks. A label goes in the first row where it fits. When every row is taken (several
+  // events within a few ticks), it goes after the row's label that ends first or, at the right
+  // edge, before the row's label that starts last, so labels never overlap
   const items = group(events).filter(i => i.t >= tEnd - 10 && i.t <= tEnd + 0.5);
-  const rows = new Array(nRows).fill(-1e9);
+  const rows = Array.from({length: nRows}, () => ({s: 1e9, e: -1e9})), gap = 8;
   g.font = "bold 11.5px sans-serif";
   for (const it of items) {
     const x = X(it.t);
     for (const m of it.marks) { g.strokeStyle = m.color; g.lineWidth = 1.5; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(m.t), top); g.lineTo(X(m.t), bottom + 4 + strip); g.stroke(); g.setLineDash([]); }
     g.strokeStyle = it.color; g.lineWidth = 2; g.beginPath(); g.moveTo(x, top - 2); g.lineTo(x, bottom + 4 + strip); g.stroke();
     const tw = g.measureText(it.mark).width;
-    let r = rows.findIndex(end => end < x - 4); if (r < 0) r = rows.indexOf(Math.min(...rows));
-    const lx = Math.max(L + 2, Math.min(x + 3, w - R - tw));
-    rows[r] = lx + tw;
+    let lx = Math.max(L + 2, Math.min(x + 3, w - R - tw)), r = rows.findIndex(o => o.e + gap <= lx);
+    if (r >= 0) { rows[r] = {s: lx, e: lx + tw}; }
+    else {
+      const first = rows.reduce((a, o, i) => o.e < rows[a].e ? i : a, 0);
+      if (rows[first].e + gap + tw <= w - R) { r = first; lx = rows[r].e + gap; rows[r].e = lx + tw; }
+      else { r = rows.reduce((a, o, i) => o.s > rows[a].s ? i : a, 0); lx = rows[r].s - gap - tw; rows[r].s = lx; }
+    }
     g.fillStyle = it.color; g.fillText(it.mark, lx, 4 + rowH * (r + 1) - 4);
   }
   g.restore();
