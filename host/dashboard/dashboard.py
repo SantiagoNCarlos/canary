@@ -27,7 +27,7 @@ Usage: host/dashboard/dashboard.py [--udp 5555] [--http 8080] [--log-dir build/b
        host/dashboard/dashboard.py --replay docs/evidence/2026-11-25_telemetry_demo.log [--speed 1.0]
          (plays a recorded telemetry log in a loop instead of listening)
        ssh qnx tail -f /data/canary/log/live.log | host/dashboard/dashboard.py --stdin
-         (optional, live without the Mac: datagram lines from stdin, see the README)
+         (optional, live without the Mac: datagram lines from stdin, see docs/BUILD.md)
 
 Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
 """

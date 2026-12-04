@@ -9,7 +9,7 @@
 # both at boot only). The config line is appended once (idempotent). The
 # target is synced: QEMU is stopped by killing it, and an unsynced write is lost.
 #   secpolgenerate: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolgenerate.html
-# Usage: secpol_install.sh   (then restart QEMU, see the README)
+# Usage: secpol_install.sh   (then restart QEMU, see docs/BUILD.md)
 set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."

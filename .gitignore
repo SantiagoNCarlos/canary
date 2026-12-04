@@ -8,7 +8,7 @@ build/
 
 # Generated files
 common/params.h
-# per-user overrides with addresses of your own network (README, "KVM target")
+# per-user overrides with addresses of your own network (docs/BUILD.md)
 common/params.local.json
 
 # Python

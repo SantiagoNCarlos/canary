@@ -30,7 +30,7 @@ if os.path.exists("common/params.local.json"):
     o.update(loc.get(target, {}))
 if target != "tcg" and "host" not in o:
     sys.stderr.write("note: no telemetry host for TARGET=%s in common/params.local.json; using %s, "
-                     "the machine that runs QEMU (right if the dashboard runs there too; see README)\n"
+                     "the machine that runs QEMU (right if the dashboard runs there too; see docs/BUILD.md)\n"
                      % (target, t["host"]))
 print("-h %s -p %s" % (o.get("host", t["host"]), o.get("port", t["port"])))
 ' "${TARGET:-kvm}")

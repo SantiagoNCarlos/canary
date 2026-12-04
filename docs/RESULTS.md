@@ -1,0 +1,117 @@
+# Canary results
+
+Every number here was measured on QNX 8.0 x86_64 under QEMU/KVM, with 2 virtual CPUs on an
+Intel i3-4010U laptop CPU, unless a section says otherwise. That is a virtual machine on a modest
+CPU, so read the values as relative magnitudes and as margins against the deadlines, not as
+figures for real hardware. Each section links to the evidence file with the raw runs and the
+exact commands.
+
+## Contents
+
+- [With and without Canary](#with-and-without-canary)
+- [Timing at rest and during a hang](#timing-at-rest-and-during-a-hang)
+- [The priority-inheritance trap and the deadline fix](#the-priority-inheritance-trap-and-the-deadline-fix)
+- [KVM against TCG](#kvm-against-tcg)
+
+## With and without Canary
+
+The demo model v4 was trained on the wrong pendulum length. It balances the pendulum at rest,
+but it cannot recover from a hard push. We gave it the same 16 N, 100 ms push in two setups
+([evidence](evidence/2026-12-02_host2_nocanary.md)):
+
+| Setup | Runs | Outcome |
+| --- | --- | --- |
+| v4 drives the actuator directly (`rec_nocanary.sh`) | 5 | the pendulum falls in **5 of 5** runs, 1.32–1.37 s after the push |
+| v4 on probation under Canary (`rec_demo.sh`), latest full regression | 10 | v4 rolled back in **10 of 10** runs, the pendulum never falls, and the good model is never blamed |
+
+Across the latest regression, 32 runs caught v4 on probation, and the pendulum fell in none of
+them. The digital-twin verdict caught it in 28 runs and the one-step check in 4. Which of the two
+fires first depends on where the push lands inside the 10 ms cycle;
+[ARCHITECTURE.md](ARCHITECTURE.md#the-checks-authority-and-blame) explains why both are correct.
+
+## Timing at rest and during a hang
+
+We ran the system for 300 s at rest and then hung the active model 10 times
+([evidence](evidence/2026-12-02_tst3_kvm_numbers.md)). The main image runs the QNX security
+policy in open mode; the image without a security policy is shown for comparison.
+
+| At rest (30,004 cycles) | With secpol: p50 / p99 / max | Without secpol: p50 / p99 / max |
+| --- | --- | --- |
+| supervisor → model round trip, inference included (deadline 3,000 µs) | 34 / 207 / 1,076 µs | 40 / 218 / 583 µs |
+| time inside the model, from receive to reply | 15 / 51 / 236 µs | 16 / 57 / 280 µs |
+| cycle wake-up latency, from the timer pulse to the supervisor running | 149 / 303 / 2,048 µs | 193 / 366 / 1,993 µs |
+| deadline misses, period overruns, platform faults | 0, 0, 0 | 0, 0, 0 |
+| black box cost per cycle (SHA-256 and copy), mean | 12.5 µs (0.13 % of the period) | 18.4 µs (0.18 %) |
+
+| Hang of the active model, 10 times | With secpol | Without secpol |
+| --- | --- | --- |
+| detection and switch to the verified controller | **same cycle**, every time | same cycle |
+| duration of the timed-out request (the kernel processes the expiry on the next clock tick) | 3,872–4,010 µs | 3,829–3,986 µs |
+| hung model killed / restarted by the QNX High Availability Manager | +9 / +10–11 cycles | +9 / +10–11 cycles |
+| back on the model, after 1 s of valid outputs | +120 cycles (about 1.2 s) | +120–121 cycles |
+| platform faults during the fault phase | 15, all within about 0.6 s of a model restart | 0 |
+
+The 15 late cycles with the security policy are the cost of its open mode. In that mode
+`secpolgenerate` watches the kernel trace to learn the policy, and near a process start that
+occasionally delays a cycle by up to about 11 ms. With `secpolgenerate` blinded, the same spawn
+cycle produced 0 late cycles in 16 tries; with it watching, 9
+([evidence](evidence/2026-12-02_secpol_open_jitter.md)). The supervisor counts these cycles as
+platform faults, so the verified controller commands them and no model is blamed. The production
+path is a secure-mode image with a complete compiled policy, which we did not build.
+
+When the supervisor switches to the verified controller, it also measures how long the switch
+took, up to the actuator's acknowledgment of the safe command. In the recorded demo the switch
+took 209 µs from detection to the safe command being applied, 593 µs from the start of the cycle,
+and 0 cycles. The dashboard shows these counters live.
+
+## The priority-inheritance trap and the deadline fix
+
+These experiments hang a model for 3 s, with or without a CPU-bound load at priority 40 on the
+model's CPU, and count plant cycles that got no fresh command, which is to say control cycles lost
+([evidence](evidence/2026-12-02_qnx3_priority_inheritance.md),
+[after the fix](evidence/2026-12-02_sup2_ai_caller.md)). "Before" is the original design, where
+the 10 ms loop sends to the model itself; "after" is the current one, where a caller thread sends
+for it.
+
+| Model's channel | Load at 40 | Cycles lost, before | Cycles lost, after | Hung model runs at |
+| --- | --- | --- | --- | --- |
+| `_NTO_CHF_FIXED_PRIORITY` | no | 0 | 0 | 20 |
+| `_NTO_CHF_FIXED_PRIORITY` | yes | **402** (the deadline does not hold) | **0** | 20, starved |
+| inherited (the QNX default) | no | **298** (the model spins at 55) | 0 | 54 |
+| inherited (the QNX default) | yes | **298** | 0 | 54 |
+
+In the full system, with the real model, nothing pinned and one load per virtual CPU, the
+original design lost 218 cycles and the current one lost 0 in two runs. The fixed-priority flag
+is still needed after the fix: without it, a hung model spins at its caller thread's priority of
+54 and takes a whole CPU away from everything below it.
+
+We reduced the deadline problem to a small program with no Canary code,
+`target/tools/tmo_minimal.c`, and ran each case three times
+([evidence](evidence/2026-12-02_tmo_root_cause.md)):
+
+| Case | `MsgSend()` with a 3 ms `TimerTimeout()` returns after |
+| --- | --- |
+| server idle, no load | 47–48 µs, success |
+| request queued behind another one (SEND-blocked), loads on every CPU | 3.33–3.44 ms, `ETIMEDOUT` |
+| the server already ran with the request, then the loads start | 3.13–4.07 ms, `ETIMEDOUT` |
+| **the request wakes a fixed-priority server that the loads keep off the CPU** | **1,497 ms**, `ETIMEDOUT` only when the loads end |
+| the same, without `_NTO_CHF_FIXED_PRIORITY` | 14.5–16.1 µs, success |
+
+## KVM against TCG
+
+We ran the same image and code under QEMU's software emulation (TCG) on an Apple Silicon Mac and
+under QEMU/KVM on a Linux x86 host ([evidence](evidence/2026-12-02_kvm_vs_tcg.md)):
+
+| | QEMU TCG on an Apple Silicon Mac | QEMU/KVM on a Linux x86 host |
+| --- | --- | --- |
+| bare 10 ms timer: mean / max lateness | 1.80 / 5.5 ms | 0.17 / 0.53 ms |
+| 5 minutes at rest: platform faults | 792 per minute | 0.2 per minute |
+| full lifecycle test (`test_sup56`), 20 runs | 16 passed; 2 timeouts wrongly blamed on a good model | **20 passed**, none wrongly blamed |
+| recorded demo (`rec_demo`), 10 runs: v4 rolled back | 10 of 10 (one-step check 5, twin verdict 5) | 10 of 10 (twin verdict 10) |
+
+TCG works, but it is not a real-time platform. It emulates x86 on ARM, and every now and then it
+stalls the virtual CPU that runs a model while the supervisor's CPU keeps going. The supervisor
+cannot tell that stall from a slow model, so it sometimes blames a good one: 16 of 20 and 5 of 6
+test runs passed on TCG, against 20 of 20 on KVM. The error is conservative. Its worst outcome
+is a needless rollback or rejection, and the verified controller commands that cycle, so the
+machine is never put at risk. KVM is the reference target.
