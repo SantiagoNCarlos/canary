@@ -55,7 +55,7 @@
   <div id="src">no data</div>
 </header>
 <main>
-  <section class="card"><h2>Plant: cart-pole <small>(pole colour = who commands)</small></h2>
+  <section class="card"><h2>Plant: cart-pole <small>(pole color = who commands)</small></h2>
     <canvas id="plant" data-h="330"></canvas>
     <div id="plantinfo"></div></section>
   <section class="card"><h2>Counters</h2><div id="counters"></div>
@@ -239,7 +239,7 @@ function drawPlant() {
   const c = $("plant"), [g, w, h] = fit(c);
   g.clearRect(0, 0, w, h);
   const span = 2 * (P.x_limit + 0.35), sx = w / span, X = x => w / 2 + x * sx, yR = h - 44;   // fixed scale
-  // rail, end stops at the physical limit, metre ticks
+  // rail, end stops at the physical limit, meter ticks
   g.fillStyle = "#d5d9de"; g.fillRect(X(-P.x_limit), yR, 2 * P.x_limit * sx, 6);
   g.fillStyle = css("--bad");
   for (const e of [-P.x_limit, P.x_limit]) g.fillRect(X(e) - 3, yR - 22, 6, 34);

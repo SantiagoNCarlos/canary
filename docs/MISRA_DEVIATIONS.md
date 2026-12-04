@@ -145,7 +145,7 @@ means the 10 ms control loop of the supervisor.
     The gcc `-Wconversion -Wsign-conversion` pass over the same files is now clean, so no implicit
     conversion changes a value.
   - Rewriting every expression to MISRA's essential types would touch code that is proven by the
-    regression suite, for no change in behaviour.
+    regression suite, for no change in behavior.
   - Some casts added for `-Wconversion` appear here as new 10.8 hits. The two checkers want
     opposite things on these lines, and we chose the compiler's.
 - **Risk:** low. Overflow and sign errors are covered by `-Wconversion`, by the review (no
@@ -211,7 +211,7 @@ means the 10 ms control loop of the supervisor.
   - `log_init` (6): if slog2 registration fails, the process runs without logs; the control path
     does not depend on them.
   - `ham_ext_attach` (1): it logs its own failure, and the instance then runs without a HAM
-    restart. This is the documented fail-soft behaviour: when such an instance dies, the
+    restart. This is the documented fail-soft behavior: when such an instance dies, the
     supervisor's calls to it fail with ESRCH or EBADF, which rule V1 treats as a fault in that
     same tick.
 - **Fixed during triage:** cppcheck cannot see calls into SDP functions, so the unchecked calls
