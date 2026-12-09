@@ -1,0 +1,68 @@
+/*
+ * supervisor.c, step 3 - asks the worker for a command every 100 ms with a
+ * plain MsgSend(). There is no deadline yet.
+ *
+ * Usage: supervisor
+ *
+ * QNX SDP 8.0 references:
+ *   name_open():    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_open.html
+ *   MsgSend():      https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#include <errno.h>
+#include <string.h>
+#include <sys/dispatch.h>
+#include <unistd.h>
+
+#include "common.h"
+
+#define PERIOD_NS 100000000u /* 100 ms */
+
+static int g_worker = -1; /* our connection to the worker */
+
+/* Ask the worker for a command. Returns 0, or why there is no answer. */
+static int ask_worker(const request_t *req, reply_t *rep)
+{
+    if (MsgSend(g_worker, req, sizeof *req, rep, sizeof *rep) == -1) return errno;
+    return 0;
+}
+
+int main(void)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    pin_to_cpu(0);
+    set_priority(18);
+    for (int i = 0; i < 50 && g_worker == -1; i++) { /* give the worker up to 5 s to start */
+        g_worker = name_open(WORKER_NAME, 0);
+        if (g_worker == -1) usleep(100000);
+    }
+    if (g_worker == -1) {
+        perror("name_open (is the worker running?)");
+        return 1;
+    }
+    printf("supervisor: priority 18, CPU 0, period 100 ms\n");
+
+    uint64_t next = now_ns() + PERIOD_NS;
+    for (uint32_t seq = 1;; seq++) {
+        struct timespec ts = {(time_t)(next / 1000000000u), (long)(next % 1000000000u)};
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+        const uint64_t woke = now_ns();
+
+        request_t req = {.type = MSG_REQUEST, .seq = seq, .sensor = (double)((int)(seq % 20) - 10) / 10.0};
+        reply_t rep = {0};
+        const int err = ask_worker(&req, &rep);
+        const uint64_t took = now_ns() - woke;
+
+        if (err == 0) {
+            printf("%5u  late %6.1f ms  call %7.1f ms  worker %+.2f\n", seq, (double)(woke - next) / 1e6,
+                   (double)took / 1e6, rep.command);
+        } else {
+            printf("%5u  late %6.1f ms  call %7.1f ms  no answer (%s)\n", seq, (double)(woke - next) / 1e6,
+                   (double)took / 1e6, strerror(err));
+        }
+
+        next += PERIOD_NS;
+        while (next <= now_ns()) next += PERIOD_NS; /* after a stall, skip the periods we lost */
+    }
+}
