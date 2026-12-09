@@ -195,8 +195,9 @@ machine, driving the system by hand through `/dev/canary`, macOS with QEMU TCG, 
 - [docs/RESULTS.md](docs/RESULTS.md): every measurement, with links to the raw runs.
 - [docs/QUALITY.md](docs/QUALITY.md): the code review, static analysis, MISRA C, real-time rules,
   and the findings we deferred.
-- The codelab, a one-hour tutorial on supervising an untrusted process with deadlines on QNX
-  8.0, is being written.
+- [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/supervise-untrusted-process-qnx.md):
+  a one-hour codelab that builds the core of Canary's supervisor from scratch, in QEMU, and
+  walks through the two kernel findings.
 - [docs/evidence/](docs/evidence/): the raw evidence behind every claim, one file per experiment.
 
 ## License
