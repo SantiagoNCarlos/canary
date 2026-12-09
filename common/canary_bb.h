@@ -22,7 +22,8 @@
  * Pure C11 (no QNX headers) so the host tests can use it. All integers are
  * little-endian (x86_64 target, x86_64 host).
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_BB_H
 #define CANARY_BB_H

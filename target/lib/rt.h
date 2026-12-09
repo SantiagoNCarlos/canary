@@ -1,7 +1,8 @@
 /*
  * rt.h - small QNX real-time helpers shared by all Canary target processes.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_RT_H
 #define CANARY_RT_H

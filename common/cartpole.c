@@ -2,7 +2,8 @@
  * cartpole.c - see cartpole.h. Keep in sync with host/train/cartpole.py
  * (tests/host/test_cartpole.py checks they agree to < 1e-6 over 5 s).
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include "cartpole.h"
 

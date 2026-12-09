@@ -4,7 +4,8 @@
 # they are launched plainly; stdio goes to $DIR/log/<name>.log and every
 # process is detached so the caller (ssh) returns immediately.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 LOG=$DIR/log

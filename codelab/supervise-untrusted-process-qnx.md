@@ -107,6 +107,7 @@ machine.
 #
 # Usage: run-qemu.sh [image-directory]
 #
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 cd "${1:-.}"
@@ -198,6 +199,7 @@ higher priority is ready), and one keeps a thread on a given CPU.
  *   pthread_setschedparam(): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/pthread_setschedparam.html
  *   ThreadCtl(_NTO_TCTL_RUNMASK): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/threadctl.html
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CODELAB_COMMON_H
@@ -278,6 +280,7 @@ Notice that the worker creates its channel itself with `ChannelCreate()` and han
  *   ChannelCreate() flags: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
  *   dispatch_create_channel(): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
@@ -379,6 +382,7 @@ choose, reports once a second how much of the CPU it actually got, and exits by 
  *
  * Usage: busy [-p prio] [-t seconds]      (defaults 15, 10)
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <stdlib.h>
@@ -433,6 +437,7 @@ period it prints how late it woke up, how long the call took and what it got.
  *   name_open():    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_open.html
  *   MsgSend():      https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>

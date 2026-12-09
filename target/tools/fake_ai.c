@@ -18,7 +18,8 @@
  *
  * Usage: fake_ai [-n ver] [-g gain] [-I] [-U]
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <math.h>

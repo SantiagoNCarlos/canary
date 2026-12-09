@@ -10,7 +10,8 @@
 # the rule that acted is in the report. The build must be deployed
 # (checked). Run 1 is the smoke run; fail-fast: batch_stop in qnx_env.sh.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/qnx_env.sh

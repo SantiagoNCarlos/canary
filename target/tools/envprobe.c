@@ -14,7 +14,8 @@
  *
  * This is a diagnostic tool, not part of the control loop: printf is fine here.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <stdint.h>

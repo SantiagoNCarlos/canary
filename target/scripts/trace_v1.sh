@@ -14,7 +14,8 @@
 #                   host/trace/kev_waits.py t.txt --pid <pid> --svg t.svg
 # tracelogger: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/tracelogger.html
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 SECS=${1:-12}
 OUT=/dev/shmem/canary_v1.kev

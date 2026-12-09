@@ -13,7 +13,8 @@ is not blamed in the ticks after a switch to SAFE (2026-12-01 fix: on the
 target, v4 was rolled back by V3 one tick after the kick, before the rule (c)
 verdict arrived).
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import json
 import subprocess

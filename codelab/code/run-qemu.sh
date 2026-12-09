@@ -6,6 +6,7 @@
 #
 # Usage: run-qemu.sh [image-directory]
 #
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 cd "${1:-.}"

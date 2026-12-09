@@ -8,7 +8,8 @@
  *
  * Pure C11 (no QNX headers) so host tests can include it.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_MSG_H
 #define CANARY_MSG_H

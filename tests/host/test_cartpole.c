@@ -7,7 +7,8 @@
  *       u_k = u_amp * sin(2*pi*u_freq*t_k); used by test_cartpole.py to compare
  *       against host/train/cartpole.py.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <math.h>
 #include <stdio.h>

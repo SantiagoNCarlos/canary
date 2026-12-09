@@ -16,6 +16,7 @@
  *   ChannelCreate() flags: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
  *   dispatch_create_channel(): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>

@@ -6,7 +6,8 @@
  *   -a: print every datagram (record telemetry on the target, e.g. for
  *       host/dashboard/dashboard.py --replay)
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <netinet/in.h>

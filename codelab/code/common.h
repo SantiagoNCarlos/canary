@@ -5,6 +5,7 @@
  *   pthread_setschedparam(): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/pthread_setschedparam.html
  *   ThreadCtl(_NTO_TCTL_RUNMASK): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/threadctl.html
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CODELAB_COMMON_H

@@ -2,7 +2,8 @@
  * sha256.h - SHA-256 (FIPS 180-4), pure C11, no allocation. Used for the
  * black box hash chain (BB-1); host-tested against known vectors.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_SHA256_H
 #define CANARY_SHA256_H

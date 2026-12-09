@@ -10,7 +10,8 @@ to the thread running on its CPU (the last THRUNNING there).
 
 Usage: host/trace/kev_switch.py t.txt [--svg out.svg] [--ticks 2]
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import argparse
 import collections

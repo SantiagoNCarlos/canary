@@ -9,7 +9,8 @@ Reads plant_sim's test-mode trajectory ("tick x xd th thd" lines) from stdin
 and compares every tick until the plant reports a crash (|theta| > pi/2,
 after which plant_sim freezes the state).
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import sys
 from pathlib import Path

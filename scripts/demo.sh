@@ -6,7 +6,8 @@
 # byte must be reported as broken. Output in build/demo/. Last line: DEMO: PASS
 # only if every run passed.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."

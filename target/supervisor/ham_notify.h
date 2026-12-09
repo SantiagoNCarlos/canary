@@ -1,6 +1,7 @@
 /* HAM-2: HAM notifies the supervisor by pulse when an AI instance dies or
  * misses its heartbeat (see ham_notify.c).
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0 */
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0 */
 #ifndef CANARY_HAM_NOTIFY_H
 #define CANARY_HAM_NOTIFY_H
 

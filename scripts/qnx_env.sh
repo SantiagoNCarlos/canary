@@ -2,7 +2,8 @@
 # Every ssh/scp call uses BatchMode (never prompts), no -t, and is wrapped in
 # a local `timeout` so nothing can hang the caller.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 
 # TARGET=kvm (default) -> ssh alias qnx-kvm; TARGET=tcg -> qnx (QEMU TCG on the Mac).
 # The Makefile exports both; scripts run directly get the same default.

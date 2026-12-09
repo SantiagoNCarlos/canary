@@ -4,7 +4,8 @@ Same equations, RK4 integrator, substeps and saturation as cartpole.py and
 common/cartpole.c, but over arrays of states (N, 4), so region-of-attraction
 estimates and kick sweeps over hundreds of trajectories run in seconds.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

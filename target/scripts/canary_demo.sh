@@ -21,7 +21,8 @@
 # Usage (root, on the target): sh /data/canary/scripts/canary_demo.sh
 # Last line: PASS or FAIL. From the host: make demo (runs it and step 7).
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 fail=0

@@ -8,7 +8,8 @@
 # is the smoke run; fail-fast: see batch_stop in qnx_env.sh (MAX_FAIL).
 #   e.g. scripts/sup56_batch.sh before 20 ; scripts/sup56_batch.sh after 20
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 label="$1"; runs="${2:-20}"; extra="${3:-}"

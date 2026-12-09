@@ -6,7 +6,8 @@
 # difference), then stops the system.
 #   e.g. scripts/rest_pf.sh 300 ; CANARY_TARGET=qnx-kvm scripts/rest_pf.sh 300
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 secs="${1:-300}"

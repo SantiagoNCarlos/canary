@@ -7,6 +7,9 @@
 #   AUTOSTART=1 writes /data/canary/autostart (AI=v2 SUP_ARGS="-a v2"): an image
 #   built with scripts/mkimage.sh then starts Canary at boot (ENV-4);
 #   AUTOSTART=0 removes it; unset leaves it as it is.
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."

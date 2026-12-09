@@ -5,6 +5,7 @@
  *
  * Usage: busy [-p prio] [-t seconds]      (defaults 15, 10)
  *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <stdlib.h>

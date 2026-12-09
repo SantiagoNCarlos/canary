@@ -4,7 +4,8 @@ Runs build/host/test_cartpole --dump for several scenarios over 5 s of
 simulated time (500 control ticks of 10 ms, 10 RK4 substeps each) and checks
 that the maximum absolute error is < 1e-6.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import math
 import subprocess

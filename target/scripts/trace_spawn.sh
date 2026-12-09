@@ -14,7 +14,8 @@
 #                   traceprinter -f canary_spawn.kev > t.txt ; host/trace/kev_gap.py t.txt <supervisor pid>
 # tracelogger: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/tracelogger.html
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 MODEL=${1:-v3}
 SECS=${2:-8}

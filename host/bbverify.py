@@ -23,7 +23,8 @@ rewritten at or before that record, even if the dump is consistent in itself
 Usage: host/bbverify.py dump.bin [--anchors FILE] [--events] [--csv out.csv] [--plot out.png]
 Exit status: 0 chain intact, 1 chain broken or anchor mismatch, 2 bad file.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

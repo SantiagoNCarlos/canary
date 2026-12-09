@@ -29,7 +29,8 @@ Usage: host/dashboard/dashboard.py [--udp 5555] [--http 8080] [--log-dir build/b
        ssh qnx tail -f /data/canary/log/live.log | host/dashboard/dashboard.py --stdin
          (optional, live without the Mac: datagram lines from stdin, see docs/BUILD.md)
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

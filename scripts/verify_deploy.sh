@@ -6,6 +6,9 @@
 # match. make deploy runs it after copying; the batch scripts run it before
 # starting, so they never test whatever happens to be on the target.
 # Usage: [HAM_FILES=...] verify_deploy.sh <binary>...
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."

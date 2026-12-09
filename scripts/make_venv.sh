@@ -2,6 +2,9 @@
 # make host: create a Python venv without needing sudo. Ubuntu's python3 may
 # ship without ensurepip (python3-venv not installed), so fall back to a
 # --without-pip venv bootstrapped with get-pip.py.
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 venv="$1"; req="$2"
 if [ ! -x "$venv/bin/python" ]; then

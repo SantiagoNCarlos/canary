@@ -16,6 +16,7 @@ form "after:REGEX" ends at the first "}" line after a line matching REGEX.
 Usage: codelab/build.py            writes codelab/<id>.md
        codelab/build.py --check    fails if that file is out of date
 
+SPDX-FileCopyrightText: 2026 Santiago Carlos
 SPDX-License-Identifier: Apache-2.0
 """
 import pathlib

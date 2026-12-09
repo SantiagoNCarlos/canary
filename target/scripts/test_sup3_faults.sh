@@ -7,7 +7,8 @@
 #      controller -> rejected by V4 repeatedly, the plant never crashes
 # Prints canary_stat snapshots; the caller checks them.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 B=$DIR/bin
 run_ai() {

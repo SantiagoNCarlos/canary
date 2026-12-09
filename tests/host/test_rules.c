@@ -14,7 +14,8 @@
  *       of a tick after a tick boundary (default 0), applied per substep.
  *       Used by test_rules.py to check the SUP-5/SUP-6 predictions.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <math.h>

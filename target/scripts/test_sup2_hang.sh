@@ -6,7 +6,8 @@
 # command, no stale plant input) and that the pole stayed up.
 # Usage: test_sup2_hang.sh [fake_ai flags, e.g. -I]
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 B=$DIR/bin
 sh $DIR/scripts/canary_stop.sh >/dev/null

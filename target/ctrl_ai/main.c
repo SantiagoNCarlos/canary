@@ -49,7 +49,8 @@
  *   -u: unprivileged uid:gid (default: params.json iso)
  *   -T: ISO-1 self-test: run the start-up sequence, probe the isolation, exit
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <limits.h>

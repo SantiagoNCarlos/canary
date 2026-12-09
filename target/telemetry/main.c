@@ -36,7 +36,8 @@
  * sendto() is called with MSG_DONTWAIT so a full socket buffer drops a
  * sample instead of blocking.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <arpa/inet.h>
 #include <errno.h>

@@ -5,7 +5,8 @@ mean/std, hidden layers with tanh, and a tanh output scaled to +/- out_scale
 (u_max). The C inference in common/cnry.c computes exactly the same thing in
 float32.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

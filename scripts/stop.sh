@@ -7,6 +7,9 @@
 #   3. canary_stop.sh: Canary's processes and HAM.
 # The cleanup runs from this checkout's copy, fed through stdin, so it works
 # before the first deploy and does not depend on what is on the target.
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 require_target

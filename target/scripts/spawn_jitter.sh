@@ -15,7 +15,8 @@
 #
 # Usage (root, on the target): sh /data/canary/scripts/spawn_jitter.sh <plain|traced> [cycles]
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 MODE=${1:-plain}
 N=${2:-8}

@@ -24,7 +24,8 @@
  * No allocation, bounded loops; the rollout controller is a callback so the
  * supervisor can plug in a MsgSend (TWIN) and the tests a plain function.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_RULES_H
 #define CANARY_RULES_H

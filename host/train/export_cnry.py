@@ -16,7 +16,8 @@ Layout, all little-endian:
 
 common/cnry.c parses the same layout and refuses files that do not validate.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

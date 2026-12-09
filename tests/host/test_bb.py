@@ -1,7 +1,8 @@
 """BB-1/BB-3: the C hash chain (common/canary_bb.c) verified by host/bbverify.py,
 which must also pinpoint a tampered, removed or reordered record.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import subprocess
 import sys

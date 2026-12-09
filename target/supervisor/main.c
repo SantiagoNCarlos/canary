@@ -36,7 +36,8 @@
  * Usage: supervisor [-a <ai-version>]     e.g. -a v2  -> canary/ai/v2 active
  *        (the start-up model is trusted: STABLE, no probation)
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <math.h>

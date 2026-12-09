@@ -3,7 +3,8 @@
 State x = [x, x_dot, theta, theta_dot], theta = 0 upright. Parameters come
 from common/params.json (the single source of truth).
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

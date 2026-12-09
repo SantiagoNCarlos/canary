@@ -5,7 +5,8 @@
  * Usage: canary_cmd shadow <ver>     evaluate canary/ai/<ver> in shadow
  *        canary_cmd rollback         roll the active model back
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <stdio.h>
 #include <string.h>

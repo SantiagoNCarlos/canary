@@ -14,7 +14,8 @@ printed: datagrams of each kind and the telemetry rate.
 Usage: host/anchor_log.py [--port 5555] [--out build/bb/anchors.txt]
                           [--tel-out build/bb/telemetry.log] [--tel-max-mb 50]
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import argparse
 import os

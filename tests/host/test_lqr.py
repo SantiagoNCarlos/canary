@@ -1,6 +1,7 @@
 """CTL-1: the exported LQR gain stabilizes the nonlinear cart-pole.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import sys
 import unittest

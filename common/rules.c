@@ -1,7 +1,8 @@
 /*
  * rules.c - authority and blame rules (section 4.5), see rules.h.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include "rules.h"
 

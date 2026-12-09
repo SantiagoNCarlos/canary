@@ -1,7 +1,8 @@
 /*
  * status.c - see status.h. Not used inside any real-time loop.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include "status.h"
 

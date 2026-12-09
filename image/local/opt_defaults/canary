@@ -4,3 +4,6 @@
 #    use priorities 1..n-1 (procnto's default is 64, i.e. 1..63). Canary uses
 #    21: ctrl_ai (uid 1001) runs at 20 and cannot go above it.
 OPT_UNPRIV_PRIO=default
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0

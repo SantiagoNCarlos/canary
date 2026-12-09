@@ -43,7 +43,8 @@
  * Usage: model_mgr [-d <canary dir>] [-c <runmask for spawned ctrl_ai>] [-s <ver>]...
  *   -s: spawn <dir>/models/<ver>.cnry at start-up (prio 20, unprivileged, HAM)   (default: the parent of this binary's directory)
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <fcntl.h>

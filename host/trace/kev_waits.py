@@ -23,7 +23,8 @@ With --svg it also draws a per-CPU timeline around the longest wait (or
 Usage: host/trace/kev_waits.py trace.txt [--name ctrl_ai | --pid N] [--min-us 1000]
                                [--svg out.svg] [--at 5.35] [--window-ms 30] [--list]
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

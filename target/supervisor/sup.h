@@ -25,7 +25,8 @@
  * closes a connection: it marks the slot `dead` (role dropped) or moves a
  * broken coid to `stale_coid`, and the eval thread closes it.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_SUP_H
 #define CANARY_SUP_H

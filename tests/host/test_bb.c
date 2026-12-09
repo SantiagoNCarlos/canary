@@ -6,7 +6,8 @@
  *   test_bb --dump out.bin N   write a dump of a chain of N records (with a
  *                              few events) for test_bb.py / host/bbverify.py
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <stdio.h>
 #include <stdlib.h>

@@ -3,7 +3,8 @@
 # HAM is stopped after the SIGTERM round (ctrl_ai detaches from HAM on a
 # clean exit) and before any SIGKILL, so it does not restart what we kill.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 PROCS="telemetry canary_direct supervisor ctrl_ai model_mgr ctrl_safe actuator_drv blackbox plant_sim"
 for p in $PROCS; do slay -f -15 $p >/dev/null 2>&1; done
 sleep 1

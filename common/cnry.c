@@ -1,7 +1,8 @@
 /*
  * cnry.c - see cnry.h and host/train/export_cnry.py for the format.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include "cnry.h"
 

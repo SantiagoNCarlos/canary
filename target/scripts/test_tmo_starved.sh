@@ -20,7 +20,8 @@
 # Usage (root, on the target): sh /data/canary/scripts/test_tmo_starved.sh [LOAD_S]
 #   (only E: ONLY_CANARY=1 sh .../test_tmo_starved.sh)
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 B=$DIR/bin
 P=/tmp/tmo_load.pid

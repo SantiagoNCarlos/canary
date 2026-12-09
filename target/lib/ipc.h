@@ -1,7 +1,8 @@
 /*
  * ipc.h - QNX message-passing and shared-memory helpers for Canary.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_IPC_H
 #define CANARY_IPC_H

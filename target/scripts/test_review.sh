@@ -16,7 +16,8 @@
 #   R8  a model outside $DIR/models is refused.
 # Run as root on the target: sh /data/canary/scripts/test_review.sh [R2|R1a|R1b|R8]...
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 M=$DIR/models

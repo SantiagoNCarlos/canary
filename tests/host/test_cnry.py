@@ -1,6 +1,7 @@
 """AI-2 / TST-1: .cnry round trip, CRC protection and C-vs-Python inference.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import subprocess
 import sys

@@ -6,7 +6,8 @@ on 1000 random states.
     (on QNX) canary_aiprobe -n v2 < states.txt > out.txt
     python check_ai_inference.py check build/models/v2.cnry < out.txt
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import sys
 from pathlib import Path

@@ -15,7 +15,8 @@
 #
 # Run as root on the target: sh /data/canary/scripts/test_sup8_ham2.sh
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 fail=0

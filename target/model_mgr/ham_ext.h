@@ -1,5 +1,6 @@
 /* HAM-1 from outside the model process (see ham_ext.c).
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0 */
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0 */
 #ifndef CANARY_HAM_EXT_H
 #define CANARY_HAM_EXT_H
 

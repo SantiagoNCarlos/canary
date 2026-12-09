@@ -3,6 +3,9 @@
 # procnto -P <n> makes 1..(n-1) the unprivileged range, so -P 21 lets ctrl_ai
 # (uid 1001) run at its priority 20 but never above it; the safety path
 # (ctrl_safe 50, supervisor 55, actuator 58, plant 60) is root.
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 
 function brief()
 {

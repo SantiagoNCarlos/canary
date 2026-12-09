@@ -12,7 +12,8 @@
 #     "plant: kick <force> N for <ms> ms" (100 ms is the default).
 # Run as root on the target: sh /data/canary/scripts/test_kick.sh
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 fail=0
 check() { if [ "$1" = 0 ]; then echo "PASS: $2"; else echo "FAIL: $2"; fail=1; fi; }

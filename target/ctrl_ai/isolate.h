@@ -1,5 +1,6 @@
 /* Isolation of a ctrl_ai instance (ISO-1), see isolate.c.
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0 */
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0 */
 #ifndef CANARY_ISOLATE_H
 #define CANARY_ISOLATE_H
 

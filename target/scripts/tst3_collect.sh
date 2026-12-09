@@ -9,7 +9,8 @@
 #      (/dev/shmem/canary_bb, ~11 min of ticks) for host/tst3_stats.py
 # Usage (root, on the target): sh /data/canary/scripts/tst3_collect.sh [out_dir] [rest_s] [n] [gap_s]
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 OUT=${1:-$DIR/log/tst3}
 REST_S=${2:-300}

@@ -20,7 +20,8 @@
  *   ham_action_restart()  https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_action_restart.html
  *   ham_detach_name()     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_detach_name.html
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include "ham_ext.h"
 

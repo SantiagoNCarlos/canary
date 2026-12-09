@@ -3,7 +3,8 @@
  * supervisor, eval thread). Used by canary_stat and by model_mgr's
  * /dev/canary/status (MM-1), so both print the same thing.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_STATUS_H
 #define CANARY_STATUS_H

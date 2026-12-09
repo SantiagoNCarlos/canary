@@ -3,7 +3,8 @@
 # stamp only when it changed, so make regenerates common/params.h exactly when
 # PLATFORM changes (see the Makefile).
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 stamp=$1
 profile=$2
 mkdir -p "$(dirname "$stamp")"

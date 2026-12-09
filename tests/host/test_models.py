@@ -5,7 +5,8 @@ v2 must pass the shadow rollouts, v3 must fail more than 50%, v4 must pass
 them (small perturbations) and diverge after the demo kick that ctrl_safe
 survives (demo.kick_N, calibrated by host/train/kick_sweep.py).
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import sys
 import unittest

@@ -6,7 +6,8 @@
  *   test_cnry --eval FILE     load FILE, read "x xd th thd" lines on stdin,
  *                             print u per line (%.9g)
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <stdio.h>
 #include <stdlib.h>

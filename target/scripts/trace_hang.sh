@@ -15,7 +15,8 @@
 #                   traceprinter -f canary_hang.kev > t.txt ; host/trace/kev_switch.py t.txt
 # tracelogger: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/tracelogger.html
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 SECS=${1:-4}
 OUT=/dev/shmem/canary_hang.kev

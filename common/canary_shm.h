@@ -6,7 +6,8 @@
  * write is in progress, with a bounded number of attempts so the reader's
  * loop stays bounded too (real-time hygiene).
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_SHM_H
 #define CANARY_SHM_H

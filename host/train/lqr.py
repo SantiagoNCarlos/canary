@@ -11,7 +11,8 @@ Usage:
     host/.venv/bin/python host/train/lqr.py            # design, check, export
     host/.venv/bin/python host/train/lqr.py --no-write # design and check only
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

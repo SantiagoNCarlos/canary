@@ -15,6 +15,9 @@ record seq at slot seq % n; layout in common/canary_bb.h) and prints:
     request, HAM's restart and the return to the AI.
 
 Usage: host/tst3_stats.py ring.bin
+
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import struct
 import sys

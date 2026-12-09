@@ -13,7 +13,8 @@
 #   that have the type default", and "the type of a channel defaults to the type
 #   of the process that creates it". So the AI's isolation is what is NOT here.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 
 # Verified on the --secpol=open image (secpolgenerate's /dev/secpolgenerate/errors
 # names what a restricted type was refused). A channel has its creator's type:

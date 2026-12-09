@@ -10,7 +10,8 @@
 # Prints PASS (the pole fell after the kick and not before) or FAIL.
 # Usage (root, on the target): sh /data/canary/scripts/rec_nocanary.sh [out.log] [ver]
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 OUT=${1:-$DIR/log/nocanary_telemetry.log}

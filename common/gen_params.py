@@ -9,7 +9,8 @@ spelling (floats get full precision), lists become brace initializers and
 strings become C string literals. Keys starting with '_' and nested objects
 (per-target overrides read by the scripts, e.g. telemetry.targets) are ignored.
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 import json
 import sys

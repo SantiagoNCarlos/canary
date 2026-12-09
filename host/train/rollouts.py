@@ -13,7 +13,8 @@ common/cartpole.c and the rho from params.json ("shadow" section).
 
 Usage: host/.venv/bin/python host/train/rollouts.py build/models/v2.cnry [--rho 0.15] [-n 200]
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

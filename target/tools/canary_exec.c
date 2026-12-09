@@ -29,7 +29,8 @@
  *     restarts inherit its group list
  * On failure it waits 1 s before exiting, so a HAM restart loop cannot spin.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <stdio.h>

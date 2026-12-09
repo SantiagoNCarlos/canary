@@ -15,7 +15,8 @@ Presets (section 4.6 of the brief; AI-4 checks their behaviour):
 
 Usage: host/.venv/bin/python host/train/train_bc.py --preset v2 [--out build/models/v2.cnry]
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

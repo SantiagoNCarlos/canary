@@ -20,7 +20,8 @@
  * of model_mgr (it checks /proc/<pid>/exefile) treats it as an AI instance.
  * Runs on the target only; it is never deployed as a model.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <stdio.h>

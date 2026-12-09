@@ -10,6 +10,9 @@
 # target is synced: QEMU is stopped by killing it, and an unsynced write is lost.
 #   secpolgenerate: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/s/secpolgenerate.html
 # Usage: secpol_install.sh   (then restart QEMU, see docs/BUILD.md)
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 cd "$(dirname "$0")/.."

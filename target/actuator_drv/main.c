@@ -8,7 +8,8 @@
  * The serial mode towards the STM32 Nucleo (ACT-2) is gated behind the
  * hardware gate of the project brief and intentionally not implemented here.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <stdio.h>

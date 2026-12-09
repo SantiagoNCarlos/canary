@@ -25,7 +25,8 @@ Also writes the plot and a CSV to docs/evidence/.
 
 Usage: host/.venv/bin/python host/train/kick_sweep.py [--no-write]
 
-Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Santiago Carlos
+SPDX-License-Identifier: Apache-2.0
 """
 from __future__ import annotations
 

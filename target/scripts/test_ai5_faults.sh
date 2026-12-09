@@ -15,7 +15,8 @@
 #   the same tick, p50/p99 round trips printed; the plant never CRASHED
 # Run as root on the target: sh /data/canary/scripts/test_ai5_faults.sh
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 fail=0

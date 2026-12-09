@@ -10,7 +10,8 @@
  * Its channel is created WITHOUT _NTO_CHF_UNBLOCK so the supervisor's
  * TimerTimeout always unblocks it (see target/lib/ipc.c).
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
 #include <math.h>

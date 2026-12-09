@@ -14,7 +14,8 @@
 # ssh is forwarded from 127.0.0.1:2222 on the server only (reach it with
 # ProxyJump), and the serial console is also logged to output/serial.log.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -e
 SRC=${SRC:-~/qnx-qemu/x86/src}
 DIR=${DIR:-~/qnx-qemu/x86}

@@ -27,7 +27,8 @@
 #
 # Output: build/analysis/{gcc,cppcheck,misra}.txt and a per-rule summary.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 cd "$(dirname "$0")/.."
 QNX_SDP="${QNX_SDP:-$HOME/qnx800}"

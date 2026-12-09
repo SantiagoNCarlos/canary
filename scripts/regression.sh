@@ -10,7 +10,8 @@
 #      rolled back by rule (c) in every run), each fail-fast.
 # Output: build/exp/<label>/ (one file per test, summary.txt).
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/qnx_env.sh

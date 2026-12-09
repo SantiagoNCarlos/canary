@@ -23,7 +23,8 @@
 # model_mgr running, DEPLOY=1 uses /dev/canary/deploy and /dev/canary/kick.
 # Run as root on the target: sh /data/canary/scripts/test_sup56.sh
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 KICK=${KICK:-16}

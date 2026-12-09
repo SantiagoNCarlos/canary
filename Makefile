@@ -16,7 +16,8 @@
 # All target commands are non-interactive (ssh -o BatchMode=yes, no -t) and
 # bounded by a timeout, see scripts/qnx_env.sh.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 
 SHELL := /bin/bash
 QNX_SDP ?= $(HOME)/qnx800

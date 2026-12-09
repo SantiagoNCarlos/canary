@@ -1,7 +1,8 @@
 /*
  * sha256.c - SHA-256 (FIPS 180-4), see sha256.h.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include "sha256.h"
 

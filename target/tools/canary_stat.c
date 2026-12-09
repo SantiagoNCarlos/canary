@@ -7,7 +7,8 @@
  *   -w: wait and also print the plant and supervisor tick rates
  *   -e: number of events to list (default 12, 0 = none)
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #include <stdio.h>
 #include <stdlib.h>

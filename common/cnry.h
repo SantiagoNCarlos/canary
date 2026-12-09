@@ -5,7 +5,8 @@
  * The model lives in a fixed-size struct (no allocation); cnry_eval() is
  * bounded and allocation-free, so it can run inside a real-time loop.
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_CNRY_H
 #define CANARY_CNRY_H

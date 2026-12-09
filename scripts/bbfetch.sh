@@ -2,7 +2,8 @@
 # make bbfetch: copy the black box dumps (qnx:/data/canary/bb/*.bin) and the
 # anchors from slog2 to $1.
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -uo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 out=${1:-build/bb}

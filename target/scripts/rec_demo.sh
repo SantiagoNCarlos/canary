@@ -15,7 +15,8 @@
 # by several ms (docs/evidence/2026-12-02_iso3_secpol.md, measured effect there).
 # Usage (root, on the target): sh /data/canary/scripts/rec_demo.sh [--warmup] [out.log]
 #
-# Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 WARMUP=0

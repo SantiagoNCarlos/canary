@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # make status: /dev/canary/status (once model_mgr exists), shm status, and the
 # Canary processes with their priorities.
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 . "$(dirname "$0")/qnx_env.sh"
 require_target

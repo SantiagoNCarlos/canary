@@ -8,7 +8,8 @@
  * slog2 writes into a shared-memory ring without blocking on I/O, so it is the
  * only logging allowed inside the 10 ms loop (and only for events, not every tick).
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_LOG_H
 #define CANARY_LOG_H

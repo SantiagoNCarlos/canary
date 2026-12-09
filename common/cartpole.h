@@ -9,7 +9,8 @@
  * force u pushes the cart towards +x. Model: classic Barto/Florian cart-pole
  * with a uniform pole of half-length l (frictionless).
  *
- * Copyright 2026 The Canary authors. SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
  */
 #ifndef CANARY_CARTPOLE_H
 #define CANARY_CARTPOLE_H
