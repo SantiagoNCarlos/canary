@@ -5,10 +5,13 @@
 Canary lets a machine swap the neural network that controls it while it keeps running,
 without ever handing control to a model that hasn't earned it.
 
+In the demo, the machine is a simulated inverted pendulum on a cart, balanced every 10 ms.
+
 ![The Canary dashboard replaying a demo recorded on QNX 8.0 under QEMU/KVM](docs/media/dashboard_demo.gif)
 
-The dashboard is replaying a run recorded on QNX 8.0. Model v4 has just been promoted and is on
-probation (blue). A 16 N push hits the cart, and v4's next command would have driven the
+The dashboard is replaying a run recorded on QNX 8.0. Model v4 is faulty on purpose: it was
+trained for the wrong pendulum length, so the rollback you see is Canary doing its job. v4 has
+just been promoted and is on probation (blue). A 16 N push hits the cart, and v4's next command would have driven the
 pendulum out of its safe region, so Canary rolls v4 back in that same 10 ms cycle and the
 verified controller takes over (orange). About three seconds later, once the pendulum has been
 upright for a full second, the previous model, v2, is back in command (green). Without Canary,
@@ -35,6 +38,17 @@ deploy it with one command. From there it goes through four gates on its own:
    the active one again.
 4. **Stable.** Otherwise, the new model becomes the normal one.
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Rolled back: the previous model is active again" as RolledBack
+    [*] --> Shadow: deploy
+    Shadow --> Probation: promotion
+    Shadow --> Rejected: fault, or twin below 95 %
+    Probation --> Stable: 20 s without a fault
+    Probation --> RolledBack: fault
+```
+
 A simple, verified controller runs next to the AI the whole time. When the AI answers late,
 returns garbage, changes its command faster than the actuator allows, or proposes a command that
 would push the machine out of its safe operating region, the verified controller's command is
@@ -56,7 +70,7 @@ part; the hard part is to keep improving its AI without redoing the safety case 
 model changes. In their webinar
 [Building Safer Intelligent Robots](https://www.automate.org/ai/webinars/building-safer-intelligent-robots-with-qnx-and-intel),
 QNX and Intel frame the answer as isolating AI, control and safety from each other, so that the
-AI can be updated with minimal impact on the rest. Canary is that separation, running: the
+AI can be updated with minimal impact on the rest. Canary puts that separation into practice: the
 supervisor, the verified controller, the actuator path and the black box never change when the
 model does, and each model is one untrusted, isolated process that has to earn control.
 
@@ -89,7 +103,7 @@ at work.
 
 | QNX mechanism | What it does for Canary | Where |
 | --- | --- | --- |
-| Absolute periodic pulse timer with `TIMER_PRECISE` | a 100 Hz cycle without busy waiting, against which the supervisor measures its own lateness so that a late platform is never blamed on a model | `rt_periodic_pulse_timer_abs()` in `target/lib/rt.c` |
+| Absolute periodic pulse timer | a 100 Hz cycle without busy waiting, against which the supervisor measures its own lateness so that a late platform is never blamed on a model | `rt_periodic_pulse_timer_abs()` in `target/lib/rt.c` |
 | Channels without `_NTO_CHF_UNBLOCK`, and a watchdog | `TimerTimeout()` cannot release a client from a server that sets this flag and ignores unblock pulses, so a model that does is killed within about a second | `target/supervisor/eval.c`, `hang_killer()` in `target/model_mgr/main.c` |
 | Pulses between threads (`MsgSendPulse`) on private fixed-priority channels | the 10 ms loop wakes its slower evaluation thread without blocking or sharing a lock with it | `eval_start()` in `target/supervisor/eval.c` |
 | Shared memory (`shm_open`, `mmap`) with a lock-free seqlock | readers never block the 100 Hz writers | `common/canary_shm.h` |
@@ -134,7 +148,7 @@ The same model and the same push, with and without Canary:
 | Setup | Runs | Outcome |
 | --- | --- | --- |
 | model v4 drives the actuator directly | 5 | the pendulum falls in 5 of 5 runs, about 1.3 s after the push |
-| model v4 on probation under Canary | 10 | v4 is rolled back in 10 of 10 runs, the pendulum never falls, and the good model is never blamed |
+| model v4 on probation under Canary | 10 | v4 is rolled back in 10 of 10 runs, the pendulum never falls, and v2, the good model, is never blamed |
 
 The key timings, on QNX 8.0 under QEMU/KVM with 2 virtual CPUs on a modest laptop CPU, so read
 them as margins against the deadlines rather than as hardware figures:
