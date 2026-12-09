@@ -1,6 +1,6 @@
 # 2026-11-24 - V1 blamed by the supervisor's own lateness, relative V3
 
-QNX 8.0 on QEMU x86_64, 2 vCPUs, **TCG** (no `-accel`; the host is an Apple M2 Pro, arm64, and HVF cannot accelerate an x86_64 guest). Commits `f9c352d` (V3) and `a7be131` (V1).
+QNX 8.0 on QEMU x86_64, 2 vCPUs, **TCG** (no `-accel`; the host is an Apple M2 Pro, arm64, and HVF cannot accelerate an x86_64 guest). Commits `36e026e` (V3) and `12e8ae2` (V1).
 
 ## V1: platform faults
 
@@ -52,7 +52,7 @@ With V1 blamed at once, v2 was rejected in its **first** live check: a freshly s
 - it sends TWIN requests until 5 consecutive replies arrive within D_ai, for at most 2 s;
 - in the logs, v2 needed 6 requests (the first was late) and v4 needed 5.
 
-### Target runs with the final binaries (`a7be131`)
+### Target runs with the final binaries (`12e8ae2`)
 
 | Test | Result |
 | --- | --- |
@@ -87,21 +87,21 @@ Runs 2 and 3, and the 5 minutes at rest, had no such case. The likely cause is c
 - the eval thread starts its live checks;
 - v2 and v4 are both FIFO 20.
 
-This is not confirmed. The SAFE log line now carries the AI RTT and the tick's lateness (after `a7be131`) to diagnose the next case. Possible mitigations: let the warm-up use a lower-priority path, or keep `v1_blame_ticks` = 2 as a fallback.
+This is not confirmed. The SAFE log line now carries the AI RTT and the tick's lateness (after `12e8ae2`) to diagnose the next case. Possible mitigations: let the warm-up use a lower-priority path, or keep `v1_blame_ticks` = 2 as a fallback.
 
 
 ## V1 investigation: does a new instance's start-up steal CPU? (2026-11-24, night)
 
 - **Hypothesis (human):** the deploy starts the new instance at prio 20, the same as the active model, and its initialization takes CPU from v2.
-- **Change (`6e46e25`):** `model_mgr` spawns a new `ctrl_ai` at `prio.ctrl_ai_load` = 15 and warms it up at 15. Just before `SET_SHADOW`, it raises every thread to 20 with `SchedSet()`. Checked with `pidin`: prio 20 after the raise. A reused instance is not touched.
+- **Change (`5c5b98f`):** `model_mgr` spawns a new `ctrl_ai` at `prio.ctrl_ai_load` = 15 and warms it up at 15. Just before `SET_SHADOW`, it raises every thread to 20 with `SchedSet()`. Checked with `pidin`: prio 20 after the raise. A reused instance is not touched.
 - **Before the change:** the unexplained case did not happen during a spawn. In that run the v4 deploy *reused* the instance started 40 s earlier; the miss came 1.01 s into the shadow, on the tick a twin rollout started.
 
 20 runs of `DEPLOY=1 test_sup56.sh` with the change:
 
 | Batch | Result | V1 blamed on a STABLE model during a deploy | V1 blamed elsewhere |
 | --- | --- | --- | --- |
-| 1 (`6e46e25`, old logging) | 8 × 17/17, 1 × 16/17, 1 × 10/17 | 0 | **1: v2 on probation, rolled back by (a) V1** at tick 3100, 65 ticks (0.65 s) after its promotion. No deploy and no shadow were running; v2 was still in SAFE, recovering. RTT and lateness are not known: that path did not log them, and the per-tick platform-fault lines (~850/min) had overwritten the slog2 buffer |
-| 2 (`1a1ad95`, new logging) | 10 × 17/17 | 0 | 0 |
+| 1 (`5c5b98f`, old logging) | 8 × 17/17, 1 × 16/17, 1 × 10/17 | 0 | **1: v2 on probation, rolled back by (a) V1** at tick 3100, 65 ticks (0.65 s) after its promotion. No deploy and no shadow were running; v2 was still in SAFE, recovering. RTT and lateness are not known: that path did not log them, and the per-tick platform-fault lines (~850/min) had overwritten the slog2 buffer |
+| 2 (`932c184`, new logging) | 10 × 17/17 | 0 | 0 |
 
 The other non-17/17 run in batch 1 was v4 rolled back by (a) V3 instead of (b)/(c). It was a correct blame on the bad model; the test now accepts (a), (b) or (c).
 

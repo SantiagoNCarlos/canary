@@ -100,7 +100,7 @@ binaries were byte-identical before and after them.
 | 15.7 | `if … else if` without a final `else` | Final `else` with a comment | 5 → 0 |
 | 16.3 | `switch` clause without `break` | `default: …; break;` | 2 → 0 |
 | 21.7 | `atof`/`atoi` | `strtod`/`strtol` (plant_sim's test options) | 3 → 0 |
-| 22.8 / 22.9 | `errno` not cleared before, or not tested after, `strtod`/`strtol`/`strtoull` | `errno = 0` before each call and a test right after (supervisor runmask; model_mgr kick and pid parsing; plant_sim options). **This fix introduced a bug, found by the regression and fixed in `a732eb8`:** QNX's `strtol()` sets `EINVAL` when there is nothing to convert, so a kick written without a duration was refused. The duration is now converted only when present, and `test_kick.sh` covers it. | 4 → 0 |
+| 22.8 / 22.9 | `errno` not cleared before, or not tested after, `strtod`/`strtol`/`strtoull` | `errno = 0` before each call and a test right after (supervisor runmask; model_mgr kick and pid parsing; plant_sim options). **This fix introduced a bug, found by the regression and fixed in `8a0c311`:** QNX's `strtol()` sets `EINVAL` when there is nothing to convert, so a kick written without a duration was refused. The duration is now converted only when present, and `test_kick.sh` covers it. | 4 → 0 |
 | 21.1 | Reserved identifiers `#define`d | Suppressed: all 26 hits were in the generated SDP stub header, not in our code | 26 → 0 |
 
 The same pass fixed the cheap `-Wconversion` and `-Wsign-conversion` warnings, with explicit casts:
@@ -300,7 +300,7 @@ The largest are:
 
 ## 7. Totals
 
-| | Before (`65e4ff6`) | After this block |
+| | Before (`786b5f1`) | After this block |
 | --- | --- | --- |
 | MISRA findings (all categories) | 1148 over 43 rules | 1098 over 34 rules |
 | Mandatory | 25 (17.3, all false positives) | 24 (17.3, enforced by `-Werror`) |
