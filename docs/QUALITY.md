@@ -27,7 +27,7 @@ The two high-severity issues are both fixed. In the first (R1), a hostile model 
 channel with `_NTO_CHF_UNBLOCK`, ignore the kernel's unblock pulses and hold the supervisor's
 evaluation thread indefinitely, because `TimerTimeout()` does not release a client from such a
 server. A watchdog now kills that model within about a second;
-[ARCHITECTURE.md](ARCHITECTURE.md#3-_nto_chf_unblock-and-the-watchdog-code-review-r1) explains
+[ARCHITECTURE.md](ARCHITECTURE.md#3-_nto_chf_unblock-and-the-watchdog) explains
 the design. In the second (R2), a model deployed while another one was still on probation could
 be promoted, leaving an unproven model as the hot standby. Promotion now waits until the active
 model has finished its probation.
@@ -58,10 +58,18 @@ reported, 17.3 (implicit function declarations), is enforced by the build itself
 The supervisor's control loop never calls `malloc()`, never calls `printf()` and never does
 blocking I/O. Every message it sends has a kernel deadline, and the one call that goes to an
 untrusted process is made by a separate caller thread, so the loop's own deadline cannot depend
-on that process. Logging goes through slog2, which does not block. The worst case of a cycle is
-bounded by its deadlines: 2 ms for the verified controller, 3 ms for the model and 2 ms for the
-actuator, which leaves room in the 10 ms period. The supervisor measures its own lateness every
-cycle and reports it in `/dev/canary/status`.
+on that process. Logging goes through slog2, which does not block.
+
+Every call in a tick has a deadline: 2 ms for the verified controller, 3 ms for the model and
+2 ms for the actuator. The kernel handles a timeout on the next 1 ms clock interrupt, so each one
+can stretch by up to a clock period, and the three together can come to about 10 ms from
+wake-up. The design therefore does not guarantee that every tick ends within its 10 ms period:
+that worst case needs the two trusted servers to stall in the same tick as a hung model. What it
+does guarantee is that the model alone can cost a tick at most its deadline plus one clock period.
+On KVM the longest tick measured 4.35 ms, during repeated hangs of the model.
+[ARCHITECTURE.md](ARCHITECTURE.md#how-long-a-tick-can-take) gives the arithmetic, the
+measurements and how a late tick is handled. The supervisor measures its own lateness every tick
+and reports it in `/dev/canary/status`.
 
 ## Tests and reproducible deploys
 

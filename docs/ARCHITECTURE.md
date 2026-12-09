@@ -1,11 +1,12 @@
 # Canary architecture
 
-Canary lets an untrusted AI controller be replaced while the machine keeps running. A new model
-first runs in shadow, where it computes but its output is never applied. If it behaves, it is
-promoted and put on probation, and if it misbehaves on probation it is rolled back to the previous
-model within the same 10 ms control period. A verified LQR controller, `ctrl_safe`, is computed
-alongside the AI in every period and takes over whenever the AI cannot be trusted. Everything runs
-as separate QNX 8.0 processes, and the demo plant is a simulated inverted pendulum on a cart.
+Canary lets an untrusted AI controller be replaced while the machine keeps running. The control
+loop runs every 10 ms, and we call each 10 ms control cycle a tick. A new model first runs in
+shadow, where it computes but its output is never applied. If it behaves, it is promoted and put
+on probation, and if it misbehaves on probation it is rolled back to the previous model within the
+same tick. A verified LQR controller, `ctrl_safe`, is computed alongside the AI in every tick and
+takes over whenever the AI cannot be trusted. Everything runs as separate QNX 8.0 processes, and
+the demo plant is a simulated inverted pendulum on a cart.
 
 This document explains how Canary works and why it is built this way. Requirement IDs from the
 project brief appear in parentheses where they help to find the matching evidence. The measurements
@@ -85,27 +86,87 @@ out the shell; that is why every test load has a watchdog at 45 that kills it.
 
 ## One 10 ms tick
 
-1. **Wake up.** A periodic timer pulse wakes the main thread. The timer is absolute and
-   `TIMER_PRECISE`, so the thread can measure how late it woke against the timer's own phase
-   (see V1 below).
+1. **Wake up.** A periodic timer pulse wakes the main thread. The timer runs on an absolute
+   schedule, so the thread can measure how late it woke against the timer's own phase (see V1
+   below).
 2. **State.** The thread reads the plant state x = [cart position, cart speed, pole angle, pole
    angular speed] from shared memory through a seqlock. A failed read keeps the previous state.
-3. **`u_safe`.** It asks `ctrl_safe` for a force with a 2 ms deadline. If that fails, it computes
-   the same LQR law itself.
-4. **`u_ai`.** It posts the request to the active model's caller thread by pulse, then waits up to
-   3 ms on its own channel for the result. The caller thread makes the `MsgSend` to `ctrl_ai`.
+3. **`u_safe`.** It asks `ctrl_safe` for a force with a 2 ms deadline, counted from the send. If
+   that fails, it computes the same LQR law itself.
+4. **`u_ai`.** It posts the request to the active model's caller thread by pulse, then waits on
+   its own channel for the result until 3 ms after the post. This deadline is absolute, but it is
+   counted from the post, which comes after `u_safe`, not from the start of the tick. The caller
+   thread makes the `MsgSend` to `ctrl_ai`.
 5. **Authority.** It checks `u_ai` against the rules below and decides who commands this tick. If
    the AI fails any check, `u_safe` is applied in this same tick.
 6. **Blame.** It decides whether the failure counts against the model. On probation, a blamed
    failure rolls the model back immediately.
-7. **Actuator.** It sends the chosen force to `actuator_drv` with a 2 ms deadline.
+7. **Actuator.** It sends the chosen force to `actuator_drv` with a 2 ms deadline, counted from
+   the send.
 8. **Records.** It appends the black box record, publishes metrics and events in shared memory,
    and wakes the eval thread by pulse.
 
-The worst case is bounded by design: 2 + 3 + 2 ms of deadlines, plus bookkeeping, is less than
-10 ms. The kernel processes a timeout on the next clock interrupt, so each deadline can stretch
-by up to one clock period; the kernel trace shows a 3 ms deadline expiring after 3.79 ms, which
-still fits.
+### How long a tick can take
+
+Each deadline is counted from the moment its own call starts, so the three of them add up. On top
+of that, the kernel processes a timeout only on a clock interrupt, once per clock period. `ClockPeriod()` on the KVM target
+returns 1 ms, and the QNX 8.0 `TimerTimeout()` page says only that the timeout "occurs on a clock
+tick" and that the timer "might actually expire later than the specified time". Over 10 hangs of
+the active model, the 3 ms deadline fired after 3,872 to 4,010 µs, so we budget one clock period
+on top of each deadline. Counted from the moment the tick was due, the worst case adds up like
+this:
+
+| Part of the tick | Worst case | Measured on KVM |
+| --- | --- | --- |
+| wake-up lateness still treated as a normal tick (`kvm` threshold) | 2.7 ms | 2.05 ms at most at rest |
+| `ctrl_safe`: 2 ms deadline plus one clock period | 3 ms | 0.44 ms at most, never missed |
+| model: 3 ms deadline plus one clock period | 4 ms | the timeout fired after 3.87 to 4.01 ms |
+| actuator: 2 ms deadline plus one clock period | 3 ms | 0.59 ms at most, never missed |
+| bookkeeping: state, checks, black box record, metrics | tens of µs | the black box record takes 12.5 µs on average |
+| **total** | **about 12.7 ms** | **4.35 ms** from wake-up to the end of the tick (`loop_max_us`), during the 10 hangs |
+
+The design therefore does not guarantee that every tick finishes within its 10 ms period. From
+wake-up alone, the three deadlines and their clock stretch come to about 10 ms before any
+bookkeeping, and a wake-up up to 2.7 ms late still counts as a normal tick on KVM. That worst case
+needs both trusted servers, `ctrl_safe` and `actuator_drv`, to run out their deadlines in the same
+tick as a hung model. Neither has missed a deadline in any run, and a trusted server that has died
+returns `ESRCH` at once instead of using up its deadline, so it takes a trusted server that is
+alive but stuck: a fault in the safety core, not in the model. A second gap is the reconnection to
+a lost trusted server, whose `name_open()` has no deadline at all (review finding R7, listed in
+[QUALITY.md](QUALITY.md#deferred-review-findings)).
+
+What the design does guarantee is narrower and is the part that matters for an untrusted model.
+The model can cost a tick at most its 3 ms deadline plus one clock period, whatever it does, and
+in that same tick `u_safe` reaches the actuator about 4 ms after the tick's timer pulse; the kernel trace
+below shows 3.94 ms.
+
+The measurements agree. The longest tick body on KVM was 0.84 ms at rest (1.27 ms with the security
+policy) and 4.35 ms during the 10 hangs, where the 3 ms deadline dominates. The supervisor counts a
+period overrun when more than 15 ms pass between two wake-ups. There were none at rest and none
+during the hangs without the security policy. With the policy in open mode there were 6 during the
+hangs, all around HAM restarts; in those ticks the wake-up itself was up to 9.8 ms late (see [the
+cost of open mode](#the-cost-of-open-mode-and-the-production-path)), and no tick body took more
+than the 4.35 ms above. Under QEMU TCG the tick body reached 33 ms and there were 30 overruns in 5
+minutes at rest, which is why KVM is the reference platform.
+
+A tick that runs long, or starts late, does not lose the next one. The tick timer keeps firing and
+delivers a pulse, and the QNX 8.0 `timer_getoverrun()` page states that "pulses are queued for a
+process, so timer overruns occur only for signals". The next pulse is therefore already waiting,
+and the next tick starts as soon as the late one ends. We see this in the counters: after a late
+wake-up, the shortest gap between two wake-ups was 540 µs. After a long stall under TCG we also saw
+the periodic timer settle on a later phase, which is why lateness is measured against the timer's
+recent phase and not against a fixed schedule. That next tick measures its own lateness like any
+other, and if it is past the platform threshold it is a platform fault, as described below. A
+caller thread still stuck on the model is not sent a new request. The supervisor reports the
+longest tick body (`loop_max_us`), the overruns, a histogram of wake-up lateness and the platform
+faults in `/dev/canary/status`.
+
+The timer is also armed with `TIMER_PRECISE`. QNX 8.0 accepts that flag but ignores it (the
+"High-resolution timers" page of the programmer's guide), so the timer expires on a 1 ms clock
+interrupt like every other timer. Our lateness measurement does not depend on it, because it compares
+each wake-up with the best wake-up of the last second.
+
+### When the platform is late
 
 Before it blames a model for a missed deadline, the supervisor asks whether it was on time
 itself. It measures its own wake-up lateness every tick, and if that lateness, or the lateness of
@@ -214,7 +275,7 @@ In every tick the supervisor needs an answer, within 3 ms, from a process it doe
 makes this look easy with `MsgSend()` and `TimerTimeout()`. We found three ways in which that
 alone is not enough, and each one changed the design.
 
-### 1. Priority inheritance: the hung model must not take the supervisor's priority (QNX-3)
+### 1. Priority inheritance: the hung model must not take the supervisor's priority
 
 By default, a QNX server thread runs at the priority of the client whose message it is serving.
 That is usually right, because it prevents priority inversion, but for an untrusted server it is
@@ -224,12 +285,12 @@ model got there first and FIFO scheduling does not preempt at equal priority, so
 runs. The supervisor stays blocked for the whole hang. We measured 3 s, about 300 ticks without a
 command to the plant: the whole control loop lost, not a few missed deadlines.
 
-The fix is that `ctrl_ai` creates its channel with `_NTO_CHF_FIXED_PRIORITY`
+The fix (QNX-3) is that `ctrl_ai` creates its channel with `_NTO_CHF_FIXED_PRIORITY`
 (`ipc_server_attach()` in `target/lib/ipc.c`), so it always runs at its own 20. `ctrl_safe`
 keeps the default inheritance, because it should serve the supervisor at 55. Evidence:
 [`2026-12-02_qnx3_priority_inheritance.md`](evidence/2026-12-02_qnx3_priority_inheritance.md).
 
-### 2. A deadline that does not hold: the loop never sends to a model (SUP-2)
+### 2. A deadline that does not hold: the loop never sends to a model
 
 With the fixed-priority channel in place, a different failure appeared. The supervisor's message
 wakes the model's thread, which was RECEIVE-blocked, and that thread becomes READY at its fixed
@@ -251,7 +312,7 @@ does not describe this case: the `TimerTimeout()` page names only servers with
 RECEIVE-blocked thread "occurs immediately". We report it as observed behavior of this QNX 8.0
 build, reproducible with one command ([root cause](evidence/2026-12-02_tmo_root_cause.md)).
 
-The design change, in `target/supervisor/ai_call.c`, is that the 10 ms loop never makes the
+The design change (SUP-2), in `target/supervisor/ai_call.c`, is that the 10 ms loop never makes the
 `MsgSend` to a model. Each model slot has a **caller thread** at 54, and the loop posts a request
 to it with `MsgSendPulse()`, which never blocks. The loop then waits on **its own private
 channel** with `TimerTimeout(_NTO_TIMEOUT_RECEIVE | TIMER_ABSTIME)`, up to the 3 ms deadline. No
@@ -275,7 +336,7 @@ loads ([after the fix](evidence/2026-12-02_sup2_ai_caller.md)). The fixed-priori
 necessary: without it, a hung model now spins at its caller's 54 and takes a whole CPU away from
 everything below 54.
 
-### 3. `_NTO_CHF_UNBLOCK` and the watchdog (code review R1)
+### 3. `_NTO_CHF_UNBLOCK` and the watchdog
 
 A server that creates its channel with `_NTO_CHF_UNBLOCK` is told by a pulse when a client wants
 to unblock, and the client stays blocked until the server replies. The kernel leaves that
@@ -284,7 +345,7 @@ decision to the server, `TimerTimeout` included.
 Any unprivileged process may set this flag, so a hostile model can set it, ignore the unblock
 pulses, and hold its client indefinitely. That client could be a caller thread, and the loop is
 protected from that by the design above. It could also be the eval thread, during shadow or twin
-requests, or `model_mgr`, during the warm-up. The code reviewer found this, and `hostile_ai`
+requests, or `model_mgr`, during the warm-up. The code reviewer found this (finding R1), and `hostile_ai`
 reproduced it: the eval thread was held for 60 s, and `/dev/canary/status` stopped answering.
 
 Canary's own servers create their channels without `_NTO_CHF_UNBLOCK` (`ipc_server_attach()`),
@@ -299,9 +360,9 @@ The lesson is that a deadline on a call to an untrusted server is only as good a
 run when the server misbehaves. The code that waits must never depend on that server, and
 something above the server must be able to kill it.
 
-### Reading a switch in the kernel trace (QNX-1)
+### Reading a switch in the kernel trace
 
-`target/scripts/trace_hang.sh` records a kernel trace with `tracelogger` while the active model
+`target/scripts/trace_hang.sh` records a kernel trace (QNX-1) with `tracelogger` while the active model
 hangs. In the System Profiler, or in our text and PNG extraction (`host/trace/kev_switch.py`), the
 tick of the timeout reads like this:
 
@@ -367,7 +428,7 @@ Inside `ctrl_ai`, the startup order is:
 | 4 | read and validate the model file | the model is the untrusted input, so it is parsed only without privileges. On failure it waits 1 s and exits, so HAM retries at most once a second |
 | 5 | seal the file descriptors: all close-on-exec, and the file limit set to exactly the descriptors in use (stdin from `/dev/null`, stdout and stderr to its log) | no new file can be opened from then on |
 
-### Message check (ISO-2) against security policy (ISO-3)
+### Message check against security policy
 
 The question is whether the model can command the actuator itself, bypassing the supervisor. The
 fault `open_actuator` tries exactly that: `name_open("canary/actuator")`, then a full-force
@@ -378,13 +439,13 @@ Abilities cannot stop it. Connecting to a channel and sending a message is not g
 server cannot refuse a `name_open()` either: the QNX 8.0 page lists no `EPERM` for it, and the
 server receives nothing when it happens.
 
-The message check acts on each message. `actuator_drv`, `plant_sim`, `ctrl_safe` and the
+The message check (ISO-2) acts on each message. `actuator_drv`, `plant_sim`, `ctrl_safe` and the
 supervisor's command channel call `ConnectClientInfo()` on every message (`ipc_client_ok()`) and
 accept only an effective uid of 0. Anything else gets `MsgError(EPERM)` and a rate-limited log
 line, and `model_mgr` likewise refuses non-root opens of `/dev/canary/*`. The model can open the
 connection, but nothing it sends is obeyed.
 
-The security policy acts on the connection itself. With the image's policy, the kernel refuses the
+The security policy (ISO-3) acts on the connection itself. With the image's policy, the kernel refuses the
 `name_open()`, because `canary_ai_t` lacks `channel_connect:user_root_t`, and `secpolgenerate`
 logs the refusal in `/dev/secpolgenerate/errors` and in slog2. `canary.pol` grants the type only
 what a model needs: `nonroot`, attaching its own name, and connecting to the system logger and the
@@ -423,7 +484,7 @@ What follows only brings the model back.
 
 For a **crash**, `model_mgr` attaches every instance to HAM from outside, by pid
 (`ham_ext_attach()`), with a restart action. The instance itself never holds a HAM connection.
-Until November 25 it did, and as root, so a compromised model could have used that connection to
+An earlier version did, and as root, so a compromised model could have used that connection to
 register actions that HAM would run as root.
 
 For a **hang**, there is no heartbeat, because the supervisor already sees a hang as missed
@@ -478,8 +539,8 @@ runs from the moment the supervisor detects a failure, an expired deadline or a 
 the actuator's reply for that tick's `u_safe`; it is tens to a few hundred microseconds. The time
 from the tick start to `u_safe` applied runs from the tick's timer pulse to the same reply, so for
 a hang it includes the 3 ms deadline and comes to about 3.9 ms. The number of ticks from detection
-to `u_safe` is always 0, because the deadline, the checks and the actuator call all fit inside
-the tick's budget. The counters are in `/dev/canary/status`, in the telemetry and on the
+to `u_safe` is always 0, because the check and the actuator call happen in the same pass of the
+loop, right after the deadline. The counters are in `/dev/canary/status`, in the telemetry and on the
 dashboard.
 
 ## Black box

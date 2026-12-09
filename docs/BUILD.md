@@ -140,7 +140,7 @@ commands run in the QNX shell (`ssh qnx-kvm`) unless they start with `make`.
 | --- | --- |
 | One process per model version | `echo "v2 crash" > /dev/canary/fault`: the verified controller commands in the same cycle, and HAM brings the model back |
 | `SCHED_FIFO` priorities and the unprivileged priority ceiling (`procnto -P 21`) | `make status`; `test_iso1.sh` (priorities 21 to 100 are refused) |
-| Periodic pulse timer, absolute and `TIMER_PRECISE` | `cat /dev/canary/status` (the `wake_late` histogram and `platform_faults`) |
+| Periodic pulse timer on an absolute schedule | `cat /dev/canary/status` (the `wake_late` histogram and `platform_faults`) |
 | Synchronous message passing | `cat /dev/canary/status` (`rtt_us` p50, p99 and max for each link) |
 | `TimerTimeout()` on every send | `echo "v2 hang" > /dev/canary/fault`; `test_sup2_hang.sh`; the [kernel trace](evidence/2026-12-02_qnx1_hang_trace.md) |
 | `_NTO_CHF_FIXED_PRIORITY` on the model's channel | `test_qnx3_inherit.sh fixed\|inherit load\|noload` |
