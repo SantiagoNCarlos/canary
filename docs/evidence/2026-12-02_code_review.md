@@ -21,7 +21,8 @@ find, and are the serious ones fixed without changing the behaviour shown so far
    - the black-box writer and `target/lib`.
 
    It looked for concurrency issues, error handling, numeric edge cases, ways the 10 ms loop could
-   block, resource leaks and signal safety, and gaps against the brief's §4.5/§4.6. It treated
+   block, resource leaks and signal safety, and gaps against the design (the checks and the model states in
+   [ARCHITECTURE.md](../ARCHITECTURE.md)). It treated
    ctrl_ai as an adversary (any unprivileged process). It changed nothing. Its full report is in
    `runs_2026-12-02_qa/reviewer_report.md`.
 2. **Static analysis:** `make analyze` (`scripts/static_analysis.sh`). It runs:
@@ -53,7 +54,7 @@ before the fix and passes after it.
 | R7 | medium | `name_open()` in the 10 ms loop on reconnect has no deadline. | **Deferred.** | It runs only after a trusted server (ctrl_safe, actuator) is lost. Per R1′, `name_open` does not wait on the server, only on the path manager (procnto). Moving the reconnect off the loop is a larger change. |
 | R8 | medium | A model file is not pinned between validation and every (re)load (HAM restart, reuse by name). | **Confirmed, fixed** (`1b99bbc`). Repro R8. | `deploy` accepts only files directly under the real path of `<dir>/models`, owned by root and not writable by group or others. An unprivileged process can then no longer swap the file after validation. |
 | R9 | low | A full task queue (4) or the single job mailbox can drop rule-(c) jobs or verdicts with no trace. | **Deferred.** | It needs three excursions within about 12 ticks. That was never seen in any run, and the fix (drop counters, priority for the active model's verdict) is a design change. |
-| R10 | low | A platform-fault tick suppresses V2–V4 blame as well as V1. | **Deferred:** brief interpretation, the team decides. | §4.5 says "ese tick no se le culpa a nadie". Authority is not affected (out-of-range or NaN output is never applied). |
+| R10 | low | A platform-fault tick suppresses V2–V4 blame as well as V1. | **Deferred:** a question of design intent, the team decides. | The design says such a tick is blamed on no one. Authority is not affected (out-of-range or NaN output is never applied). |
 | R11 | low | A failed deploy leaks the spawned ctrl_ai and its HAM entity. | **Confirmed, fixed** (`1b99bbc`). | `abandon_instance()` (HAM detach + SIGKILL) on warm-up, raise or SET_SHADOW failure. |
 | R12 | low | The supervisor's own command channel is not fixed-priority. | **Confirmed, fixed** (`2fff2a9`). | `_NTO_CHF_FIXED_PRIORITY`. |
 | R13 | low | The main→eval wake-up can be lost if `MsgSendPulse` fails. | **Confirmed, fixed** (`2fff2a9`). | `eval_waiting` is restored on failure, so the next tick retries. |
@@ -172,7 +173,7 @@ fail-fast. Raw data: `runs_2026-12-02_qa/regression/`.
 
 **On (b) and (c).** On probation, v4 may be caught by rule (b) (a V4 output in the same tick) or by
 rule (c) (excursion plus twin verdict, about 4 ticks later). Which one acts depends on the phase of
-the kick. Brief §4.6 and SUP-6 accept either one, because both catch v4 and the plant never falls.
+the kick. The acceptance criterion of SUP-6 ([REQUIREMENTS.md](../REQUIREMENTS.md)) accepts either one, because both catch v4 and the plant never falls.
 
 A first rec_demo batch was judged with "(c) only", and fail-fast stopped it at run 2, which was a
 (b) at tick 2859. The batch criterion is now "(b) or (c)", and the rule that acted is reported for

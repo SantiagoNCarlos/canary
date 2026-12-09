@@ -198,6 +198,8 @@ machine, driving the system by hand through `/dev/canary`, macOS with QEMU TCG, 
 - [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/supervise-untrusted-process-qnx.md):
   a one-hour codelab that builds the core of Canary's supervisor from scratch, in QEMU, and
   walks through the two kernel findings.
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): every requirement, its acceptance criterion and
+  status, with links to its commit and evidence.
 - [docs/evidence/](docs/evidence/): the raw evidence behind every claim, one file per experiment.
 
 ## License

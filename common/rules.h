@@ -1,6 +1,6 @@
 /*
- * rules.h - Canary's validation rules: authority and blame (section 4.5 of
- * the brief), in pure C11 so the supervisor and the host tests share them.
+ * rules.h - Canary's validation rules: authority and blame (docs/ARCHITECTURE.md,
+ * "The checks, authority and blame"), in pure C11 so the supervisor and the host tests share them.
  *
  *   V(x) = x^T P x                    P from the LQR Riccati solution
  *   E = {V <= c_max} n {|theta| <= theta_max} n {|x| <= x_max}   envelope

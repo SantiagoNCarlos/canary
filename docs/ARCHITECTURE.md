@@ -8,8 +8,8 @@ same tick. A verified LQR controller, `ctrl_safe`, is computed alongside the AI 
 takes over whenever the AI cannot be trusted. Everything runs as separate QNX 8.0 processes, and
 the demo plant is a simulated inverted pendulum on a cart.
 
-This document explains how Canary works and why it is built this way. Requirement IDs from the
-project brief appear in parentheses where they help to find the matching evidence. The measurements
+This document explains how Canary works and why it is built this way. Requirement IDs from
+[REQUIREMENTS.md](REQUIREMENTS.md) appear in parentheses where they help to find the matching evidence. The measurements
 are collected in [RESULTS.md](RESULTS.md), and the build steps in [BUILD.md](BUILD.md).
 
 ## Contents

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI-2: the .cnry model format (section 4.11 of the brief), writer and reader.
+"""AI-2: the .cnry model format, writer and reader.
 
 Layout, all little-endian:
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # make demo [N=3]: TST-2. Runs target/scripts/canary_demo.sh (the video's
-# sequence, brief section 6) N times in a row on $CANARY_TARGET and, after
+# sequence) N times in a row on $CANARY_TARGET and, after
 # each run, scene 7 on the host: the newest black box dump must verify
 # (host/bbverify.py, with the slog2 anchors), and a copy with one changed
 # byte must be reported as broken. Output in build/demo/. Last line: DEMO: PASS

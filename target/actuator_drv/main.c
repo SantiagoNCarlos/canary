@@ -5,8 +5,8 @@
  * supervisor is forwarded to plant_sim (loopback mode, the default) with a
  * deadline, and the applied force is returned to the supervisor.
  *
- * The serial mode towards the STM32 Nucleo (ACT-2) is gated behind the
- * hardware gate of the project brief and intentionally not implemented here.
+ * The serial mode towards an STM32 Nucleo (ACT-2 in docs/REQUIREMENTS.md) is
+ * optional hardware work and intentionally not implemented here.
  *
  * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0

@@ -1,5 +1,5 @@
 #!/bin/sh
-# canary_demo.sh - TST-2: the video's sequence (brief section 6) on the
+# canary_demo.sh - TST-2: the video's sequence on the
 # target, with a check at every step and one at the end: the pendulum never
 # went CRASHED.
 #

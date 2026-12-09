@@ -47,7 +47,7 @@ evn = int(re.search(r"evn=(\d+)", last).group(1))
 v1 = re.search(r"v1_blamed=(\d+)", st)
 pf = re.search(r"platform_faults=(\d+)", st)
 # a run passes when v4 is rolled back by one of the rules in RD_RULE (default
-# "b|c": on probation both catch v4, brief section 4.6 and SUP-6), the plant
+# "b|c": on probation both catch v4, see SUP-6 in docs/REQUIREMENTS.md), the plant
 # never crashed, every event reached the recorded telemetry and no V1 was
 # blamed. Which rule acted is reported, as information.
 want = set(os.environ.get("RD_RULE", "b|c").split("|"))

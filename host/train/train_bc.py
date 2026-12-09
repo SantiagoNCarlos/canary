@@ -6,7 +6,7 @@ Training states mix (a) a wide uniform box around upright and (b) states
 visited by noisy closed-loop LQR rollouts from random initial conditions, so
 the student also sees the states it will actually meet.
 
-Presets (section 4.6 of the brief; AI-4 checks their behaviour):
+Presets (the three demo models; AI-4 checks their behaviour):
     v2  wide distribution, unbiased labels          -> the good model
     v3  same data, labels biased by +label_offset N  -> drifts, must fail shadow
     v4  small angles only, and the teacher is an LQR designed for a pole

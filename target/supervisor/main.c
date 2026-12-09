@@ -1,8 +1,8 @@
 /*
  * supervisor - Canary's decision module (SUP-1..SUP-6).
  *
- * Main thread, every 10 ms (pulse timer, SCHED_FIFO 55), following section
- * 4.4 of the brief:
+ * Main thread, every 10 ms (pulse timer, SCHED_FIFO 55), following "One 10 ms
+ * tick" in docs/ARCHITECTURE.md:
  *   0. apply what the eval thread decided since the last tick: promote the
  *      shadow (atomic: the active pointer only changes between two ticks), or
  *      roll back a model on probation that rule (c) found guilty

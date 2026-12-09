@@ -233,7 +233,7 @@ typedef struct {
     canary_events_t events;
 } canary_eval_metrics_t;
 
-/* Validation rules (bits), section 4.5 of the brief; same values as RULES_V_* in rules.h. */
+/* Validation rules (bits), see docs/ARCHITECTURE.md; same values as RULES_V_* in rules.h. */
 #define CANARY_V_DEADLINE 0x1u  /* V1: no valid reply within D_ai */
 #define CANARY_V_RANGE    0x2u  /* V2: NaN/inf or |u| > u_max */
 #define CANARY_V_RATE     0x4u  /* V3: |u - u_prev_applied| > du_max */

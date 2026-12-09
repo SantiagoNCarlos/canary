@@ -83,7 +83,7 @@ References:
 
 **Consequence for Canary.** No deadline on a synchronous `MsgSend()` protects the
 supervisor's loop from a fixed-priority server that something starves. The fix is a design
-change: the loop must never be the thread that does the send. See SUP-2 in the brief and the
+change: the loop must never be the thread that does the send. See SUP-2 in [REQUIREMENTS.md](../REQUIREMENTS.md) and the
 commit that adds the AI caller thread.
 
 ## Reproduce

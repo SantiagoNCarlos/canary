@@ -48,7 +48,7 @@ Overall: the 10 ms loop is well protected. guilty is always a subset of viol, so
 - **Where:** `eval.c:472-488` (shadow_criterion); `eval.c:342-347` (task dropped once `g_shadow = -1`); `eval.c:544`.
 - **What is wrong:** `shadow_criterion()` does not check for a queued `TASK_VERDICT` on the shadow or for x_k in E. After promotion, `g_shadow = -1`, so the pending verdict task fails the `alive` test and is silently popped.
 - **Trigger:** an excursion (kick) less than about 12 ticks before W_eval elapses with `rollouts_n >= n_min`. The active verdict and the shadow verdict take about 100/19 ticks each.
-- **Consequence:** a model that would be GUILTY by (c), like v4 under 22 N, is promoted. This breaks the brief's §4.6 requirement of "0 violaciones culpables (a, b, c)".
+- **Consequence:** a model that would be GUILTY by (c), like v4 under 22 N, is promoted. This breaks the promotion criterion, which requires "0 blamed violations (a, b, c)".
 - **Confidence:** confirmed by reading.
 - **Fix hint:** do not promote while a verdict task for `g_shadow` is queued or while `!td.in_env`.
 
@@ -97,7 +97,7 @@ Overall: the 10 ms loop is well protected. guilty is always a subset of viol, so
 
 ### R10 (low): a platform-fault tick suppresses all blame, including V2, V3 and V4
 - **Where:** `common/rules.c:242-246`.
-- **What is wrong:** the brief's §4.5 (a) says "V2: siempre". V2, V3 and V4 are pure functions of x_k and u and do not depend on the supervisor's lateness, yet they are forgiven in platform ticks.
+- **What is wrong:** rule (a) of the design says V2 is always blamed. V2, V3 and V4 are pure functions of x_k and u and do not depend on the supervisor's lateness, yet they are forgiven in platform ticks.
 - **Trigger:** under TCG, about 14% of ticks are platform faults. A NaN or out-of-range output in such a tick neither rejects a shadow nor rolls back a probation model. Authority is unaffected.
 - **Confidence:** confirmed. Whether this contradicts the spec depends on reading "ese tick no se le culpa a nadie" as covering V2.
 - **Fix hint:** apply the platform exemption only to V1.

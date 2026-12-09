@@ -1,6 +1,6 @@
 """Tiny MLP (numpy only) used for Canary's AI controllers.
 
-Architecture (section 4.11 of the brief): input normalization with a stored
+Architecture (stored in the .cnry format, see export_cnry.py): input normalization with a stored
 mean/std, hidden layers with tanh, and a tanh output scaled to +/- out_scale
 (u_max). The C inference in common/cnry.c computes exactly the same thing in
 float32.
