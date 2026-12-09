@@ -59,5 +59,5 @@ Times are from the supervisor's return from `MsgReceive` (the timer pulse of the
 
 - **A screenshot in the System Profiler** (Momentics/QNX Toolkit). The acceptance asks for it
   and it is a GUI, so a human must take it.
-- **The explanation in ARCHITECTURE.md.** Documentation is frozen for now; it is listed under
-  "Pending for the documentation" in `SESSION_LOG.md`.
+- **The explanation in ARCHITECTURE.md.** Added later: [Reading a switch in the kernel
+  trace](../ARCHITECTURE.md#reading-a-switch-in-the-kernel-trace).

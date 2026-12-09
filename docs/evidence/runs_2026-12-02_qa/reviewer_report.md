@@ -72,7 +72,7 @@ Overall: the 10 ms loop is well protected. guilty is always a subset of viol, so
 
 ### R7 (medium): name_open() inside the 10 ms loop has no deadline
 - **Where:** `main.c:208-215`, called every tick at `main.c:344-345` once a ctrl_safe or actuator link is lost.
-- **What is wrong:** after ESRCH, the loop calls `name_open()` once per second. That involves procnto path resolution plus an `_IO_CONNECT` to the newly registered server, with no TimerTimeout. This breaks project rule 4 and the "loop never calls the name server" claim in sup.h.
+- **What is wrong:** after ESRCH, the loop calls `name_open()` once per second. That involves procnto path resolution plus an `_IO_CONNECT` to the newly registered server, with no TimerTimeout. This breaks CONTRIBUTING.md rule 4 and the "loop never calls the name server" claim in sup.h.
 - **Trigger:** ctrl_safe or actuator_drv restarts and registers its name, but is slow to reach `MsgReceive()` or hangs before it.
 - **Consequence:** the loop is blocked, so no actuator command is sent. The plant goes STALE with u = 0 after 30 ms and the pendulum falls.
 - **Confidence:** plausible; how long it blocks depends on the restarted server.
