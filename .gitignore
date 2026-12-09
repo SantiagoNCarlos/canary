@@ -35,3 +35,6 @@ license/
 .idea/
 *.swp
 .DS_Store
+
+# Internal, kept local only
+docs/PROJECT_BRIEF.md
