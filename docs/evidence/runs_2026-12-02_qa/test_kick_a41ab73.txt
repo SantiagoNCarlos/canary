@@ -1,4 +1,4 @@
-# test_kick.sh with model_mgr built from eece914 (status.c from 8a0c311+ for the last_kick field)
+# test_kick.sh with model_mgr built from a41ab73 (status.c from 973d752+ for the last_kick field)
 PASS: plant status shows last_kick
 FAIL: write "16" accepted
 FAIL: "16": the plant got it (last_kick +0.00@0 -> +0.00@0)

@@ -44,32 +44,32 @@ before the fix and passes after it.
 
 | ID | Sev. | Finding | Decision | Fix / reason |
 | --- | --- | --- | --- | --- |
-| R1 | high | An AI server whose channel has `_NTO_CHF_UNBLOCK` (any unprivileged process may set it) and that ignores unblock pulses keeps a REPLY-blocked client for ever: TimerTimeout does not release it. That client is the eval thread's live, twin and verdict requests, or model_mgr's warm-up. | **Confirmed, fixed** (`2fff2a9`, `1b99bbc`). Repro R1a, R1b. | **Supervisor:** the eval thread publishes which AI it is waiting on and since when. Once that wait passes 1 s, the 10 ms loop posts a kill request through the existing hang-kill path, and model_mgr kills the instance (by pid, or by version). **model_mgr:** a watchdog over its own warm-up sends (1 s), checked by the hang-killer thread. |
+| R1 | high | An AI server whose channel has `_NTO_CHF_UNBLOCK` (any unprivileged process may set it) and that ignores unblock pulses keeps a REPLY-blocked client for ever: TimerTimeout does not release it. That client is the eval thread's live, twin and verdict requests, or model_mgr's warm-up. | **Confirmed, fixed** (`40be33c`, `f838e45`). Repro R1a, R1b. | **Supervisor:** the eval thread publishes which AI it is waiting on and since when. Once that wait passes 1 s, the 10 ms loop posts a kill request through the existing hang-kill path, and model_mgr kills the instance (by pid, or by version). **model_mgr:** a watchdog over its own warm-up sends (1 s), checked by the hang-killer thread. |
 | R1′ | (part of R1) | `name_open()` to a server that never answers `_IO_CONNECT` blocks the opener. | **Discarded: false positive, tested.** | `hostile_ai -c` holds every connect. `name_open()` of a local name still returned at once on QNX 8.0. Why the kernel does not wait for the server there was not investigated; the observed behaviour is what counts for R1. |
-| R2 | high | A model deployed while the active one is on probation gets promoted. The unproven active model becomes STABLE standby, and the last proven model is reaped. | **Confirmed, fixed** (`2fff2a9`). Repro R2. | The shadow criterion waits while the active model is in PROBATION. A new model is promoted only once the current one is STABLE, and then the proven model is its standby. |
-| R3 | medium | A failed seqlock read of the plant state leaves a torn state, and the loop then uses it. | **Confirmed, fixed** (`2fff2a9`). | The state is read into a temporary and copied only on success. Otherwise the previous state stays (counted as `stale_state`). |
-| R4 | medium | A shadow can be promoted while its own rule-(c) verdict is still queued. | **Confirmed, fixed** (`2fff2a9`). | No promotion while a `TASK_VERDICT` for the shadow is queued, or while the state is outside E. |
-| R5 | medium | Probation can expire while a rule-(c) verdict on the active model is pending. | **Confirmed, fixed** (`2fff2a9`). | `guilty_c_tick` is published before the slot. A verdict for an excursion that started inside probation rolls back even if it arrives after the probation timer ran out. |
+| R2 | high | A model deployed while the active one is on probation gets promoted. The unproven active model becomes STABLE standby, and the last proven model is reaped. | **Confirmed, fixed** (`40be33c`). Repro R2. | The shadow criterion waits while the active model is in PROBATION. A new model is promoted only once the current one is STABLE, and then the proven model is its standby. |
+| R3 | medium | A failed seqlock read of the plant state leaves a torn state, and the loop then uses it. | **Confirmed, fixed** (`40be33c`). | The state is read into a temporary and copied only on success. Otherwise the previous state stays (counted as `stale_state`). |
+| R4 | medium | A shadow can be promoted while its own rule-(c) verdict is still queued. | **Confirmed, fixed** (`40be33c`). | No promotion while a `TASK_VERDICT` for the shadow is queued, or while the state is outside E. |
+| R5 | medium | Probation can expire while a rule-(c) verdict on the active model is pending. | **Confirmed, fixed** (`40be33c`). | `guilty_c_tick` is published before the slot. A verdict for an excursion that started inside probation rolls back even if it arrives after the probation timer ran out. |
 | R6 | medium | The AI can tell evaluation from command: the TWIN flag in requests, uncounted twin timeouts, and 0644 status shm. So it could game shadow, twin and (c). | **Deferred:** protocol and design decision for the team. | Per-tick authority (V1–V4, outside E) is not affected. Hiding TWIN, counting twin timeouts and the shm mode change the lifecycle protocol; they are listed for the next iteration. |
 | R7 | medium | `name_open()` in the 10 ms loop on reconnect has no deadline. | **Deferred.** | It runs only after a trusted server (ctrl_safe, actuator) is lost. Per R1′, `name_open` does not wait on the server, only on the path manager (procnto). Moving the reconnect off the loop is a larger change. |
-| R8 | medium | A model file is not pinned between validation and every (re)load (HAM restart, reuse by name). | **Confirmed, fixed** (`1b99bbc`). Repro R8. | `deploy` accepts only files directly under the real path of `<dir>/models`, owned by root and not writable by group or others. An unprivileged process can then no longer swap the file after validation. |
+| R8 | medium | A model file is not pinned between validation and every (re)load (HAM restart, reuse by name). | **Confirmed, fixed** (`f838e45`). Repro R8. | `deploy` accepts only files directly under the real path of `<dir>/models`, owned by root and not writable by group or others. An unprivileged process can then no longer swap the file after validation. |
 | R9 | low | A full task queue (4) or the single job mailbox can drop rule-(c) jobs or verdicts with no trace. | **Deferred.** | It needs three excursions within about 12 ticks. That was never seen in any run, and the fix (drop counters, priority for the active model's verdict) is a design change. |
 | R10 | low | A platform-fault tick suppresses V2–V4 blame as well as V1. | **Deferred:** a question of design intent, the team decides. | The design says such a tick is blamed on no one. Authority is not affected (out-of-range or NaN output is never applied). |
-| R11 | low | A failed deploy leaks the spawned ctrl_ai and its HAM entity. | **Confirmed, fixed** (`1b99bbc`). | `abandon_instance()` (HAM detach + SIGKILL) on warm-up, raise or SET_SHADOW failure. |
-| R12 | low | The supervisor's own command channel is not fixed-priority. | **Confirmed, fixed** (`2fff2a9`). | `_NTO_CHF_FIXED_PRIORITY`. |
-| R13 | low | The main→eval wake-up can be lost if `MsgSendPulse` fails. | **Confirmed, fixed** (`2fff2a9`). | `eval_waiting` is restored on failure, so the next tick retries. |
-| R14 | low | NaN gaps: a non-finite `u` from ctrl_safe went through the clamp; plant_sim's CRASHED test is false for NaN; the kick force was unbounded. | **Confirmed, fixed** (`2fff2a9`, `786b5f1`). | A non-finite `u_safe` is an error, and the local LQR is used. A non-finite state is CRASHED. The kick is clamped to ±`CANARY_KICK_F_MAX`. |
-| R15 | low | Servers do not check the received message length. | **Confirmed, fixed** (`2fff2a9`, `1b99bbc`, `786b5f1`). | `ipc_refuse_short()` (EBADMSG) in the supervisor, plant_sim, actuator_drv and ctrl_safe. In model_mgr's `io_write`: an underflow-free bound and a full `resmgr_msgget`. |
+| R11 | low | A failed deploy leaks the spawned ctrl_ai and its HAM entity. | **Confirmed, fixed** (`f838e45`). | `abandon_instance()` (HAM detach + SIGKILL) on warm-up, raise or SET_SHADOW failure. |
+| R12 | low | The supervisor's own command channel is not fixed-priority. | **Confirmed, fixed** (`40be33c`). | `_NTO_CHF_FIXED_PRIORITY`. |
+| R13 | low | The main→eval wake-up can be lost if `MsgSendPulse` fails. | **Confirmed, fixed** (`40be33c`). | `eval_waiting` is restored on failure, so the next tick retries. |
+| R14 | low | NaN gaps: a non-finite `u` from ctrl_safe went through the clamp; plant_sim's CRASHED test is false for NaN; the kick force was unbounded. | **Confirmed, fixed** (`40be33c`, `c6325cc`). | A non-finite `u_safe` is an error, and the local LQR is used. A non-finite state is CRASHED. The kick is clamped to ±`CANARY_KICK_F_MAX`. |
+| R15 | low | Servers do not check the received message length. | **Confirmed, fixed** (`40be33c`, `f838e45`, `c6325cc`). | `ipc_refuse_short()` (EBADMSG) in the supervisor, plant_sim, actuator_drv and ctrl_safe. In model_mgr's `io_write`: an underflow-free bound and a full `resmgr_msgget`. |
 | R16 | low | Black-box dumps can be postponed for ever by triggers less than 500 records apart, and `head < seen` stops scanning. | **Deferred.** | Needs a crash-looping AI under HAM for a long time. The ring itself keeps the data, and the fix changes the dump policy (BB requirements). |
 | R17 | low | The hang-kill request is sent only once per streak. | **Deferred, partly mitigated.** | Requests with an unknown pid are now resolved by version in model_mgr (R1 fix). Repeating the request is left for later. |
 | R18 | low | ENOTCONN (the supervisor's own connection state) is blamed on the model as V1. | **Deferred:** blame semantics, the team decides. | It only inflates counters during reconnect windows. It never applies an AI output. |
-| R19 | low | The child's log is opened without `O_NOFOLLOW`; `posix_spawnattr_*` returns are unchecked; `ipc_shm_open_ro` does not check the size. | **Partly fixed** (`1b99bbc`). | `O_NOFOLLOW`, and every `posix_spawnattr_*` return is checked (fail closed). The shm size check is deferred: it was never seen, and the start order is plant_sim before the supervisor. |
+| R19 | low | The child's log is opened without `O_NOFOLLOW`; `posix_spawnattr_*` returns are unchecked; `ipc_shm_open_ro` does not check the size. | **Partly fixed** (`f838e45`). | `O_NOFOLLOW`, and every `posix_spawnattr_*` return is checked (fail closed). The shm size check is deferred: it was never seen, and the start order is plant_sim before the supervisor. |
 
 ## Static-analysis findings (non-MISRA)
 
 | Tool | Finding | Decision |
 | --- | --- | --- |
-| gcc -fanalyzer, cppcheck `nullPointerRedundantCheck` | `sup.h` `ver_copy`: `memcpy` from a possibly NULL `src` (undefined even for n = 0) | **Confirmed, fixed** (`2fff2a9`): `if (src)`. |
+| gcc -fanalyzer, cppcheck `nullPointerRedundantCheck` | `sup.h` `ver_copy`: `memcpy` from a possibly NULL `src` (undefined even for n = 0) | **Confirmed, fixed** (`40be33c`): `if (src)`. |
 | gcc -fanalyzer | `eval.c` `task_pop`: buffer over-read | **False positive.** `g_qn` is bounded by the `TASKQ` check in `task_push`. The analyzer does not follow that invariant across calls. |
 | gcc -fanalyzer | `sup.h:150` "use of uninitialized value `src`", reached from `shadow_take_request` | **False positive.** `ver` is filled by `memcpy` from shared memory and NUL-terminated before the call. The analyzer treats the shm contents as uninitialized. |
 | gcc -Wcast-qual (32) | Atomic loads through `const` pointers to read-only shm; `argv` for `posix_spawn` | **Deviation D-11.8** (`docs/MISRA_DEVIATIONS.md`). |
@@ -96,7 +96,7 @@ Raw output: `runs_2026-12-02_qa/review_reproducers_before_fix.txt` and
 The first regression run after the MISRA fixes failed test_sup56 in 11 of 11 runs, with the same
 9/17 each time. v4 in shadow got the 22 N kick, no rule-(c) verdict came, and v4 was promoted.
 
-**Cause:** the 22.8 change in `do_kick` (`eece914`) tested `errno` after `strtol()` on the text
+**Cause:** the 22.8 change in `do_kick` (`a41ab73`) tested `errno` after `strtol()` on the text
 after the force. Every script writes the kick without a duration (`echo 16 > /dev/canary/kick`), so
 that text is empty. QNX's `strtol()` sets `EINVAL` when there is nothing to convert; this was
 checked on the target with a small program, and POSIX allows it. Every kick was therefore refused
@@ -105,17 +105,17 @@ and never reached the plant (`u_kick=+0.00`).
 `make test` did not see it. The parsing runs only on the target, and glibc's `strtol()` does not set
 `EINVAL` there.
 
-**Fix:** `8a0c311`, the duration is converted only when it is present.
+**Fix:** `973d752`, the duration is converted only when it is present.
 
-**Regression test:** `target/scripts/test_kick.sh` (`a59b6fa`).
-- With model_mgr built from `eece914` it fails on the kick without a duration: the write is
+**Regression test:** `target/scripts/test_kick.sh` (`10844b5`).
+- With model_mgr built from `a41ab73` it fails on the kick without a duration: the write is
   refused and the plant gets nothing.
 - With the fix it passes 19/19.
-- Raw output: `runs_2026-12-02_qa/test_kick_eece914.txt`, `test_kick_fixed.txt`.
+- Raw output: `runs_2026-12-02_qa/test_kick_a41ab73.txt`, `test_kick_fixed.txt`.
 - There is no host version: glibc's `strtol()` does not set `EINVAL` on empty input, so the bug does
   not exist off the target.
 
-**Process changes** (CONTRIBUTING.md rules 11–13, `7d351ee`, `285825e`):
+**Process changes** (CONTRIBUTING.md rules 11–13, `1d8ccd4`, `bd7def2`):
 - every fix to target code gets a `test_sup56` on KVM before its commit;
 - batches start with a smoke run and stop at the first failure on KVM;
 - `make deploy` stops and checks the target before copying, and verifies every file's SHA-256 after
@@ -124,8 +124,8 @@ and never reached the plant (`u_kick=+0.00`).
 
 ## Semantic review of every MISRA change
 
-After the incident, the whole diff of the MISRA fixes (`0b01e48..8a0c311`, C sources) was read again
-for changes of behaviour. The commit `0b01e48` (suffixes) is not listed: its 24 stripped binaries
+After the incident, the whole diff of the MISRA fixes (`4eef177..973d752`, C sources) was read again
+for changes of behaviour. The commit `4eef177` (suffixes) is not listed: its 24 stripped binaries
 are byte-identical.
 
 | File | Change | Verdict |
@@ -138,7 +138,7 @@ are byte-identical.
 | `target/lib/status.c` | `1U << (unsigned)i` | No change of behaviour (i in 0..4). |
 | `target/model_mgr` `io_read`, `io_write` | `(long)nbytes`, `(off_t)nbytes`; `break` after `default` | No change of behaviour: bounded by the buffer and message sizes. |
 | `target/model_mgr` `warm_up` | `++tries` out of the initializer | No change of behaviour: same value, same order. |
-| `target/model_mgr` `do_kick` | `errno` tested after `strtod`; the duration is parsed only when present, with `errno` and an end check | **Changes behaviour:** the `eece914` version refused every kick without a duration (the bug above), and `8a0c311` fixed it. Two edge cases stay deliberately stricter than before: (1) an invalid duration (`"16 abc"`) is refused, where it used to fall back to 100 ms; (2) a force that underflows (`"1e-400"`) is refused, where it used to be a 0 N kick. No script writes either (`test_kick.sh` checks the first). |
+| `target/model_mgr` `do_kick` | `errno` tested after `strtod`; the duration is parsed only when present, with `errno` and an end check | **Changes behaviour:** the `a41ab73` version refused every kick without a duration (the bug above), and `973d752` fixed it. Two edge cases stay deliberately stricter than before: (1) an invalid duration (`"16 abc"`) is refused, where it used to fall back to 100 ms; (2) a force that underflows (`"1e-400"`) is refused, where it used to be a 0 N kick. No script writes either (`test_kick.sh` checks the first). |
 | `target/model_mgr` `find_pids` | `errno = 0`, skip on `errno` | No change of behaviour: a non-numeric `/proc` entry was skipped before by the `*end` test. A numeric overflow is skipped now, where before the `open` of a missing `/proc/<LONG_MAX>` failed. |
 | `target/model_mgr` reaper; `eval.c`; `main.c` V1 follow-up; blackbox dump | Empty final `else` with a comment | No change of behaviour. |
 | `target/model_mgr` hang killer | `rt_set_fifo` result logged | No change of behaviour (a log line on failure). |
@@ -151,7 +151,7 @@ are byte-identical.
 So only `do_kick` needed a correction, and it is fixed. The other changes of behaviour are on
 invalid input or a failed start-up, and they are the intended stricter handling.
 
-## Regression (KVM, `scripts/regression.sh`, code at `285825e`)
+## Regression (KVM, `scripts/regression.sh`, code at `bd7def2`)
 
 The deploy was verified by SHA-256 (54 files). The smoke runs came first, then the batches with
 fail-fast. Raw data: `runs_2026-12-02_qa/regression/`.

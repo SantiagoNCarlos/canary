@@ -1,6 +1,6 @@
 #!/bin/sh
 # test_kick.sh - /dev/canary/kick reaches the plant, with and without a
-# duration (regression test of the bug of eece914, fixed in 8a0c311: every
+# duration (regression test of the bug of a41ab73, fixed in 973d752: every
 # kick written without a duration was refused with EINVAL, because QNX's
 # strtol() sets EINVAL when there is nothing to convert).
 #
@@ -49,7 +49,7 @@ AI=v2 SUP_ARGS="-a v2" sh $DIR/scripts/canary_start.sh >/dev/null
 sleep 3
 [ -n "$(last_kick)" ]; check $? "plant status shows last_kick"
 
-kick_ok "16" 16.00 100        # what every demo and test writes (the eece914 bug)
+kick_ok "16" 16.00 100        # what every demo and test writes (the a41ab73 bug)
 # with a duration: smaller impulses than the demo kick's 1.6 N s (16 N x 100 ms);
 # 12 N for 300 ms makes the pole fall
 kick_ok "4 300" 4.00 300

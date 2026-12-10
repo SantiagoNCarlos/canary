@@ -1,6 +1,6 @@
 # 2026-11-25 - ctrl_ai out of HAM (HAM-1 redesign, ISO-1 gap 2 closed)
 
-Commit `14c0a24`. QNX 8.0 on QEMU x86_64.
+Commit `18aa8d4`. QNX 8.0 on QEMU x86_64.
 
 ## Why
 
