@@ -13,28 +13,27 @@ URLs used below:
 - Codelab (GitHub Pages, from `docs/` on `main`):
   `https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/`
 
-## 1. The day before: export the codelab
+## 1. The codelab export is up to date
 
-`claat` is the tool the QNX Codelabs site uses to turn the markdown into a web page.
+The codelab is published from `docs/supervise-untrusted-process-qnx/`, which `claat` generates
+from `codelab/supervise-untrusted-process-qnx.md`. If the codelab changed after its last export,
+export it again and commit the result as `DOC-3: export the codelab with claat for GitHub Pages`:
 
-1. Install it (a single Go binary):
-   ```sh
-   curl -sSL -o ~/.local/bin/claat https://github.com/googlecodelabs/tools/releases/latest/download/claat-linux-amd64
-   chmod +x ~/.local/bin/claat
-   ```
-2. Export:
-   ```sh
-   codelab/build.py --check
-   claat export -f html -o docs codelab/supervise-untrusted-process-qnx.md
-   ```
-   This writes `docs/supervise-untrusted-process-qnx/index.html`, plus `img/` if needed.
-3. Open `docs/supervise-untrusted-process-qnx/index.html` in a browser. Check that:
-   - the 9 steps are there;
-   - the durations add up to 55 min;
-   - the code blocks are intact;
-   - the "aside" box in step 8 is rendered.
-4. Commit it: `DOC-3: export the codelab for GitHub Pages`. `docs/.nojekyll` is already in the
-   repo, so Pages serves the files as they are.
+```sh
+codelab/build.py --check
+claat export -f html -o docs codelab/supervise-untrusted-process-qnx.md
+git status --short docs/   # nothing: the committed export is current
+```
+
+Then look at it locally with `python3 -m http.server -d docs`, at
+<http://localhost:8000/supervise-untrusted-process-qnx/>. Check that:
+
+- the 9 steps are there;
+- the durations add up to 55 min;
+- the code blocks are intact;
+- the "aside" box in step 8 is rendered.
+
+`docs/.nojekyll` is in the repository, so Pages serves the files as they are.
 
 ## 2. Final state of `main`
 
@@ -48,13 +47,16 @@ make check-target && make deploy && scripts/sup56_batch.sh final 1   # PASS
 
 ## 3. Privacy checks on `main`
 
-Every command must print nothing (or 0):
+Each command must print what its comment says:
 
 ```sh
 git log -p main | grep -cE '100\.[0-9]+\.[0-9]+\.[0-9]+'      # Tailscale addresses: 0
 git log main --format='%ae %ce' | sort -u                      # only the users.noreply.github.com address
 git log main --format=%B | grep -ci 'co-authored-by'           # 0
 git ls-files | grep -E 'params\.local\.json|\.qlic$|^qnx800/'  # nothing
+git ls-files | grep -iE 'clau[d]e|session_log|project_brief'  # nothing: these files stay local
+git grep -I -l -i -E 'clau[d]e|anthropi[c]'                    # only .gitignore
+git grep -l 'Canary author[s]'                                 # nothing: SPDX headers only
 ```
 
 ## 4. Replace the repository
@@ -108,7 +110,8 @@ gh repo view SantiagoNCarlos/canary --json licenseInfo,homepageUrl,isPrivate
 1. In `README.md` ("Learn more"), add the Pages URL next to the link to the markdown file.
 2. Commit with `DOC-3: link the published codelab`, then push.
 3. On GitHub, open the README and follow its codelab links: the markdown file and the Pages URL.
-4. In `docs/PROJECT_BRIEF.md`, tick DOC-3 with the hash of the export commit.
+4. In `docs/REQUIREMENTS.md`, mark DOC-3 Done with the hash and link of the export commit, then
+   commit and push.
 
 ## 8. Test from a clean clone of the public repository
 
@@ -136,7 +139,7 @@ The form needs:
 - the codelab URL from section 5;
 - the evidence of QNX use: the README's "QNX features used" table.
 
-After submitting, open the public project page and check every link. Then tick SUB-2 in the brief.
+After submitting, open the public project page and check every link.
 
 ## 10. After submitting
 
