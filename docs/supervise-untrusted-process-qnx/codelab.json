@@ -1,0 +1,26 @@
+{
+  "environment": "web",
+  "format": "html",
+  "prefix": "https://storage.googleapis.com",
+  "mainga": "UA-49880327-14",
+  "updated": "2026-12-09T21:33:07-03:00",
+  "id": "supervise-untrusted-process-qnx",
+  "duration": 55,
+  "title": "Supervising an Untrusted Process with Deadlines on QNX 8.0",
+  "authors": "Santiago Carlos",
+  "summary": "Build a supervisor that asks an untrusted process for a command every 100 ms and falls back to a safe value when the answer is late, then find and fix the two ways QNX message passing can still stall it.",
+  "source": "codelab/supervise-untrusted-process-qnx.md",
+  "theme": "",
+  "status": [
+    "published"
+  ],
+  "category": [
+    "real-time",
+    "safety"
+  ],
+  "tags": [
+    "intermediate"
+  ],
+  "feedback": "https://github.com/SantiagoNCarlos/canary/issues",
+  "url": "supervise-untrusted-process-qnx"
+}

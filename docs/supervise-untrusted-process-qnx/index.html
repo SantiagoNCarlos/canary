@@ -1,0 +1,714 @@
+
+<!doctype html>
+
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, minimum-scale=1.0, initial-scale=1.0, user-scalable=yes">
+  <meta name="theme-color" content="#4F7DC9">
+  <meta charset="UTF-8">
+  <title>Supervising an Untrusted Process with Deadlines on QNX 8.0</title>
+  <link rel="stylesheet" href="//fonts.googleapis.com/css?family=Source+Code+Pro:400|Roboto:400,300,400italic,500,700|Roboto+Mono">
+  <link rel="stylesheet" href="//fonts.googleapis.com/icon?family=Material+Icons">
+  <link rel="stylesheet" href="https://storage.googleapis.com/claat-public/codelab-elements.css">
+  <style>
+    .success {
+      color: #1e8e3e;
+    }
+    .error {
+      color: red;
+    }
+  </style>
+</head>
+<body>
+  <google-codelab-analytics gaid="UA-49880327-14"></google-codelab-analytics>
+  <google-codelab codelab-gaid=""
+                  id="supervise-untrusted-process-qnx"
+                  title="Supervising an Untrusted Process with Deadlines on QNX 8.0"
+                  environment="web"
+                  feedback-link="https://github.com/SantiagoNCarlos/canary/issues">
+    
+      <google-codelab-step label="Overview" duration="2">
+        <p>Many machines now have a part they cannot fully trust: a learned controller, a third-party plugin, or any process complex enough to hang. The usual answer is a supervisor that asks that process for a result on a fixed schedule and uses a safe value whenever the answer does not arrive in time. QNX makes this look easy, because its message passing lets you put a kernel deadline on any request. In this codelab you will build such a supervisor, break it in two ways that surprise most people, and fix it.</p>
+<p>You will write three small C programs and run them on QNX 8.0 in QEMU. The <strong>worker</strong> is the untrusted process: it answers each request with a command, and it hangs when you tell it to. The <strong>supervisor</strong> asks the worker for a command every 100 ms. The <strong>busy</strong> program is a CPU load you can start at any priority. All the timings are long on purpose, 100 ms periods and 20 ms deadlines, so that every effect is just as visible in a software-emulated QEMU as on real hardware.</p>
+<h2 class="checklist" is-upgraded>What you&#39;ll learn</h2>
+<ul class="checklist">
+<li>How QNX message passing works: <code>name_attach()</code>, <code>MsgReceive()</code>, <code>MsgReply()</code>, <code>name_open()</code> and <code>MsgSend()</code>.</li>
+<li>How to put a deadline on a request with <code>TimerTimeout()</code>, and how to fall back to a safe value in the same period.</li>
+<li>Why a QNX server inherits its client&#39;s priority, why that is a trap when the server is untrusted, and how <code>_NTO_CHF_FIXED_PRIORITY</code> avoids it.</li>
+<li>Why a deadline on <code>MsgSend()</code> is not enough against a server that cannot run, and how a helper thread and a deadline on your own channel make the supervisor independent of the worker.</li>
+</ul>
+<h2 is-upgraded>What you&#39;ll need</h2>
+<ul>
+<li>A computer with QNX SDP 8.0 installed and a license for it. The free non-commercial license is enough. Getting the license and installing the SDP take some time and are not part of this codelab: follow <a href="https://qnx.github.io/codelabs/get-non-commercial-qnx-license/" target="_blank">Get a free non-commercial QNX license</a> and the <a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxsdp.quickstart/topic/about.html" target="_blank">QNX SDP 8.0 installation guide</a> first.</li>
+<li>Either a Linux PC (x86_64), where QEMU can use KVM, or a Mac with Apple silicon running an x86_64 Linux virtual machine, where QEMU emulates the CPU in software. The SDP&#39;s tools run on x86_64 Linux, so on a Mac you install the SDP inside that virtual machine and do everything there. With <a href="https://docs.orbstack.dev/machines/" target="_blank">OrbStack</a>, for example, <code>orb create --arch amd64 ubuntu qnx</code> creates one and <code>orb -m qnx</code> opens a shell in it.</li>
+<li>Basic C and a terminal. You don&#39;t need to know QNX.</li>
+</ul>
+<p>This codelab assumes the SDP is installed in <code>~/qnx800</code>. If yours is elsewhere, change that path wherever it appears.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="Build and boot QNX 8.0 in QEMU" duration="10">
+        <p>You will build a small QNX 8.0 image with the SDP&#39;s <code>mkqnximage</code> tool and boot it in QEMU. Every command in this step runs on your Linux machine (or inside the Linux VM on a Mac).</p>
+<p>First install QEMU. On Ubuntu:</p>
+<pre><code language="language-bash" class="language-bash">sudo apt install qemu-system-x86
+</code></pre>
+<p>On a Linux PC, check that you can use KVM. If <code>ls -l /dev/kvm</code> shows the file but you are not in its group, run <code>sudo adduser $USER kvm</code> and log in again. Inside a virtual machine there is usually no <code>/dev/kvm</code>, and that is fine: QEMU will emulate the CPU instead.</p>
+<p>You log in to QNX over ssh with a key. If you don&#39;t have one yet, create it:</p>
+<pre><code language="language-bash" class="language-bash">ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519
+</code></pre>
+<p>Now create a working directory for the whole codelab and build the image in a subdirectory of it. <code>mkqnximage</code> needs the SDP&#39;s environment, which you load with <code>qnxsdp-env.sh</code>; do that in every new terminal where you build.</p>
+<pre><code language="language-bash" class="language-bash">mkdir -p ~/qnx-supervisor/image
+cd ~/qnx-supervisor/image
+source ~/qnx800/qnxsdp-env.sh
+mkqnximage --type=qemu --arch=x86_64 --ssh-ident=$HOME/.ssh/id_ed25519.pub
+</code></pre>
+<p>The build takes about a quarter of a minute and leaves the image in <code>output/</code>. <code>--ssh-ident</code> installs your public key, so that you can log in as root without a password.</p>
+<p>To boot it, save this script as <code>~/qnx-supervisor/run-qemu.sh</code>. It uses KVM when it can, and otherwise software emulation. It also forwards the guest&#39;s ssh port to <code>127.0.0.1:2222</code> on your machine.</p>
+<pre><code language="language-bash" class="language-bash">#!/usr/bin/env bash
+# Boot the QNX 8.0 image that mkqnximage built in the current directory.
+# With KVM (a Linux PC) QEMU runs the guest at near native speed; without it
+# (for example inside a virtual machine) it emulates the CPU in software (TCG).
+# The guest&#39;s ssh port is forwarded to 127.0.0.1:2222. Quit QEMU with ctrl-a x.
+#
+# Usage: run-qemu.sh [image-directory]
+#
+# SPDX-FileCopyrightText: 2026 Santiago Carlos
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+cd &#34;${1:-.}&#34;
+[ -f output/ifs.bin ] || { echo &#34;run-qemu: no output/ifs.bin here, run mkqnximage first&#34; &gt;&amp;2; exit 1; }
+if [ -w /dev/kvm ]; then
+    accel=(-enable-kvm -cpu host)
+    echo &#34;run-qemu: using KVM&#34;
+else
+    # In software emulation, the guest&#39;s OpenSSL crashes sshd on some hosts when
+    # the virtual CPU offers AVX2 (seen under QEMU 8.2 in an x86_64 VM on Apple
+    # silicon), so we leave it out.
+    accel=(-cpu max,-avx2)
+    echo &#34;run-qemu: no KVM, using software emulation (slower, but fine for this codelab)&#34;
+fi
+exec qemu-system-x86_64 &#34;${accel[@]}&#34; -smp 2 -m 1G \
+    -drive file=output/disk-qemu.vmdk,if=ide \
+    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0 \
+    -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 \
+    -kernel output/ifs.bin -nographic -serial mon:stdio
+</code></pre>
+<pre><code language="language-bash" class="language-bash">chmod +x ~/qnx-supervisor/run-qemu.sh
+cd ~/qnx-supervisor/image
+../run-qemu.sh
+</code></pre>
+<p>This terminal is now the QNX console; leave it open. The first boot creates the ssh host keys, so it is slower than later ones. Wait for these lines:</p>
+<pre><code>Startup complete
+QNX noname 8.0.0 ... x86pc x86_64
+</code></pre>
+<p>To quit QEMU later, press <strong>ctrl-a</strong>, then <strong>x</strong>.</p>
+<p>In a second terminal, add an ssh alias for the guest to <code>~/.ssh/config</code>. Every image you build gets new host keys, so the alias does not record them:</p>
+<pre><code>Host qnxvm
+  HostName 127.0.0.1
+  Port 2222
+  User root
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  LogLevel ERROR
+</code></pre>
+<p>Then log in:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm uname -a
+</code></pre>
+<p>You should see <code>QNX noname 8.0.0 ... x86pc x86_64</code>. QEMU gives the guest two CPUs, numbered 0 and 1. The programs in this codelab use both: the supervisor runs on CPU 0, and the worker and the load run on CPU 1, so that each experiment behaves the same way every time.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="Your first server and client" duration="8">
+        <p>QNX is a microkernel: drivers, file systems and your own programs are all separate processes, and they talk to each other by <strong>message passing</strong>. A server creates a channel and waits on it with <code>MsgReceive()</code>. A client connects to the channel and calls <code>MsgSend()</code>, which blocks until the server answers with <code>MsgReply()</code>. Because the exchange is synchronous, the client knows exactly when its request was handled, and the kernel can track who is waiting for whom. The server makes itself findable with <code>name_attach()</code>, and the client finds it by that name with <code>name_open()</code>.</p>
+<p>Create the code directory:</p>
+<pre><code language="language-bash" class="language-bash">mkdir -p ~/qnx-supervisor/code
+cd ~/qnx-supervisor/code
+</code></pre>
+<p>Save the following four files in it. First <code>common.h</code>, shared by all the programs. It defines the request and the reply, and two helpers: one runs a thread at a fixed priority with FIFO scheduling (a higher number runs first, and a thread runs until it blocks or something of higher priority is ready), and one keeps a thread on a given CPU.</p>
+<pre><code language="language-c" class="language-c">/*
+ * common.h - shared by the codelab&#39;s worker, supervisor and busy programs.
+ *
+ * QNX SDP 8.0 references:
+ *   pthread_setschedparam(): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/pthread_setschedparam.html
+ *   ThreadCtl(_NTO_TCTL_RUNMASK): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/threadctl.html
+ *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#ifndef CODELAB_COMMON_H
+#define CODELAB_COMMON_H
+
+#include &lt;pthread.h&gt;
+#include &lt;sched.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;sys/iomsg.h&gt;
+#include &lt;sys/neutrino.h&gt;
+#include &lt;time.h&gt;
+
+#define WORKER_NAME &#34;codelab_worker&#34; /* the name the worker registers */
+#define MSG_REQUEST (_IO_MAX + 1)    /* our message type, above the system range */
+
+/* What the supervisor sends every period, and what the worker answers. */
+typedef struct {
+    uint16_t type; /* MSG_REQUEST */
+    uint32_t seq;
+    double sensor;
+} request_t;
+
+typedef struct {
+    uint32_t seq;
+    double command;
+} reply_t;
+
+static inline uint64_t now_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &amp;t);
+    return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
+}
+
+/* Run the calling thread at a fixed priority with FIFO scheduling. */
+static inline void set_priority(int prio)
+{
+    struct sched_param sp = {.sched_priority = prio};
+    int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &amp;sp);
+    if (e != 0) fprintf(stderr, &#34;pthread_setschedparam(%d) failed: error %d\n&#34;, prio, e);
+}
+
+/* Keep the calling thread on one CPU, so the experiments are repeatable. */
+static inline void pin_to_cpu(int cpu)
+{
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)(1u &lt;&lt; cpu)) == -1) perror(&#34;ThreadCtl(RUNMASK)&#34;);
+}
+
+#endif
+</code></pre>
+<p>Next, <code>worker.c</code>, the untrusted process. It registers the name <code>codelab_worker</code> and answers every request with a command computed from the request&#39;s sensor value. It runs at priority 10, a low one. It has a bug you can trigger from outside: after <code>SIGUSR1</code> it takes the next request and spins without replying, until <code>SIGUSR2</code> (or, for safety, 10 s later). The <code>-f</code> and <code>-u</code> options are for steps 6 and 8; ignore them for now.</p>
+<p>Notice that the worker creates its channel itself with <code>ChannelCreate()</code> and hands it to <code>name_attach()</code>, instead of letting <code>name_attach()</code> create one. Step 8 explains why that matters.</p>
+<pre><code language="language-c" class="language-c">/*
+ * worker.c - the untrusted process. It registers a name, waits for requests
+ * and answers each one with a command. SIGUSR1 makes it hang: it takes the
+ * next request and spins without replying. SIGUSR2 ends the hang; for
+ * safety it also ends by itself after 10 s.
+ *
+ * Usage: worker [-f] [-u]
+ *   -f      create the channel with _NTO_CHF_FIXED_PRIORITY
+ *   -u      use the channel name_attach() creates by itself, which has
+ *           _NTO_CHF_UNBLOCK (step 8 shows what that does to a deadline)
+ *
+ * QNX SDP 8.0 references:
+ *   name_attach():   https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html
+ *   MsgReceive():    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreceive.html
+ *   MsgReply():      https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html
+ *   ChannelCreate() flags: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
+ *   dispatch_create_channel(): https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html
+ *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#include &lt;errno.h&gt;
+#include &lt;signal.h&gt;
+#include &lt;sys/dispatch.h&gt;
+#include &lt;unistd.h&gt;
+
+#include &#34;common.h&#34;
+
+static volatile sig_atomic_t g_hang;
+static void on_hang(int sig) { (void)sig; g_hang = 1; }
+static void on_resume(int sig) { (void)sig; g_hang = 0; }
+
+/*
+ * Register WORKER_NAME. name_attach(NULL, ...) would create a channel with
+ * _NTO_CHF_UNBLOCK, which lets a server hold a client past its deadline, so
+ * we create the channel ourselves, with only the flags we want, and hand it
+ * to name_attach() through a dispatch handle.
+ */
+static name_attach_t *attach(int fixed, int unblock)
+{
+    if (unblock) return name_attach(NULL, WORKER_NAME, 0);
+    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | (fixed ? _NTO_CHF_FIXED_PRIORITY : 0));
+    if (chid == -1) return NULL;
+    dispatch_t *dpp = dispatch_create_channel(chid, 0);
+    if (dpp == NULL) return NULL;
+    return name_attach(dpp, WORKER_NAME, 0);
+}
+
+typedef union {
+    uint16_t type;
+    struct _pulse pulse;
+    request_t req;
+} message_t;
+
+int main(int argc, char **argv)
+{
+    int fixed = 0, unblock = 0, opt;
+    while ((opt = getopt(argc, argv, &#34;fu&#34;)) != -1) {
+        if (opt == &#39;f&#39;) fixed = 1;
+        else if (opt == &#39;u&#39;) unblock = 1;
+        else return 2;
+    }
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    pin_to_cpu(1);
+    set_priority(10);
+    signal(SIGUSR1, on_hang);
+    signal(SIGUSR2, on_resume);
+
+    name_attach_t *att = attach(fixed, unblock);
+    if (att == NULL) {
+        perror(&#34;name_attach&#34;);
+        return 1;
+    }
+    printf(&#34;worker: pid %d, priority 10, CPU 1, channel %s\n&#34;, getpid(),
+           unblock ? &#34;from name_attach() (_NTO_CHF_UNBLOCK)&#34;
+           : fixed ? &#34;with _NTO_CHF_FIXED_PRIORITY&#34;
+                   : &#34;with priority inheritance (the default)&#34;);
+
+    for (;;) {
+        message_t msg;
+        rcvid_t rcvid = MsgReceive(att-&gt;chid, &amp;msg, sizeof msg, NULL);
+        if (rcvid == -1) continue;
+        if (rcvid == 0) { /* a pulse: a client went away */
+            if (msg.pulse.code == _PULSE_CODE_DISCONNECT) ConnectDetach(msg.pulse.scoid);
+            continue;
+        }
+        if (msg.type == _IO_CONNECT) { /* a client called name_open() */
+            MsgReply(rcvid, EOK, NULL, 0);
+            continue;
+        }
+        if (msg.type != MSG_REQUEST) {
+            MsgError(rcvid, ENOSYS);
+            continue;
+        }
+        if (g_hang) {
+            printf(&#34;worker: hanging on request %u\n&#34;, (unsigned)msg.req.seq);
+            const uint64_t give_up = now_ns() + 10000000000u;
+            while (g_hang &amp;&amp; now_ns() &lt; give_up) {
+                /* the bug: spin, holding the request, until SIGUSR2 (or 10 s, for safety) */
+            }
+            g_hang = 0;
+            printf(&#34;worker: replying again\n&#34;);
+        }
+        reply_t rep = {.seq = msg.req.seq, .command = 0.0 - 0.5 * msg.req.sensor};
+        MsgReply(rcvid, EOK, &amp;rep, sizeof rep);
+    }
+}
+</code></pre>
+<p>Then <code>busy.c</code>, a CPU load you will need from step 6 on. It runs on CPU 1 at the priority you choose, reports once a second how much of the CPU it actually got, and exits by itself.</p>
+<pre><code language="language-c" class="language-c">/*
+ * busy.c - a CPU-bound process at a priority of your choice, pinned to
+ * CPU 1. Once a second it reports how much CPU it got, and it exits by itself.
+ * Time it spends waiting for the CPU counts as CPU it did not get.
+ *
+ * Usage: busy [-p prio] [-t seconds]      (defaults 15, 10)
+ *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#include &lt;stdlib.h&gt;
+#include &lt;unistd.h&gt;
+
+#include &#34;common.h&#34;
+
+int main(int argc, char **argv)
+{
+    int prio = 15, secs = 10, opt;
+    while ((opt = getopt(argc, argv, &#34;p:t:&#34;)) != -1) {
+        if (opt == &#39;p&#39;) prio = atoi(optarg);
+        else if (opt == &#39;t&#39;) secs = atoi(optarg);
+        else return 2;
+    }
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    const uint64_t start = now_ns(), end = start + (uint64_t)secs * 1000000000u;
+    set_priority(prio);
+    printf(&#34;busy: priority %d on CPU 1 for %d s\n&#34;, prio, secs);
+    pin_to_cpu(1); /* from here on we only run when CPU 1 is free for us */
+
+    uint64_t last = start, report = start, got = 0;
+    for (;;) {
+        const uint64_t t = now_ns();
+        if (t - last &lt; 1000000u) got += t - last; /* we ran without a gap */
+        last = t;
+        if (t - report &gt;= 1000000000u || t &gt;= end) {
+            printf(&#34;busy: got %3u %% of CPU 1 over the last %.1f s\n&#34;, (unsigned)(got * 100u / (t - report)),
+                   (double)(t - report) / 1e9);
+            report = t;
+            got = 0;
+        }
+        if (t &gt;= end) break;
+    }
+    printf(&#34;busy: done\n&#34;);
+    return 0;
+}
+</code></pre>
+<p>Finally, the first version of <code>supervisor.c</code>. It connects to the worker, then every 100 ms it sends a request and prints the answer. It runs at priority 18, above the worker. For every period it prints how late it woke up, how long the call took and what it got.</p>
+<pre><code language="language-c" class="language-c">/*
+ * supervisor.c, step 3 - asks the worker for a command every 100 ms with a
+ * plain MsgSend(). There is no deadline yet.
+ *
+ * Usage: supervisor
+ *
+ * QNX SDP 8.0 references:
+ *   name_open():    https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_open.html
+ *   MsgSend():      https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html
+ *
+ * SPDX-FileCopyrightText: 2026 Santiago Carlos
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#include &lt;errno.h&gt;
+#include &lt;string.h&gt;
+#include &lt;sys/dispatch.h&gt;
+#include &lt;unistd.h&gt;
+
+#include &#34;common.h&#34;
+
+#define PERIOD_NS 100000000u /* 100 ms */
+
+static int g_worker = -1; /* our connection to the worker */
+
+/* Ask the worker for a command. Returns 0, or why there is no answer. */
+static int ask_worker(const request_t *req, reply_t *rep)
+{
+    if (MsgSend(g_worker, req, sizeof *req, rep, sizeof *rep) == -1) return errno;
+    return 0;
+}
+
+int main(void)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    pin_to_cpu(0);
+    set_priority(18);
+    for (int i = 0; i &lt; 50 &amp;&amp; g_worker == -1; i++) { /* give the worker up to 5 s to start */
+        g_worker = name_open(WORKER_NAME, 0);
+        if (g_worker == -1) usleep(100000);
+    }
+    if (g_worker == -1) {
+        perror(&#34;name_open (is the worker running?)&#34;);
+        return 1;
+    }
+    printf(&#34;supervisor: priority 18, CPU 0, period 100 ms\n&#34;);
+
+    uint64_t next = now_ns() + PERIOD_NS;
+    for (uint32_t seq = 1;; seq++) {
+        struct timespec ts = {(time_t)(next / 1000000000u), (long)(next % 1000000000u)};
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &amp;ts, NULL);
+        const uint64_t woke = now_ns();
+
+        request_t req = {.type = MSG_REQUEST, .seq = seq, .sensor = (double)((int)(seq % 20) - 10) / 10.0};
+        reply_t rep = {0};
+        const int err = ask_worker(&amp;req, &amp;rep);
+        const uint64_t took = now_ns() - woke;
+
+        if (err == 0) {
+            printf(&#34;%5u  late %6.1f ms  call %7.1f ms  worker %+.2f\n&#34;, seq, (double)(woke - next) / 1e6,
+                   (double)took / 1e6, rep.command);
+        } else {
+            printf(&#34;%5u  late %6.1f ms  call %7.1f ms  no answer (%s)\n&#34;, seq, (double)(woke - next) / 1e6,
+                   (double)took / 1e6, strerror(err));
+        }
+
+        next += PERIOD_NS;
+        while (next &lt;= now_ns()) next += PERIOD_NS; /* after a stall, skip the periods we lost */
+    }
+}
+</code></pre>
+<p>Build the three programs with the SDP&#39;s compiler, <code>qcc</code>, for QNX on x86_64, and copy them to the guest:</p>
+<pre><code language="language-bash" class="language-bash">source ~/qnx800/qnxsdp-env.sh
+for p in worker supervisor busy; do qcc -Vgcc_ntox86_64 -Wall -Wextra -O2 -o $p $p.c || break; done
+scp worker supervisor busy qnxvm:/tmp/
+</code></pre>
+<p>Now run them. Open a terminal on the guest (call it terminal 1), start the worker in the background and the supervisor in the foreground:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm
+cd /tmp
+./worker &amp;
+./supervisor
+</code></pre>
+<p>You should see something like this, ten lines a second:</p>
+<pre><code>worker: pid 663573, priority 10, CPU 1, channel with priority inheritance (the default)
+supervisor: priority 18, CPU 0, period 100 ms
+    1  late    1.2 ms  call     0.4 ms  worker +0.45
+    2  late    1.2 ms  call     0.4 ms  worker +0.40
+    3  late    1.1 ms  call     0.4 ms  worker +0.35
+</code></pre>
+<p>A delay of about a millisecond is normal: QNX handles timers on its clock tick, which is 1 ms by default. Under software emulation the numbers jump around more.</p>
+<p>Now make the worker hang. In a second terminal (terminal 2), send it <code>SIGUSR1</code> with <code>slay</code>, the QNX tool that signals processes by name:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm slay -s SIGUSR1 worker
+</code></pre>
+<p>Terminal 1 prints <code>worker: hanging on request ...</code> and then nothing at all. The supervisor is stuck inside <code>MsgSend()</code>, waiting for a reply that never comes. A real supervisor would have stopped commanding the machine. Release the worker:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm slay -s SIGUSR2 worker
+</code></pre>
+<p>The worker replies, and the supervisor reports a single call that took several seconds. Stop the supervisor with <strong>ctrl-c</strong>, and stop the worker with <code>slay worker</code>.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="A deadline on every request" duration="5">
+        <p><code>TimerTimeout()</code> arms a kernel timeout for the next blocking call of the calling thread. If the call is still blocked when the time is up, the kernel unblocks it and the call fails with <code>ETIMEDOUT</code>. Here you arm it for the two ways <code>MsgSend()</code> can block: while the request is waiting to be received (SEND-blocked) and while it waits for the reply (REPLY-blocked).</p>
+<p>In <code>supervisor.c</code>, add the deadline after <code>PERIOD_NS</code>:</p>
+<pre><code language="language-c" class="language-c">#define DEADLINE_NS 20000000u /* 20 ms */
+</code></pre>
+<p>and replace <code>ask_worker()</code> with this version:</p>
+<pre><code language="language-c" class="language-c">/* Ask the worker for a command. Returns 0, or why there is no answer. */
+static int ask_worker(const request_t *req, reply_t *rep)
+{
+    uint64_t timeout = DEADLINE_NS;
+    TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, &amp;timeout, NULL);
+    if (MsgSend(g_worker, req, sizeof *req, rep, sizeof *rep) == -1) return errno;
+    return 0;
+}
+</code></pre>
+<p>Every time you copy new binaries, stop the programs on the guest first, because QNX does not let you overwrite a program that is running. Rebuild and copy, from the code directory on your machine:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm slay worker supervisor
+for p in worker supervisor busy; do qcc -Vgcc_ntox86_64 -Wall -Wextra -O2 -o $p $p.c || break; done
+scp worker supervisor busy qnxvm:/tmp/
+</code></pre>
+<p>Run the worker and the supervisor in terminal 1 as before, and hang the worker from terminal 2 with <code>slay -s SIGUSR1 worker</code>. This time the supervisor keeps its rhythm:</p>
+<pre><code>   41  late    1.2 ms  call     0.4 ms  worker -0.40
+   42  late    0.3 ms  call    22.5 ms  no answer (Connection timed out)
+   43  late    5.7 ms  call    21.3 ms  no answer (Connection timed out)
+</code></pre>
+<p>&#34;Connection timed out&#34; is the text of <code>ETIMEDOUT</code>. The first request timed out while the worker held it; the next ones time out while they wait to be received, because the worker no longer calls <code>MsgReceive()</code>. Release the worker with <code>slay -s SIGUSR2 worker</code>, and the answers come back. The deadline is a little over 20 ms because the kernel handles the timeout on the next clock tick.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="A safe fallback in the same period" duration="5">
+        <p>Detecting a late answer is only half of the job. A machine needs a command in every period, so when the worker misses its deadline the supervisor should apply a value it can always trust, right away and in that same period, and go back to the worker as soon as it answers again. In a real machine the safe value would come from a simple controller you have verified; here it is just <code>0.0</code>.</p>
+<p>Add the safe command after <code>DEADLINE_NS</code>:</p>
+<pre><code language="language-c" class="language-c">#define SAFE_COMMAND 0.0
+</code></pre>
+<p>and replace <code>main()</code> with this version, which applies <code>SAFE_COMMAND</code> whenever <code>ask_worker()</code> fails, counts the missed periods, and says when the worker is back:</p>
+<pre><code language="language-c" class="language-c">int main(void)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    pin_to_cpu(0);
+    set_priority(18);
+    for (int i = 0; i &lt; 50 &amp;&amp; g_worker == -1; i++) { /* give the worker up to 5 s to start */
+        g_worker = name_open(WORKER_NAME, 0);
+        if (g_worker == -1) usleep(100000);
+    }
+    if (g_worker == -1) {
+        perror(&#34;name_open (is the worker running?)&#34;);
+        return 1;
+    }
+    printf(&#34;supervisor: priority 18, CPU 0, period 100 ms\n&#34;);
+
+    uint64_t next = now_ns() + PERIOD_NS;
+    unsigned missed = 0;
+    for (uint32_t seq = 1;; seq++) {
+        struct timespec ts = {(time_t)(next / 1000000000u), (long)(next % 1000000000u)};
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &amp;ts, NULL);
+        const uint64_t woke = now_ns();
+
+        request_t req = {.type = MSG_REQUEST, .seq = seq, .sensor = (double)((int)(seq % 20) - 10) / 10.0};
+        reply_t rep = {0};
+        const int err = ask_worker(&amp;req, &amp;rep);
+        const uint64_t took = now_ns() - woke;
+
+        if (err == 0) {
+            if (missed &gt; 0) printf(&#34;       worker is back after %u missed periods\n&#34;, missed);
+            missed = 0;
+            printf(&#34;%5u  late %6.1f ms  call %7.1f ms  worker %+.2f\n&#34;, seq, (double)(woke - next) / 1e6,
+                   (double)took / 1e6, rep.command);
+        } else {
+            missed++;
+            printf(&#34;%5u  late %6.1f ms  call %7.1f ms  SAFE   %+.2f  (%s)\n&#34;, seq, (double)(woke - next) / 1e6,
+                   (double)took / 1e6, SAFE_COMMAND, strerror(err));
+        }
+
+        next += PERIOD_NS;
+        while (next &lt;= now_ns()) next += PERIOD_NS; /* after a stall, skip the periods we lost */
+    }
+}
+</code></pre>
+<p>Stop the programs, rebuild, copy, and run the same experiment. Now every period has a command:</p>
+<pre><code>   43  late    1.2 ms  call     0.4 ms  worker +0.15
+   44  late    2.6 ms  call    21.8 ms  SAFE   +0.00  (Connection timed out)
+   45  late    3.2 ms  call    23.3 ms  SAFE   +0.00  (Connection timed out)
+  ...
+       worker is back after 62 missed periods
+  106  late    0.9 ms  call     0.4 ms  worker +0.20
+</code></pre>
+<p>Under software emulation you may also see an occasional SAFE line while the worker is healthy: the emulated CPU sometimes pauses for longer than the deadline, and the supervisor does exactly what it should. On KVM this does not happen.</p>
+<p>This is the classic pattern of a supervisor, and on many systems this is where the story ends. The next two steps show where it is not enough.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="The priority inheritance trap" duration="8">
+        <p>When a QNX server receives a message, the kernel runs the receiving thread at the priority of the client that sent it. This is usually exactly what you want: a server that does work for an important client should not be delayed by less important work, which is how QNX avoids priority inversion. But it also means that <strong>the worker runs at the supervisor&#39;s priority while it holds the supervisor&#39;s request</strong>. A worker that hangs at that moment keeps spinning at 18, above everything below 18 on its CPU, even after the supervisor&#39;s deadline has expired.</p>
+<p>See it for yourself. In terminal 1, start the worker and the supervisor:</p>
+<pre><code language="language-bash" class="language-bash">./worker &amp;
+./supervisor
+</code></pre>
+<p>In terminal 2, log in to the guest, hang the worker and look at its priority with <code>pidin</code>, the QNX process and thread viewer:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm
+cd /tmp
+slay -s SIGUSR1 worker
+pidin -p worker
+</code></pre>
+<pre><code>     pid tid name                         prio STATE          Blocked
+ 2039810   1 ./worker                      18f RUNNING
+</code></pre>
+<p>The worker was started at 10, and it is running at 18 (the <code>f</code> stands for FIFO scheduling). If the state still reads RECEIVE, the worker has not received the next request yet; run <code>pidin</code> again. Now start a CPU load at priority 15 on the same CPU, which stands for any other work on the machine:</p>
+<pre><code language="language-bash" class="language-bash">./busy -t 3
+</code></pre>
+<p><code>busy</code> prints its first line and then nothing until the worker&#39;s hang ends by itself, 10 s after it started. Only then does it get to run, and it reports that it got nothing while it waited:</p>
+<pre><code>busy: priority 15 on CPU 1 for 3 s
+busy: got   0 % of CPU 1 over the last 9.8 s
+busy: done
+</code></pre>
+<p>The supervisor itself was fine, because it runs on the other CPU and has its deadline. The damage is to everything else: a hung, untrusted process took the supervisor&#39;s priority and used it to starve the rest of its CPU.</p>
+<p>The fix is to tell the kernel that this channel must not lend priorities. A channel created with <code>_NTO_CHF_FIXED_PRIORITY</code> keeps its server at its own priority, whatever the client&#39;s priority is. That is what the worker&#39;s <code>-f</code> option does. Stop the supervisor with <strong>ctrl-c</strong>, restart the worker with the flag and run the experiment again:</p>
+<pre><code language="language-bash" class="language-bash">slay worker
+./worker -f &amp;
+./supervisor
+</code></pre>
+<p>In terminal 2:</p>
+<pre><code language="language-bash" class="language-bash">slay -s SIGUSR1 worker
+pidin -p worker
+./busy -t 3
+</code></pre>
+<p>This time the hung worker stays at <code>10f</code>, and <code>busy</code> gets the CPU, about 100 % every second. Release the worker with <code>slay -s SIGUSR2 worker</code>. From here on, always start the worker with <code>-f</code>.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="When the deadline does not hold" duration="7">
+        <p>The fixed priority creates a new situation, and it is worth a careful look. The worker now runs at 10 even while it serves the supervisor. If anything between 10 and 18 keeps its CPU busy, the worker cannot run, even to answer a request it would answer in microseconds. The supervisor&#39;s deadline should take care of that. It does not.</p>
+<p>In terminal 1, start the worker with <code>-f</code> and the supervisor, and leave the worker healthy. In terminal 2, start the load in the background and look at both programs while it runs:</p>
+<pre><code language="language-bash" class="language-bash">./busy -t 3 &amp;
+sleep 1
+pidin -p supervisor
+pidin -p worker
+</code></pre>
+<pre><code>     pid tid name                         prio STATE          Blocked
+ 2498578   1 ./supervisor                  18f REPLY          2498562
+     pid tid name                         prio STATE          Blocked
+ 2498562   1 ./worker                      10f READY
+</code></pre>
+<p>The supervisor is REPLY-blocked on the worker (the Blocked column shows the worker&#39;s process ID): its request was delivered and it is waiting for the answer. The worker is READY: it has the request and would run if it could, but <code>busy</code> holds CPU 1. In terminal 1 the supervisor stops printing, and when the load ends it reports one call that took about as long as the load ran, with a 20 ms deadline:</p>
+<pre><code>   44  late    1.3 ms  call  2899.8 ms  SAFE   +0.00  (Connection timed out)
+</code></pre>
+<p>The deadline expired after 20 ms, but the kernel only released the supervisor once the worker could run again. We measured where the deadline holds and where it does not. It holds while the request is still queued (the worker busy elsewhere, the supervisor SEND-blocked), and it holds once the worker has run with the request, as in step 4. It does not hold when the request itself woke a worker that was waiting in <code>MsgReceive()</code> and that worker then cannot run. The behavior is consistent with the message copy being finished by the receiving thread itself, which the timeout has to wait for. The QNX 8.0 documentation does not describe this case, so treat it as observed behavior of QNX 8.0, and check it on your own system.</p>
+<p>The lesson is general: <strong>a deadline on a call to an untrusted process is only as good as that process&#39;s ability to run.</strong> Without the fixed priority, the hung worker starves everything else; with it, a busy CPU can hold the supervisor. The next step removes the dependency altogether.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="The fix: never wait on the worker" duration="8">
+        <p>The supervisor&#39;s main loop must never block in a call that depends on the worker. Instead, a <strong>helper thread</strong> makes the <code>MsgSend()</code> on the loop&#39;s behalf, and the loop waits for the helper on a channel of its own, with a deadline. No untrusted thread takes part in that wait, so the deadline holds whatever the worker does. If the helper is still stuck on an earlier request, the loop does not send another one; it applies the safe command and moves on.</p>
+<p>The loop and the helper talk with <strong>pulses</strong>: small, non-blocking messages that <code>MsgSendPulse()</code> queues on a channel and <code>MsgReceivePulse()</code> receives. To wait with a deadline, the loop arms <code>TimerTimeout()</code> with <code>_NTO_TIMEOUT_RECEIVE</code>, the state of a thread waiting in <code>MsgReceive()</code>. <code>TIMER_ABSTIME</code> makes the deadline an absolute time, so a pulse left over from an earlier, abandoned request does not extend it.</p>
+<p>Before you change anything, keep the current binary so that you can compare the two versions:</p>
+<pre><code language="language-bash" class="language-bash">ssh qnxvm cp /tmp/supervisor /tmp/supervisor-step5
+</code></pre>
+<p>In <code>supervisor.c</code>, add this line next to the other includes:</p>
+<pre><code language="language-c" class="language-c">#include &lt;stdatomic.h&gt;
+</code></pre>
+<p>Then add the helper thread and its two private channels just above <code>ask_worker()</code>:</p>
+<pre><code language="language-c" class="language-c">/* The helper thread and the two private channels between it and the loop. */
+static int g_call_chid, g_call_coid; /* loop -&gt; helper: &#34;make the call&#34; */
+static int g_done_chid, g_done_coid; /* helper -&gt; loop: &#34;the call returned&#34; */
+static request_t g_req;
+static reply_t g_rep;
+static int g_err;
+static atomic_int g_busy;
+
+static void *helper(void *arg)
+{
+    (void)arg;
+    set_priority(17);
+    for (;;) {
+        struct _pulse p;
+        if (MsgReceivePulse(g_call_chid, &amp;p, sizeof p, NULL) == -1) continue;
+        uint64_t timeout = DEADLINE_NS;
+        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, &amp;timeout, NULL);
+        g_err = MsgSend(g_worker, &amp;g_req, sizeof g_req, &amp;g_rep, sizeof g_rep) == -1 ? errno : 0;
+        uint32_t seq = g_req.seq;
+        atomic_store(&amp;g_busy, 0);
+        MsgSendPulse(g_done_coid, 18, 1, (int)seq);
+    }
+    return NULL;
+}
+
+static int start_helper(void)
+{
+    g_call_chid = ChannelCreate(_NTO_CHF_PRIVATE);
+    g_done_chid = ChannelCreate(_NTO_CHF_PRIVATE);
+    if (g_call_chid == -1 || g_done_chid == -1) return -1;
+    g_call_coid = ConnectAttach(0, 0, g_call_chid, _NTO_SIDE_CHANNEL, 0);
+    g_done_coid = ConnectAttach(0, 0, g_done_chid, _NTO_SIDE_CHANNEL, 0);
+    if (g_call_coid == -1 || g_done_coid == -1) return -1;
+    pthread_t tid;
+    return pthread_create(&amp;tid, NULL, helper, NULL) == 0 ? 0 : -1;
+}
+</code></pre>
+<p>Replace <code>ask_worker()</code> with this version:</p>
+<pre><code language="language-c" class="language-c">/* Ask the worker for a command. Returns 0, or why there is no answer. */
+static int ask_worker(const request_t *req, reply_t *rep)
+{
+    if (atomic_load(&amp;g_busy)) return EBUSY; /* still stuck on an earlier request */
+    g_req = *req;
+    atomic_store(&amp;g_busy, 1);
+    MsgSendPulse(g_call_coid, 17, 1, 0);
+
+    const uint64_t until = now_ns() + DEADLINE_NS;
+    for (;;) {
+        uint64_t t = until;
+        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE | TIMER_ABSTIME, NULL, &amp;t, NULL);
+        struct _pulse p;
+        if (MsgReceivePulse(g_done_chid, &amp;p, sizeof p, NULL) == -1) return errno;
+        if ((uint32_t)p.value.sival_int != req-&gt;seq) continue; /* a late answer to an older request */
+        if (g_err != 0) return g_err;
+        *rep = g_rep;
+        return 0;
+    }
+}
+</code></pre>
+<p>and in <code>main()</code>, start the helper right after the <code>name_open()</code> check:</p>
+<pre><code language="language-c" class="language-c">    if (start_helper() == -1) {
+        perror(&#34;start_helper&#34;);
+        return 1;
+    }
+</code></pre>
+<p>The helper runs at 17, just below the loop, so it never delays it, and above everything else, so a call goes out at once. Stop the programs, rebuild, copy, and repeat step 7&#39;s experiment with the worker started with <code>-f</code>. The loop now keeps its rhythm through the whole load:</p>
+<pre><code>   11  late    0.9 ms  call    21.0 ms  SAFE   +0.00  (Connection timed out)
+   12  late    0.9 ms  call     0.0 ms  SAFE   +0.00  (Resource busy)
+   13  late    0.9 ms  call     0.0 ms  SAFE   +0.00  (Resource busy)
+  ...
+       worker is back after 30 missed periods
+</code></pre>
+<p>The first period waits out its 20 ms; while the helper is still stuck, the next ones apply the safe command at once (&#34;Resource busy&#34; is the text of <code>EBUSY</code>). Run <code>./supervisor-step5</code> the same way and you get step 7&#39;s multi-second stall again.</p>
+<aside class="special"><p><strong><code>TimerTimeout()</code></strong><strong> is not enough against an untrusted server.</strong> A server can create its channel with <code>_NTO_CHF_UNBLOCK</code>. Then, when a REPLY-blocked client&#39;s deadline expires, the kernel does not release the client: it sends the server a pulse and lets the server decide when to reply. Any process may set this flag, and <code>name_attach()</code> sets it on the channel it creates when you don&#39;t pass one, which is why the worker creates its own. The worker&#39;s <code>-u</code> option uses <code>name_attach()</code>&#39;s channel instead. Try <code>./worker -u</code> with <code>./supervisor-step5</code> and hang it: the supervisor stays blocked for as long as the hang lasts, with a 20 ms deadline. With the new <code>./supervisor</code>, only the helper is stuck and the loop carries on. The same idea applies to every thread that talks to an untrusted process: whatever waits on it must not be something you need, and something above it must be able to kill it.</p>
+</aside>
+<p>When you are done, stop everything with <code>slay worker supervisor</code>.</p>
+
+
+      </google-codelab-step>
+    
+      <google-codelab-step label="Wrap-up" duration="2">
+        <p>You built a supervisor that commands in every period whatever the worker does. You used QNX message passing with <code>name_attach()</code>, <code>MsgSend()</code> and <code>MsgReply()</code>; put kernel deadlines on requests with <code>TimerTimeout()</code>; fell back to a safe command in the same period; kept an untrusted server at its own priority with <code>_NTO_CHF_FIXED_PRIORITY</code>; and made the supervisor&#39;s loop independent of the worker with a helper thread, pulses and a deadline on its own channel.</p>
+<p>These are the mechanisms at the core of <a href="https://github.com/SantiagoNCarlos/canary" target="_blank">Canary</a>, a runtime supervisor for QNX 8.0 that lets a machine update the AI model that controls it while it keeps running. Its supervisor asks an untrusted neural network for a command every 10 ms through caller threads like the helper here, its model processes create their channels with <code>_NTO_CHF_FIXED_PRIORITY</code>, and a verified controller&#39;s command is applied in the same 10 ms whenever the model is late. Its <a href="https://github.com/SantiagoNCarlos/canary/blob/main/docs/ARCHITECTURE.md#deadlines-against-an-untrusted-server" target="_blank">architecture document</a> tells how each of the problems in this codelab showed up there.</p>
+<p>The complete code of every step is in <a href="https://github.com/SantiagoNCarlos/canary/tree/main/codelab/code" target="_blank"><code>codelab/code</code></a>.</p>
+<h2 is-upgraded>Further reading</h2>
+<ul>
+<li><a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html" target="_blank"><code>MsgSend()</code></a>, <a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/t/timertimeout.html" target="_blank"><code>TimerTimeout()</code></a> and <a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html" target="_blank"><code>ChannelCreate()</code></a> in the QNX 8.0 C library reference.</li>
+<li>The <a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ham/topic/hamapi/ham_attach.html" target="_blank">High Availability Manager</a> restarts a process that dies, without a human. A supervisor that has detected a hang can kill the worker and let HAM bring it back; Canary does exactly that.</li>
+<li><a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html" target="_blank"><code>mkqnximage</code></a> has many more options, for example to add users or security policies to the image.</li>
+</ul>
+
+
+      </google-codelab-step>
+    
+  </google-codelab>
+
+  <script src="https://storage.googleapis.com/claat-public/native-shim.js"></script>
+  <script src="https://storage.googleapis.com/claat-public/custom-elements.min.js"></script>
+  <script src="https://storage.googleapis.com/claat-public/prettify.js"></script>
+  <script src="https://storage.googleapis.com/claat-public/codelab-elements.js"></script>
+  <script src="//support.google.com/inapp/api.js"></script>
+
+</body>
+</html>
