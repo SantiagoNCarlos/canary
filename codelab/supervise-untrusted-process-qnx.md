@@ -6,7 +6,7 @@ tags: intermediate
 platforms: QEMU
 published: 2026-12-14
 featured: false
-status: draft
+status: published
 authors: Santiago Carlos
 feedback_link: https://github.com/SantiagoNCarlos/canary/issues
 
@@ -826,8 +826,13 @@ Before you change anything, keep the current binary so that you can compare the 
 ssh qnxvm cp /tmp/supervisor /tmp/supervisor-step5
 ```
 
-In `supervisor.c`, add `#include <stdatomic.h>` next to the other includes. Then add the helper
-thread and its two private channels just above `ask_worker()`:
+In `supervisor.c`, add this line next to the other includes:
+
+```c
+#include <stdatomic.h>
+```
+
+Then add the helper thread and its two private channels just above `ask_worker()`:
 
 ```c
 /* The helper thread and the two private channels between it and the loop. */

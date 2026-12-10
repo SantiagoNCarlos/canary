@@ -39,5 +39,11 @@ claat export -f html -o docs codelab/supervise-untrusted-process-qnx.md
 ```
 
 This writes `docs/supervise-untrusted-process-qnx/`, which GitHub Pages serves from the `docs`
-folder of `main`. To contribute it to `qnx/codelabs`, the markdown goes in
+folder of `main`, at <https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/>.
+Run it again after every change to the codelab, and commit the result. To look at it locally,
+run `python3 -m http.server -d docs` and open
+<http://localhost:8000/supervise-untrusted-process-qnx/>.
+
+claat reads anything in angle brackets inside inline code as an HTML tag and drops it. So a line
+such as `#include <stdatomic.h>` goes in a fenced code block, never in the running text. To contribute it to `qnx/codelabs`, the markdown goes in
 `markdown/supervise-untrusted-process-qnx/` there.
