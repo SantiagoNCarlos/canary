@@ -3,8 +3,9 @@
 Canary lets an untrusted AI controller be replaced while the machine keeps running. The control
 loop runs every 10 ms, and I call each 10 ms control cycle a tick. A new model first runs in
 shadow, where it computes but its output is never applied. If it behaves, it is promoted and put
-on probation, and if it misbehaves on probation it is rolled back to the previous model within the
-same tick. A verified LQR controller, `ctrl_safe`, is computed alongside the AI in every tick and
+on probation, and if it misbehaves on probation it is rolled back to the previous model: in the
+same tick when a per-tick check catches it, or a few ticks later when the digital twin's verdict
+does. A verified LQR controller, `ctrl_safe`, is computed alongside the AI in every tick and
 takes over whenever the AI cannot be trusted. Everything runs as separate QNX 8.0 processes, and
 the demo plant is a simulated inverted pendulum on a cart.
 
