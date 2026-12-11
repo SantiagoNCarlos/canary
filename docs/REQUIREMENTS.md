@@ -53,7 +53,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 | --- | --- | --- | --- | --- | --- |
 | PLT-1 | `common/cartpole.c`: non-linear cart-pole dynamics with RK4, shared by `plant_sim` and the digital twin | P0 | A host test matches the Python model to < 1e-6 over 5 s | Done, [`79afbd7`][PLT-1] | [`test_cartpole.py`](../tests/host/test_cartpole.py) |
 | PLT-2 | `plant_sim`: 10 ms pulse timer, 10 RK4 substeps, zero-order hold, state in shared memory with a seqlock | P0 | With u = 0 and θ0 = 0.05, the pole falls as in Python | Done, [`5ac252c`][PLT-2] | [`check_plant_fall.py`](../tests/target/check_plant_fall.py) |
-| PLT-3 | Stale command: no command for 30 ms means u = 0 and a `STALE` flag | P0 | Killing `actuator_drv` shows `STALE` in the status | Done, [`5ac252c`][PLT-3] | the commit |
+| PLT-3 | Stale command: no command for 30 ms means u = 0 and a `STALE` flag | P0 | Killing `actuator_drv` shows `STALE` in the status | Done, [`5ac252c`][PLT-3] (written with PLT-2) | [checked on the running system](evidence/2026-12-11_plt3_ctl2_act1.md#plt-3-a-stale-command-means-u--0-and-a-stale-flag) |
 | PLT-4 | Kicks: a force of N newtons for 100 ms through `/dev/canary/kick` | P1 | The kick shows in the telemetry | Done, [`7f61c64`][PLT-4] | [dashboard capture](evidence/dashboard/2026-12-02_sup7_counters.png) |
 | PLT-5 | Physical limits: past \|x\| > 2.4 or \|θ\| > π/2 the plant is `CRASHED` and frozen until `reset=1` | P1 | The run without Canary shows `CRASHED`; a reset brings the plant back | Done, [`cbca769`][PLT-5] | [test run](evidence/runs_2026-12-02_audit/test_plt5_reset.txt), [without Canary](evidence/2026-12-02_host2_nocanary.md) |
 
@@ -68,7 +68,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | CTL-1 | `host/train/lqr.py` computes K and P (Riccati) into `params.json` | P0 | The LQR in Python balances from θ0 = 0.3 rad | Done, [`cb30232`][CTL-1] | [`test_lqr.py`](../tests/host/test_lqr.py) |
-| CTL-2 | `ctrl_safe`: server that answers u = −Kx, saturated, at priority 50 | P0 | `plant_sim` with `ctrl_safe` alone balances from θ0 = 0.3 and survives 5 N kicks | Done, [`779619f`][CTL-2] | the commit |
+| CTL-2 | `ctrl_safe`: server that answers u = −Kx, saturated, at priority 50 | P0 | `plant_sim` with `ctrl_safe` alone balances from θ0 = 0.3 and survives 5 N kicks | Done, [`779619f`][CTL-2] | [checked on the running system](evidence/2026-12-11_plt3_ctl2_act1.md#ctl-2-ctrl_safe-alone-balances-from-θ0--03-rad-and-survives-5-n-kicks) |
 
 [CTL-1]: https://github.com/SantiagoNCarlos/canary/commit/cb30232
 [CTL-2]: https://github.com/SantiagoNCarlos/canary/commit/779619f
@@ -162,7 +162,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| ACT-1 | `actuator_drv` in loopback mode: passes the applied force to `plant_sim` | P0 | The whole system runs with no board | Done, [`7b280e8`][ACT-1] | the commit |
+| ACT-1 | `actuator_drv` in loopback mode: passes the applied force to `plant_sim` | P0 | The whole system runs with no board | Done, [`7b280e8`][ACT-1] | [checked on the running system](evidence/2026-12-11_plt3_ctl2_act1.md#act-1-the-whole-system-runs-with-no-board) |
 | ACT-2 | Serial mode of `actuator_drv` towards an STM32 Nucleo | P2 | | Not built | |
 | FW-0 | Choose the Nucleo, the display and the firmware toolchain | P2 | | Not built | |
 | FW-1 | Nucleo firmware: frame parser and hardware watchdog | P2 | | Not built | |
