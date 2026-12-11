@@ -80,8 +80,8 @@ is one untrusted, isolated process that has to earn control.
 
 Canary needs an operating system that can keep a misbehaving process away from the safety path,
 put a hard deadline on every question it asks that process, always run the safety path first,
-and bring a dead process back without a human. In QNX 8.0 each of these is a native mechanism of
-the microkernel rather than a library on top, and that is what lets the safety core stay small
+and bring a dead process back without a human. In QNX 8.0 each of these is native to the OS,
+either in the microkernel or in a standard QNX service such as HAM, rather than a library on top, and that is what lets the safety core stay small
 and the same whatever the model is. Each row below names where the mechanism lives in the code;
 [BUILD.md](docs/BUILD.md#see-each-qnx-feature-at-work) gives a command or test that shows each one
 at work.
@@ -107,7 +107,7 @@ at work.
 | --- | --- | --- |
 | Absolute periodic pulse timer | a 100 Hz cycle without busy waiting, against which the supervisor measures its own lateness so that a late platform is never blamed on a model | `rt_periodic_pulse_timer_abs()` in `target/lib/rt.c` |
 | Channels without `_NTO_CHF_UNBLOCK`, and a watchdog | `TimerTimeout()` cannot release a client from a server that sets this flag and ignores unblock pulses, so a model that does is killed within about a second | `target/supervisor/eval.c`, `hang_killer()` in `target/model_mgr/main.c` |
-| Pulses between threads (`MsgSendPulse`) on private fixed-priority channels | the 10 ms loop wakes its slower evaluation thread without blocking or sharing a lock with it | `eval_start()` in `target/supervisor/eval.c` |
+| Pulses between threads (`MsgSendPulse`) on fixed-priority channels | the 10 ms loop wakes its slower evaluation thread without blocking or sharing a lock with it. That channel is not private, because HAM's death pulses arrive on it too; the caller threads' channels are private | `eval_start()` in `target/supervisor/eval.c`, `ai_call_start()` in `target/supervisor/ai_call.c` |
 | Shared memory (`shm_open`, `mmap`) with a lock-free seqlock | readers never block the 100 Hz writers | `common/canary_shm.h` |
 | Abilities and limits (`procmgr_ability` deny and lock, `setrlimit`) | the model cannot regain root, map physical memory, spawn processes or open files | `target/ctrl_ai/isolate.c` |
 | `ConnectClientInfo()` on every message | trusted servers obey messages from root only, on any image, with or without a policy | `ipc_client_ok()` in `target/lib/ipc.c` |
@@ -163,7 +163,7 @@ them as margins against the deadlines rather than as hardware figures:
 | hung model killed, then restarted by HAM | 9 and 10–11 cycles after the hang |
 | back on the model after a hang | about 1.2 s |
 | black box cost per cycle | 12.5 µs, 0.13 % of the period |
-| cycles lost with a hung, starved model in the full system: before / after the caller-thread fix | 218 / 0 |
+| cycles lost with a hung, starved model in the full system: before (2 s loads) / after (3 s loads) the caller-thread fix | 218 / 0 |
 
 All the tables, the cost of the security policy's open mode, and a comparison between KVM and
 QEMU's software emulation are in [docs/RESULTS.md](docs/RESULTS.md).

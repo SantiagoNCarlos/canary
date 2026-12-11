@@ -81,7 +81,8 @@ for it.
 | inherited (the QNX default) | yes | **298** | 0 | 54 |
 
 In the full system, with the real model, nothing pinned and one load per virtual CPU, the
-original design lost 218 cycles and the current one lost 0 in two runs. The fixed-priority flag
+original design lost 218 cycles with 2 s loads, and the current one lost 0 in two runs with
+longer, 3 s loads. The fixed-priority flag
 is still needed after the fix: without it, a hung model spins at its caller thread's priority of
 54 and takes a whole CPU away from everything below it.
 
