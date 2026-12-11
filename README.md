@@ -161,7 +161,7 @@ them as margins against the deadlines rather than as hardware figures:
 | hung model killed, then restarted by HAM | 9 and 10–11 cycles after the hang |
 | back on the model after a hang | about 1.2 s |
 | black box cost per cycle | 12.5 µs, 0.13 % of the period |
-| cycles lost with a hung, starved model: before / after the caller-thread fix | 402 / 0 |
+| cycles lost with a hung, starved model in the full system: before / after the caller-thread fix | 218 / 0 |
 
 All the tables, the cost of the security policy's open mode, and a comparison between KVM and
 QEMU's software emulation are in [docs/RESULTS.md](docs/RESULTS.md).
