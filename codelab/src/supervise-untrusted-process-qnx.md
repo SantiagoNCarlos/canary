@@ -429,7 +429,7 @@ about as long as the load ran, with a 20 ms deadline:
 ```
 
 The deadline expired after 20 ms, but the kernel only released the supervisor once the worker
-could run again. We measured where the deadline holds and where it does not. It holds while the
+could run again. I measured where the deadline holds and where it does not. It holds while the
 request is still queued (the worker busy elsewhere, the supervisor SEND-blocked), and it holds
 once the worker has run with the request, as in step 4. It does not hold when the request itself
 woke a worker that was waiting in `MsgReceive()` and that worker then cannot run. The behavior

@@ -3,7 +3,7 @@
 [supervise-untrusted-process-qnx.md](supervise-untrusted-process-qnx.md) is a one-hour codelab, in
 the format of the [QNX Codelabs](https://qnx.github.io/codelabs/). The reader builds a small
 supervisor that asks an untrusted worker process for a command every 100 ms and applies a safe
-command when the answer is late. Then they reproduce, on their own QEMU, the two problems we found
+command when the answer is late. Then they reproduce, on their own QEMU, the two problems I found
 while building Canary: the priority inheritance trap and a `TimerTimeout()` deadline that does not
 hold against a worker that cannot run. Finally, they fix both the way Canary does. The code has
 nothing from Canary and runs on a plain QNX 8.0 image built with `mkqnximage`.
@@ -25,7 +25,7 @@ built and tested. After changing the code or the text, run `codelab/build.py`.
 
 The codelab was followed from scratch, using only its text, on a QNX 8.0 image built with
 `mkqnximage`. The files were taken from the code blocks and changed with the edits each step
-describes, and at each step we checked that the outputs matched the text. This was done twice:
+describes, and at each step the outputs were checked against the text. This was done twice:
 under QEMU with KVM on a Linux PC, and under QEMU's software emulation inside an x86_64 Linux VM
 on a Mac with Apple silicon. At the end of step 8, the edited `supervisor.c` matches
 `code/supervisor.c` line for line.
