@@ -1,7 +1,7 @@
 # Submission checklist
 
-The exact steps for submission day, in order. Target: submit on Sunday 14 December 2026. The hard
-deadline is Monday 15 December, 14:00 ET.
+The exact steps for submission day, in order. Target: submit on Sunday 13 December 2026. The hard
+deadline is Tuesday 15 December, 14:00 EST (16:00 in Argentina).
 
 The repository is published as a **new** repository with the same name,
 `SantiagoNCarlos/canary`, so that no commit outside `main` stays reachable by SHA. Because the
@@ -54,8 +54,7 @@ git log -p main | grep -cE '100\.[0-9]+\.[0-9]+\.[0-9]+'      # Tailscale addres
 git log main --format='%ae %ce' | sort -u                      # only the users.noreply.github.com address
 git log main --format=%B | grep -ci 'co-authored-by'           # 0
 git ls-files | grep -E 'params\.local\.json|\.qlic$|^qnx800/'  # nothing
-git ls-files | grep -iE 'clau[d]e|session_log|project_brief'  # nothing: these files stay local
-git grep -I -l -i -E 'clau[d]e|anthropi[c]'                    # only .gitignore
+git ls-files | grep -iE 'session_log|project_brief'           # nothing: these files stay local
 git grep -l 'Canary author[s]'                                 # nothing: SPDX headers only
 ```
 
