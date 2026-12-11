@@ -1,0 +1,9 @@
+== 2026-12-11 19:52:31 regression verif2d on qnx-kvm (f876bb3)
+deploy verified: 55 files on qnx-kvm:/data/canary match the local build (SHA-256)
+-- 1. smoke: one run of every test
+sup56_batch.sh x1: 1/1 PASS
+rec_demo_batch.sh x1: 1/1 PASS
+PASS test_review (14 checks)
+PASS test_kick (19 checks)
+FAIL test_iso1 (51 passed, 3 failed, exit 1): FAIL: HAM restarted v2 (93810720 -> ) FAIL: the restarted instance is unprivileged too FAIL: the restarted instance is sealed too (NOFILE 3) 
+REGRESSION STOPPED: test_iso1 failed

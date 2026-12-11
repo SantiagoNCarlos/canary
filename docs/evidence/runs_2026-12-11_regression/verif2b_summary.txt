@@ -1,0 +1,9 @@
+== 2026-12-11 19:26:54 regression verif2b on qnx-kvm (aca2c2d)
+deploy verified: 55 files on qnx-kvm:/data/canary match the local build (SHA-256)
+-- 1. smoke: one run of every test
+sup56_batch.sh x1: 1/1 PASS
+rec_demo_batch.sh x1: 1/1 PASS
+PASS test_review (14 checks)
+PASS test_kick (19 checks)
+FAIL test_iso1 (52 passed, 2 failed, exit 1): FAIL: model_mgr (root) raised the new 1001 instance from 15 to 20 with SchedSet FAIL: a hung instance serving a prio-25 request stays at 20 (_NTO_CHF_FIXED_PRIORITY, no inheritance) 
+REGRESSION STOPPED: test_iso1 failed

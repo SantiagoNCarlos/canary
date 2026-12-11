@@ -608,8 +608,10 @@ is verifiable, and it is anchored off the target.
 CPU that runs a model for a few milliseconds while the supervisor's CPU keeps running. The
 supervisor wakes on time and its deadline fires on time, so it cannot tell this pause from a model
 that is too slow, and it blames V1. On TCG I measured up to 6.5 ms inside `ctrl_ai` for an
-inference that takes microseconds, and 16 of 20 test runs passed. On KVM it has not happened: 20
-of 20 runs passed, with no false blame. The failure is conservative, since the worst outcome is a
+inference that takes microseconds, and 16 of 20 test runs passed. On KVM it is rare but not
+zero. In the regression of 2026-12-11 it happened once in 32 runs of the lifecycle test: a new
+shadow was rejected by V1 at its third check. The next batch passed 20 of 20, with no false blame
+([record](evidence/2026-12-11_regression_verif2.md)). The failure is conservative, since the worst outcome is a
 needless rollback or rejection and `ctrl_safe` commands that tick. To diagnose it, each `ctrl_ai`
 reply carries its internal service time, and the first reply after a blamed V1 logs how long the
 late request took inside the model.

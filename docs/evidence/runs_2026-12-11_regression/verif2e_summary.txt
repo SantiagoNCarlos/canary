@@ -1,0 +1,21 @@
+== 2026-12-11 19:59:52 regression verif2e on qnx-kvm (6db5d41)
+deploy verified: 55 files on qnx-kvm:/data/canary match the local build (SHA-256)
+-- 1. smoke: one run of every test
+sup56_batch.sh x1: 1/1 PASS
+rec_demo_batch.sh x1: 1/1 PASS
+PASS test_review (14 checks)
+PASS test_kick (19 checks)
+PASS test_iso1 (55 checks)
+PASS test_ham1 (10 checks)
+PASS test_sup8_ham2 (14 checks)
+PASS test_ham3_sup (18 checks)
+PASS test_mm3 (13 checks)
+PASS test_bb (12 checks)
+(test_tmo_starved deferred to section 3, NONBLOCK)
+PASS rec_nocanary (1 checks)
+-- 2. batches
+sup56_batch.sh x20: 20/20 PASS
+rec_demo_batch.sh x10: 10/10 PASS
+-- 3. non-blocking (NONBLOCK): recorded, do not stop the regression
+PASS test_tmo_starved (1 checks)
+REGRESSION PASS (20:42:09); non-blocking: test_tmo_starved

@@ -1,0 +1,15 @@
+== 2026-12-11 16:57:09 regression verif2 on qnx-kvm (06e7352)
+deploy verified: 55 files on qnx-kvm:/data/canary match the local build (SHA-256)
+-- 1. smoke: one run of every test
+sup56_batch.sh x1: 1/1 PASS
+rec_demo_batch.sh x1: 1/1 PASS
+PASS test_review (14 checks)
+PASS test_kick (19 checks)
+PASS test_iso1 (54 checks)
+PASS test_ham1 (10 checks)
+PASS test_sup8_ham2 (14 checks)
+PASS test_ham3_sup (18 checks)
+PASS test_mm3 (13 checks)
+PASS test_bb (12 checks)
+FAIL test_tmo_starved (0 passed, 1 failed, exit 0): FAIL 
+REGRESSION STOPPED: test_tmo_starved failed

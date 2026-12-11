@@ -1,0 +1,10 @@
+run 1: PASS v4 rollback [(2863, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=4 datagrams 1874
+run 2: PASS v4 rollback [(2863, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1873
+run 3: PASS v4 rollback [(2863, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1875
+run 4: PASS v4 rollback [(2863, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1845
+run 5: PASS v4 rollback [(2867, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=2 datagrams 1877
+run 6: PASS v4 rollback [(2868, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1875
+run 7: PASS v4 rollback [(2858, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=2 datagrams 1871
+run 8: PASS v4 rollback [(2860, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=3 datagrams 1874
+run 9: PASS v4 rollback [(2863, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=1 datagrams 1874
+run 10: PASS v4 rollback [(2863, 'v4', 'c', '-')] guilty a/b/c=('0', '0', '1') dashboard events 9/9 sent; v1_blamed=0 pf=3 datagrams 1847

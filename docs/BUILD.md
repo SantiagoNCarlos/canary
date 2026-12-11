@@ -177,7 +177,9 @@ but the timing does not: TCG sometimes stalls a virtual CPU and makes a good mod
 `make test` runs the host unit tests: the cart-pole dynamics, the supervisor's rules, CRC,
 SHA-256 and the model file format. The tests below run on the target, each with
 `ssh qnx-kvm sh /data/canary/scripts/<name>`. `scripts/regression.sh <label>` runs all of them:
-first one smoke run of each, then the batches, stopping at the first failure.
+first one smoke run of each, then the batches, stopping at the first failure. With
+`NONBLOCK="<tests>"`, the tests listed run last instead, and their result is recorded without
+stopping the regression (for a failure that the previous release has too).
 
 | Test | What it checks |
 | --- | --- |

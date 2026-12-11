@@ -1,0 +1,31 @@
+plant: tick=10808 x=-0.0002 xd=+0.0002 theta=-0.0000 thd=+0.0000 u_cmd=-0.000 u_kick=+0.00 flags=OK cmds=10798 stale_ticks=11 last_kick=+16.00@9893
+supervisor: tick=10798 mode=SAFE active=- (-) standby=- u_safe=-0.000 u_ai=+nan u_applied=-0.000
+supervisor: period_us mean=10000.0 min=1110.2 max=18867.2 overruns=2 loop_max_us=1346.4
+supervisor: rtt_max_us safe=384.5 ai=1048.0 act=662.9 misses safe=0 ai=0 act=0 ai_fallback_ticks=105 switch_tick=9892 stale_state=0
+supervisor: ai_caller_busy=0 (ticks the active AI had not returned an earlier request: V1, no send)
+supervisor: rtt_us p50/p99/max safe=60/170/384 ai=40/180/1048 act=60/260/663
+supervisor: switch detection->u_safe applied: 1 measured, last 116 us (0 ticks), max 116 us (0 ticks); tick start->u_safe applied last 300 us max 300 us
+supervisor: V(x)=0.000 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=0 V2=0 V3=0 V4=5 last_viol=0x18 switch_reason=0x18 recover_tick=9392 switches=1
+supervisor: authority outside_E_ticks=316 authority_switches=1 excursions=4 guilty a=0 b=0 c=1 promotions=1 rollbacks=1
+supervisor: platform_faults=2 (profile kvm > 2699 us: late wake 2, late deadline 0) wake_late max=8926.6us hist[<0.25ms 7240 <0.5 3444 <1 16 <2 96 <5 0 >=5 2]
+blackbox: 87255 records written, append cost max 209.7 us mean 13.0 us (0.13 % of the period), eval events dropped 0
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 510 <0.25 93 <0.5 0 <1 0 <2 1 <3 0 timeout 0]
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.4 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=4 active[ng=0 g=1 inc=0 ?=0] shadow[ng=0 g=1 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v4 GUILTY V(x0)=335.9 +4 ticks
+events (oldest first):
+  t=   12.12s tick 1212    REJECT    v3   rollouts (-, 0.000)
+  t=   12.26s tick 1226    SHADOW    v4   evaluation starts
+  t=   15.36s tick 1536    EXCURSION      x left E (V=313.1), rule (c) job
+  t=   15.41s tick 1541    VERDICT   v4   rule (c): GUILTY (V(x0)=313.1)
+  t=   15.41s tick 1541    REJECT    v4   c (-, 313.057)
+  t=   19.95s tick 1995    SHADOW    v2   evaluation starts
+  t=   19.98s tick 1998    REJECT    v2   a (V1, nan)
+  t=   24.04s tick 2404    EXCURSION      x left E (V=313.1), rule (c) job
+  t=   51.41s tick 5141    EXCURSION      x left E (V=316.8), rule (c) job
+  t=   82.92s tick 8292    SHADOW    v4   evaluation starts
+  t=   92.93s tick 9293    PROMOTE   v4   probation starts
+  t=   93.92s tick 9392    RECOVER   v4   back to the AI (V=0.0)
+  t=   98.92s tick 9892    EXCURSION      x left E (V=335.9), rule (c) job
+  t=   98.92s tick 9892    SAFE      v4   V4+OUTSIDE, not blamed (V=335.9)
+  t=   98.96s tick 9896    VERDICT   v4   rule (c): GUILTY (V(x0)=335.9)
+  t=   98.97s tick 9897    ROLLBACK  v4   c (-)

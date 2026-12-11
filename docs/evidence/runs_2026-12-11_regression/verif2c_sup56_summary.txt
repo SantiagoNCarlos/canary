@@ -1,0 +1,7 @@
+run 1: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=1 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3361
+run 2: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=4 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3358
+run 3: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=5 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3364
+run 4: 17/17 PASS v4_rule=c(-) v1_blamed=0 pf=2 ai>=1ms=0 ai>=2ms=0 timeouts=0 replies=3367
+run 5: 9/17 FAIL v4_rule=c(-) v1_blamed=0 pf=2 ai>=1ms=1 ai>=2ms=0 timeouts=0 replies=604 FAIL: kick during the v2 shadow: rule (c) NOT_GUILTY; v2 promoted after its shadow window (PROBATION); v2 commands on probation after the recovery hysteresis; v2 passed probation (STABLE); v2 commands (AI); v4 promoted, v2 in hot standby; v2 is the active model again; v2 back in command after the recovery hysteresis
+BATCH STOPPED after run 5
+TOTAL 5 runs: 4 PASS; v1_blamed 0; platform faults 14; AI replies >= 1 ms 1 (1 per 10k), >= 2 ms 0 (0 per 10k), timeouts 0

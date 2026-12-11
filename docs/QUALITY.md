@@ -79,9 +79,16 @@ SHA-256 and the model file format. On the target, 16 test scripts (`target/scrip
 Not every requirement has a test of its own: [REQUIREMENTS.md](REQUIREMENTS.md) links each one to its
 evidence, a test, a recorded run or the code. `scripts/regression.sh` runs the whole target regression: one smoke
 run of every test first, then the batches, and it stops at the first failure so that I
-investigate instead of piling up failed runs. In the latest regression on KVM every single test
-passed, the full lifecycle test passed 20 times out of 20, and the recorded demo passed 10 out of
-10.
+investigate instead of piling up failed runs. In the latest regression on KVM
+([2026-12-11](evidence/2026-12-11_regression_verif2.md)) every single test passed, the full
+lifecycle test passed 20 times out of 20, and the recorded demo passed 10 out of 10. It was the
+fifth attempt:
+
+- The first stopped on `test_tmo_starved`, which also fails now and then on the code before
+  the round. That test now runs last and does not stop the regression; it passed.
+- Two stopped on a test's own `pidin` lookup, which the tests now retry.
+- One stopped on a model falsely blamed for a late reply, the known limit of a paused virtual CPU
+  ([ARCHITECTURE.md](ARCHITECTURE.md#known-limits)).
 
 `make deploy` first stops everything on the target and checks with `pidin` that nothing is left.
 After copying, it checks the SHA-256 of every file it copied. The test batches refuse to start

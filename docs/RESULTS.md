@@ -24,8 +24,9 @@ but it cannot recover from a hard push. I gave it the same 16 N, 100 ms push in 
 | v4 drives the actuator directly (`rec_nocanary.sh`) | 5 | the pendulum falls in **5 of 5** runs, 1.32–1.37 s after the push |
 | v4 on probation under Canary (`rec_demo.sh`), latest full regression | 10 | v4 rolled back in **10 of 10** runs, the pendulum never falls, and the good model is never blamed |
 
-Across the latest regression, 32 runs caught v4 on probation, and the pendulum fell in none of
-them. The digital-twin verdict caught it in 28 runs and the one-step check in 4. Which of the two
+Across the [latest regression](evidence/2026-12-11_regression_verif2.md), 32 runs caught v4 on
+probation, and the pendulum fell in none of them. The digital-twin verdict caught it in 31 runs and
+the one-step check in 1. Which of the two
 fires first depends on where the push lands inside the 10 ms cycle;
 [ARCHITECTURE.md](ARCHITECTURE.md#the-checks-authority-and-blame) explains why both are correct.
 
