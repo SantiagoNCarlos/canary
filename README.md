@@ -64,15 +64,15 @@ doesn't return an error page: it drops the pendulum.
 
 ## Why it matters
 
-Robots, cobots, infusion pumps and surgical assistants are starting to run learned controllers,
-and the models behind them keep improving. Certifying such a machine once is no longer the hard
-part; the hard part is to keep improving its AI without redoing the safety case every time the
-model changes. In their webinar
+Robots, cobots and medical devices are starting to run learned controllers, and the models
+behind them keep improving. Certifying such a machine once is no longer the hard part; the hard
+part is to keep improving its AI without redoing the safety case every time the model changes.
+QNX and Intel describe the answer, in
 [Building Safer Intelligent Robots](https://www.automate.org/ai/webinars/building-safer-intelligent-robots-with-qnx-and-intel),
-QNX and Intel frame the answer as isolating AI, control and safety from each other, so that the
-AI can be updated with minimal impact on the rest. Canary puts that separation into practice: the
-supervisor, the verified controller, the actuator path and the black box never change when the
-model does, and each model is one untrusted, isolated process that has to earn control.
+as isolating AI, control and safety from each other, so that the AI can be updated with minimal
+impact on the rest. Canary puts that separation into practice: the supervisor, the verified
+controller, the actuator path and the black box never change when the model does, and each model
+is one untrusted, isolated process that has to earn control.
 
 ## Why QNX
 
