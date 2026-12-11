@@ -60,9 +60,10 @@ platform faults, so the verified controller commands them and no model is blamed
 path is a secure-mode image with a complete compiled policy, which I did not build.
 
 When the supervisor switches to the verified controller, it also measures how long the switch
-took, up to the actuator's acknowledgment of the safe command. In the recorded demo the switch
-took 209 µs from detection to the safe command being applied, 593 µs from the start of the cycle,
-and 0 cycles. The dashboard shows these counters live.
+took, up to the actuator's acknowledgment of the safe command. In the demo recorded on 2026-12-11
+the switch took 117 µs from detection to the safe command being applied, 240 µs from the start of
+the cycle, and 0 cycles ([status](evidence/2026-12-11_demo_kvm.status.txt)). The dashboard shows
+these counters live.
 
 ## The priority-inheritance trap and the deadline fix
 
@@ -97,6 +98,11 @@ I reduced the deadline problem to a small program with no Canary code,
 | the server already ran with the request, then the loads start | 3.13–4.07 ms, `ETIMEDOUT` |
 | **the request wakes a fixed-priority server that the loads keep off the CPU** | **1,497 ms**, `ETIMEDOUT` only when the loads end |
 | the same, without `_NTO_CHF_FIXED_PRIORITY` | 14.5–16.1 µs, success |
+
+Fixed priority is how the loads got between the two threads here, not the cause. The condition is
+a request that wakes a server thread that then cannot run. In the priority-inheritance experiment
+above, the supervisor's 2 ms deadline on `ctrl_safe` did not fire either: its message had woken
+`ctrl_safe`'s thread at an inherited 55, on a CPU the hung model held at 55.
 
 ## KVM against TCG
 

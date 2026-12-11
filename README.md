@@ -90,14 +90,14 @@ at work.
 | --- | --- | --- |
 | Microkernel process isolation | each model version is its own process, so a crash or a bug cannot touch the supervisor's memory, and a new model is one more process, not a rebuild | `target/ctrl_ai/`, `spawn_instance()` in `target/model_mgr/main.c` |
 | `SCHED_FIFO` priorities and the unprivileged priority ceiling (`procnto -P 21`) | the safety path always preempts the AI, and an unprivileged model cannot raise itself above priority 20 | `target/lib/rt.c`, `image/local/` |
-| Synchronous message passing (`MsgSend`, `MsgReceive`, `MsgReply`, `name_attach`) | one bounded request and reply per cycle between the supervisor, the controllers and the actuator | `target/lib/ipc.c` |
+| Synchronous message passing (`MsgSend`, `MsgReceive`, `MsgReply`, `name_attach`) | one bounded request and reply per cycle between the supervisor, the controllers and the actuator | `target/lib/ipc.c` (`name_attach`, the send), and the `MsgReceive` loop in each server's `main.c` |
 | `TimerTimeout()` on every send | a slow or hung model is caught in the same cycle | `ipc_send_deadline()` in `target/lib/ipc.c` |
-| `_NTO_CHF_FIXED_PRIORITY` | a hung model stays at its own low priority instead of inheriting the supervisor's | `ipc_server_attach()` in `target/lib/ipc.c` |
+| `_NTO_CHF_FIXED_PRIORITY` | a hung model stays at its own low priority instead of inheriting the supervisor's, and `/dev/canary` is served at `model_mgr`'s own 30, above the models, whoever writes to it | `ipc_server_attach()` in `target/lib/ipc.c`, `main()` in `target/model_mgr/main.c` |
 | Caller threads, pulses and a receive deadline on the loop's own channel | the 10 ms loop never blocks on an untrusted process | `target/supervisor/ai_call.c` |
 | Resource manager (`resmgr_attach`, `iofunc_*`) | the whole model lifecycle from a shell, under `/dev/canary` | `target/model_mgr/main.c` |
 | `posix_spawn()` with credentials, scheduling and a security type | each model starts unprivileged, at its priority and in its security type; it never runs as root | `spawn_instance()` in `target/model_mgr/main.c` |
 | Security policies (secpol) | a model may connect only to the system logger and the disk driver; the kernel refuses and logs a connection to the actuator | `image/secpol/canary.pol` |
-| High Availability Manager, attached from outside by pid | a crashed or hung model comes back in about a second, and the model never holds a HAM connection | `target/model_mgr/ham_ext.c` |
+| High Availability Manager, attached by pid | a crashed or hung model comes back in about a second, and the model never holds a HAM connection; a killed supervisor is restarted at once, with the verified controller in command | `target/model_mgr/ham_ext.c`, `ham_watch_self()` in `target/supervisor/ham_notify.c` |
 | Kernel event trace (`tracelogger`) and the System Profiler | shows a hung model's request timing out and the safe command reaching the actuator in the same cycle | `target/scripts/trace_hang.sh` |
 
 <details>
@@ -129,13 +129,16 @@ for the 3 s of the hang, not just for a few missed deadlines. Creating the model
 `_NTO_CHF_FIXED_PRIORITY` keeps the model at its own priority of 20
 ([evidence](docs/evidence/2026-12-02_qnx3_priority_inheritance.md)).
 
-**A `TimerTimeout()` deadline does not hold against a fixed-priority server that cannot run.**
+**A `TimerTimeout()` deadline does not hold against a server thread that cannot run.**
 The fix above exposed a second problem, which I reproduced in a small program with no Canary
 code (`target/tools/tmo_minimal.c`). The deadline holds while the request is still queued, and
 it holds once the server thread has run. It does not hold when the request itself wakes a
-RECEIVE-blocked, fixed-priority server thread that something of intermediate priority keeps off
-the CPU: the client then stays blocked past its deadline for as long as the starvation lasts,
-1.5 s in the test program and 2.2 s with Canary's real model. I did not find this case in the
+RECEIVE-blocked server thread that cannot get the CPU: the client then stays blocked past its
+deadline for as long as that lasts. With the model at a fixed 20, anything of intermediate
+priority can do it: 1.5 s in the test program and 2.2 s with Canary's real model. It is not
+specific to fixed priority: in the first finding the supervisor's 2 ms deadline on the verified
+controller did not fire either, because its message had woken the controller's thread, at an
+inherited 55, on a CPU the hung model held at 55. I did not find this case in the
 QNX 8.0 documentation, whose `TimerTimeout()` page only names servers that use
 `_NTO_CHF_UNBLOCK`. The fix was a design change: the 10 ms loop never sends to a model. A caller
 thread sends for it, and the loop waits on its own channel with a receive deadline that no
@@ -159,7 +162,7 @@ them as margins against the deadlines rather than as hardware figures:
 | --- | --- |
 | supervisor → model round trip at rest, p50 / p99 (deadline 3 ms) | 34 / 207 µs |
 | hung model: cycles until the verified controller commands | 0, the same cycle, in 10 of 10 hangs |
-| switch in the demo: from detection to the safe command applied | 209 µs |
+| switch in the recorded demo: from detection to the safe command applied | 117 µs, the same cycle |
 | hung model killed, then restarted by HAM | 9 and 10–11 cycles after the hang |
 | back on the model after a hang | about 1.2 s |
 | black box cost per cycle | 12.5 µs, 0.13 % of the period |

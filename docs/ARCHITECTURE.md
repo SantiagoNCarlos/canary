@@ -38,7 +38,7 @@ mechanism:
 | A model must not be able to corrupt or stall the safety path | **Microkernel**: every driver, server and model is a separate process with its own address space, so a model is just one more process | one `ctrl_ai` process per model version |
 | A request to a model must have a deadline, every tick | **Synchronous message passing** with a kernel timeout on the blocking call (`MsgSend` and `TimerTimeout`) | the supervisor's calls to `ctrl_safe`, the models and the actuator |
 | The safety path must always run first | **Fixed-priority preemptive scheduling** (`SCHED_FIFO`), with per-channel control over priority inheritance and a priority ceiling for unprivileged processes | the priority map below |
-| A crashed or hung model must come back without a human | **High Availability Manager** (HAM): death conditions, restart actions and notify pulses | `model_mgr` and `ham` |
+| A crashed or hung model, or a dead supervisor, must come back without a human | **High Availability Manager** (HAM): death conditions, restart actions and notify pulses | `model_mgr`, the supervisor and `ham` |
 | Operators and scripts need a simple control surface | **Resource managers**: a process serves a path, and `cat` and `echo` become the API | `/dev/canary/*` |
 
 Security policies (secpol) and abilities add a sixth: the model may connect only to the services
@@ -57,7 +57,7 @@ it needs, and it cannot regain privileges.
                                        ▲
      shell: echo ... > /dev/canary/*   │ lifecycle commands (deploy, rollback)
                   model_mgr (30) ──────┘   spawns ctrl_ai instances; serves /dev/canary
-                  ham (QNX High Availability Manager): restarts a ctrl_ai that dies (watched by pid)
+                  ham (QNX High Availability Manager): restarts a ctrl_ai or the supervisor that dies (watched by pid)
                   blackbox (40): saves the supervisor's hash-chained ring to /data
 ```
 
@@ -69,13 +69,13 @@ All Canary processes use `SCHED_FIFO`, where a higher number runs first. The val
 
 | Priority | Thread | Why there |
 | --- | --- | --- |
-| 60 | `plant_sim` | It stands in for the physical world, and physics does not wait for software, so nothing in the system may delay it. On real hardware this process would not exist; the actuator and the sensors would. |
-| 58 | `actuator_drv` | The last step of every tick. Once the supervisor has decided, the command must reach the plant even if the supervisor's next tick is already due. |
+| 60 | `plant_sim` | It stands in for the physical world, and physics does not wait for software, so nothing in the system may delay it: its physics step runs on a timer pulse at 60. A command from the actuator is served at the sender's priority (55, inherited). On real hardware this process would not exist; the actuator and the sensors would. |
+| 58 | `actuator_drv` | Its base priority, above the loop. It only works when the supervisor sends it a command, and its channel keeps QNX's default priority inheritance, so it serves that command, and forwards it to the plant, at the supervisor's 55; `pidin` shows it at 55. What makes the command reach the plant is that the supervisor waits for it, blocked on the send, so nothing at or below 55 can come in between. |
 | 55 | supervisor, main thread | The decision module. It must run every 10 ms, above every controller it judges. |
 | 54 | supervisor, AI caller threads (one per model slot) | They make the `MsgSend` to the models on the loop's behalf (see [deadlines](#deadlines-against-an-untrusted-server)). They sit just below the loop, so they never delay it, and above everything else, so a call goes out at once. |
 | 50 | `ctrl_safe` | The verified LQR. Its answer is needed in every tick, so it must preempt anything that is not on the decision path. Its channel keeps QNX's default priority inheritance, so it serves the supervisor at 55. |
 | 40 | `blackbox` | Saves windows of the ring to disk. It sits above the models and `model_mgr` so that a crash-looping model cannot postpone the dump of its own crash, and below the control path because a file write must never delay a tick. |
-| 30 | `model_mgr` and its hang killer | Lifecycle work: spawning, HAM and `/dev/canary`. It sits above the models, so a busy model never delays a kill or a rollback, and below everything on the control path. |
+| 30 | `model_mgr` and its hang killer | Lifecycle work: spawning, HAM and `/dev/canary`. It sits above the models, so a busy model never delays a kill or a rollback, and below everything on the control path. The `/dev/canary` channel is created with `_NTO_CHF_FIXED_PRIORITY`, so a request written from a shell at 10 is still served at 30. |
 | 25 | supervisor, eval thread | Slow work: shadow checks, digital-twin rollouts, the twin verdicts and reconnections. It runs below the control path, so twin work can never cost a tick, and above the models, so a model cannot starve its own evaluation. |
 | 20 | `ctrl_ai` (every model) | Untrusted, and below everything on the control path. Its channel is created with `_NTO_CHF_FIXED_PRIORITY`, so it stays at 20 even while it serves a request from 54 or 55. The image's priority ceiling (`procnto -P 21`) makes 20 the highest priority any unprivileged process may take. |
 | 15 | `ctrl_ai` while loading | A newly deployed model loads and warms up below the active model, and is raised to 20 when its shadow phase starts. |
@@ -284,7 +284,10 @@ a trap. If the model hangs while serving the supervisor at 55, it keeps spinning
 same CPU, `ctrl_safe` then receives the supervisor's next request and also inherits 55, but the
 model got there first and FIFO scheduling does not preempt at equal priority, so `ctrl_safe` never
 runs. The supervisor stays blocked for the whole hang. I measured 3 s, about 300 ticks without a
-command to the plant: the whole control loop lost, not a few missed deadlines.
+command to the plant: the whole control loop lost, not a few missed deadlines. Its 2 ms deadline
+on `ctrl_safe` did not fire either. The message had already woken `ctrl_safe`'s thread, which
+then could not run, and that is the case in which a `TimerTimeout()` does not release the client
+(finding 2 below).
 
 The fix (QNX-3) is that `ctrl_ai` creates its channel with `_NTO_CHF_FIXED_PRIORITY`
 (`ipc_server_attach()` in `target/lib/ipc.c`), so it always runs at its own 20. `ctrl_safe`
@@ -303,8 +306,10 @@ the supervisor went 4 s without a tick, and in the real configuration with two l
 `target/tools/tmo_minimal.c` reproduces this with no Canary code and shows where the deadline
 holds and where it does not. It holds while the request is still queued (SEND-blocked), and it
 holds once the server thread has run with the message. It does not hold when the message itself
-woke a RECEIVE-blocked, fixed-priority server thread that cannot run; in that case the client
-stays blocked for as long as the starvation lasts.
+woke a RECEIVE-blocked server thread that cannot run; in that case the client stays blocked for
+as long as the starvation lasts. Fixed priority is not the cause: it is how a load between 21 and
+54 can keep the model's thread off the CPU. With an inheriting server, the same happened to
+`ctrl_safe` in finding 1.
 
 The behavior is consistent with the receive, meaning the copy of the message, being completed by
 the receiving thread itself, which the timeout then has to wait for. The QNX 8.0 documentation
@@ -567,7 +572,7 @@ root-only (`/canary_bb`, mode 0600), and so are the dumps (0600, in a 0700 direc
 
 | Event | Ring in shared memory (last ~11 min) | Dumps in `/data/canary/bb` | External anchors |
 | --- | --- | --- | --- |
-| supervisor crash or `kill -9` | survives; `blackbox` dumps the last 15 s at once, and a restarted supervisor continues the same chain | survive | keep flowing from `blackbox` |
+| supervisor crash or `kill -9` | survives; HAM restarts the supervisor at once, its first record (`START`, marked as a restart) makes `blackbox` dump the last 15 s, and it continues the same chain | survive | keep flowing from `blackbox` |
 | `blackbox` crash | survives; a restarted `blackbox` reads it again | survive | stop until it restarts |
 | QNX reboot (QEMU restart) | lost, since it is RAM | survive: `/data` is a qnx6 partition, and `boot-kvm.sh` replaces the disk only when a new image is built | the host keeps everything already received |
 | image rebuild | lost | lost: the new disk replaces the old one | the host keeps everything already received |
@@ -590,7 +595,9 @@ not the loop.
 outside does not make a good model guilty, and a model that could not have handled the push is
 rolled back.
 
-**Availability is the job of `model_mgr` and HAM, in about a second.**
+**Availability is the job of `model_mgr` and HAM, in about a second.** HAM also restarts the
+supervisor itself if it dies, with the verified controller in command
+([known limits](#known-limits)).
 
 **Accountability is the black box's job.** Every tick and every decision is recorded, the chain
 is verifiable, and it is anchored off the target.
@@ -622,6 +629,32 @@ hardware, the `hw` platform profile (200 µs) still has to be validated with
 built in secure mode with a complete policy (ISO-4). Running one full lifecycle before
 the demo (`rec_demo.sh --warmup`) was measured and does not help: 4 late ticks with it against 5
 without it, over three recordings each.
+
+**A supervisor failure.** The supervisor attaches its own pid to HAM, as entity
+`canary_supervisor`, with a restart action (`ham_watch_self()` in `target/supervisor/ham_notify.c`). When it dies by a signal
+(`kill -9`, a crash), HAM starts `supervisor -R`. The new supervisor trusts no model: it starts
+with none active, so `ctrl_safe` commands, and a model gets control back only by being deployed
+again and passing shadow and probation. It continues the black box chain, and its first record
+makes `blackbox` dump the last 15 s. A clean stop (`SIGTERM`) detaches from HAM first, so it is
+not taken for a death.
+
+Measured on KVM ([`test_ham3_sup.sh`](../target/scripts/test_ham3_sup.sh),
+[evidence](evidence/2026-12-11_ham3_mm4.txt)): a new supervisor was already running when the test
+first looked, right after the kill; the plant counted no cycle as stale (no command for more than
+30 ms), the pendulum stayed up, and a second kill was handled the same way.
+
+What it does not cover:
+
+- **A hung supervisor.** HAM sees a death, not a supervisor that is alive but stuck, because the
+  supervisor sends no heartbeat. Then nothing commands the plant: after `stale_ns` (30 ms)
+  `plant_sim` applies u = 0 and flags `STALE`, and the pendulum falls in about 3 s.
+- **A long gap.** Until the new supervisor sends, the plant gets no command. Here that gap was
+  shorter than `stale_ns`, but nothing bounds it on a loaded system.
+- **HAM itself.** HAM starts its own Guardian, which takes over if HAM dies; if both are gone,
+  nothing restarts the supervisor or a model.
+
+On real hardware, the answer to all three is the one described under optional hardware below:
+an actuator controller with its own watchdog, which goes to a safe output when the commands stop.
 
 **Optional hardware.** The actuator is a process in loopback mode. The design keeps
 `actuator_drv` as the only path to the actuator, so a microcontroller with its own watchdog can

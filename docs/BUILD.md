@@ -145,7 +145,7 @@ commands run in the QNX shell (`ssh qnx-kvm`) unless they start with `make`.
 | Periodic pulse timer on an absolute schedule | `cat /dev/canary/status` (the `wake_late` histogram and `platform_faults`) |
 | Synchronous message passing | `cat /dev/canary/status` (`rtt_us` p50, p99 and max for each link) |
 | `TimerTimeout()` on every send | `echo "v2 hang" > /dev/canary/fault`; `test_sup2_hang.sh`; the [kernel trace](evidence/2026-12-02_qnx1_hang_trace.md) |
-| `_NTO_CHF_FIXED_PRIORITY` on the model's channel | `test_qnx3_inherit.sh fixed\|inherit load\|noload` |
+| `_NTO_CHF_FIXED_PRIORITY` on the model's channel and on `/dev/canary` | `test_qnx3_inherit.sh fixed\|inherit load\|noload`; `test_ham3_sup.sh` section 1 (a request written from a shell at 10 is served at 30) |
 | Caller threads and a receive deadline on the loop's own channel | `test_tmo_starved.sh` (case E: 0 cycles lost); `tmo_minimal` |
 | Channels without `_NTO_CHF_UNBLOCK`, and the watchdog | `test_review.sh` (the hostile-server cases, run with `hostile_ai`) |
 | Pulses between threads | `cat /dev/canary/status` (`loop_max_us`, `overruns`) |
@@ -155,7 +155,7 @@ commands run in the QNX shell (`ssh qnx-kvm`) unless they start with `make`.
 | Abilities and limits | `test_iso1.sh` sections 1 to 3; `ctrl_ai -T` |
 | `ConnectClientInfo()` on every message | `echo "v2 open_actuator" > /dev/canary/fault` on an image without a security policy; `test_iso1.sh` section 4 |
 | Security policy | `echo "v2 open_actuator" > /dev/canary/fault`, then `cat /dev/secpolgenerate/errors`; `test_iso1.sh` section 5 |
-| High Availability Manager, attached from outside | `test_ham1.sh` |
+| High Availability Manager, attached by pid | `test_ham1.sh` (a model); `test_ham3_sup.sh` (the supervisor, after `kill -9`) |
 | HAM notify pulses | `test_sup8_ham2.sh` |
 | `ConnectServerInfo()` | `echo "v2 crash" > /dev/canary/fault` twice: the second one finds the restarted pid |
 | slog2 | `make logs` |
@@ -187,6 +187,7 @@ first one smoke run of each, then the batches, stopping at the first failure.
 | `test_ai5_faults.sh` | every fault of the real model (`hang`, `nan`, `spike`, `slow`, `crash`) and the switch timing counters |
 | `test_ham1.sh` | HAM brings back a crashed or a hung model |
 | `test_sup8_ham2.sh` | HAM's death pulse, and the supervisor reconnecting by itself |
+| `test_ham3_sup.sh` | HAM restarts a killed supervisor with the verified controller in command, and `/dev/canary` is served at a fixed priority |
 | `test_mm3.sh` | model instances without a role are terminated |
 | `test_iso1.sh` | the model's isolation: user, abilities, limits, priority ceiling, per-message checks and the security policy |
 | `test_bb.sh` | black box cost, events, and surviving a `kill -9` of the supervisor |
