@@ -1,0 +1,24 @@
+plant: tick=3638 x=+0.0050 xd=+0.0018 theta=-0.0002 thd=+0.0002 u_cmd=-0.002 u_kick=+0.00 flags=OK cmds=3626 stale_ticks=13 last_kick=+16.00@2861
+supervisor: tick=3626 mode=AI active=v2 (STABLE) standby=- u_safe=+0.018 u_ai=-0.002 u_applied=-0.002
+supervisor: period_us mean=10000.0 min=6740.6 max=13394.1 overruns=0 loop_max_us=1498.4
+supervisor: rtt_max_us safe=395.1 ai=542.3 act=394.4 misses safe=0 ai=0 act=0 ai_fallback_ticks=316 switch_tick=2858 stale_state=0
+supervisor: ai_caller_busy=0 (ticks the active AI had not returned an earlier request: V1, no send)
+supervisor: rtt_us p50/p99/max safe=70/170/395 ai=40/210/542 act=110/250/394
+supervisor: switch detection->u_safe applied: 1 measured, last 117 us (0 ticks), max 117 us (0 ticks); tick start->u_safe applied last 240 us max 240 us
+supervisor: V(x)=0.007 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=0 V2=0 V3=0 V4=33 last_viol=0x18 switch_reason=0x18 recover_tick=3173 switches=1
+supervisor: authority outside_E_ticks=34 authority_switches=1 excursions=1 guilty a=0 b=0 c=1 promotions=1 rollbacks=1
+supervisor: platform_faults=1 (profile kvm > 2699 us: late wake 1, late deadline 0) wake_late max=3547.9us hist[<0.25ms 2632 <0.5 893 <1 99 <2 1 <5 1 >=5 0]
+blackbox: 4509440 records written, append cost max 83.8 us mean 12.5 us (0.13 % of the period), eval events dropped 0
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 2774 <0.25 842 <0.5 9 <1 1 <2 0 <3 0 timeout 0]
+shadow: v4 PROMOTED window=0.0s live=1001 rollouts=19/19 (100%, inconclusive 0, max 101.1 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=1 active[ng=0 g=1 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0 last=v4 GUILTY V(x0)=335.2 +4 ticks
+events (oldest first):
+  t=    3.12s tick 312     SHADOW    v3   evaluation starts
+  t=   13.12s tick 1312    REJECT    v3   rollouts (-, 0.000)
+  t=   15.35s tick 1535    SHADOW    v4   evaluation starts
+  t=   25.36s tick 2536    PROMOTE   v4   probation starts
+  t=   28.58s tick 2858    EXCURSION      x left E (V=335.2), rule (c) job
+  t=   28.58s tick 2858    SAFE      v4   V4+OUTSIDE, not blamed (V=335.2)
+  t=   28.62s tick 2862    VERDICT   v4   rule (c): GUILTY (V(x0)=335.2)
+  t=   28.63s tick 2863    ROLLBACK  v4   c (-)
+  t=   31.73s tick 3173    RECOVER   v2   back to the AI (V=3.4)

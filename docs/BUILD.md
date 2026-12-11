@@ -108,9 +108,11 @@ The default telemetry instance keeps running meanwhile. The second one doubles t
 on the target ([measured](evidence/2026-11-25_v1_trace.md)), so we never use it during
 measurements.
 
-Recorded runs play back with `--replay`. Two recordings are in the repository:
-`docs/evidence/2026-12-02_host1_demo_kvm.log` is the demo with Canary, and
-`docs/evidence/2026-12-02_nocanary_demo.log` is the same model and push without it.
+Recorded runs play back with `--replay`. Three recordings are in the repository:
+`docs/evidence/2026-12-11_demo_kvm.log` is the demo with Canary, recorded with the current code
+(the README's GIF comes from it; rule (c) catches v4);
+`docs/evidence/2026-12-02_host1_demo_kvm.log` is an earlier demo run in which rule (b) caught v4;
+and `docs/evidence/2026-12-02_nocanary_demo.log` is the same model and push without Canary.
 
 ## Driving it by hand
 

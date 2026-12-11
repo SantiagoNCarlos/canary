@@ -11,11 +11,13 @@ In the demo, the machine is a simulated inverted pendulum on a cart, balanced ev
 
 The dashboard is replaying a run recorded on QNX 8.0. Model v4 is faulty on purpose: it was
 trained for the wrong pendulum length, so the rollback you see is Canary doing its job. v4 has
-just been promoted and is on probation (blue). A 16 N push hits the cart, and v4's next command would have driven the
-pendulum out of its safe region, so Canary rolls v4 back in that same 10 ms cycle and the
-verified controller takes over (orange). About three seconds later, once the pendulum has been
-upright for a full second, the previous model, v2, is back in command (green). Without Canary,
-the same model and the same push drop the pendulum in 5 runs out of 5.
+just been promoted and is on probation (blue). A 16 N push hits the cart and takes the pendulum
+out of its safe region, so the verified controller takes over in that same 10 ms cycle (orange),
+without blaming v4 for the push itself. The digital twin then replays that moment with both
+controllers: only the verified controller recovers, so v4 is rolled back five cycles later. About
+three seconds after the push, once the pendulum has been upright for a full second, the previous
+model, v2, is back in command (green). Without Canary, the same model and the same push drop the
+pendulum in 5 runs out of 5.
 
 Canary was built for the QNX Global Hackathon 2026 (Robotics & Medical). It runs entirely on QNX
 SDP 8.0 under QEMU, and no hardware is needed.
