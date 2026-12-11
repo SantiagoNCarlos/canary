@@ -1,7 +1,7 @@
 # Canary architecture
 
 Canary lets an untrusted AI controller be replaced while the machine keeps running. The control
-loop runs every 10 ms, and we call each 10 ms control cycle a tick. A new model first runs in
+loop runs every 10 ms, and I call each 10 ms control cycle a tick. A new model first runs in
 shadow, where it computes but its output is never applied. If it behaves, it is promoted and put
 on probation, and if it misbehaves on probation it is rolled back to the previous model within the
 same tick. A verified LQR controller, `ctrl_safe`, is computed alongside the AI in every tick and
@@ -112,7 +112,7 @@ Each deadline is counted from the moment its own call starts, so the three of th
 of that, the kernel processes a timeout only on a clock interrupt, once per clock period. `ClockPeriod()` on the KVM target
 returns 1 ms, and the QNX 8.0 `TimerTimeout()` page says only that the timeout "occurs on a clock
 tick" and that the timer "might actually expire later than the specified time". Over 10 hangs of
-the active model, the 3 ms deadline fired after 3,872 to 4,010 µs, so we budget one clock period
+the active model, the 3 ms deadline fired after 3,872 to 4,010 µs, so I budget one clock period
 on top of each deadline. Counted from the moment the tick was due, the worst case adds up like
 this:
 
@@ -152,8 +152,8 @@ minutes at rest, which is why KVM is the reference platform.
 A tick that runs long, or starts late, does not lose the next one. The tick timer keeps firing and
 delivers a pulse, and the QNX 8.0 `timer_getoverrun()` page states that "pulses are queued for a
 process, so timer overruns occur only for signals". The next pulse is therefore already waiting,
-and the next tick starts as soon as the late one ends. We see this in the counters: after a late
-wake-up, the shortest gap between two wake-ups was 540 µs. After a long stall under TCG we also saw
+and the next tick starts as soon as the late one ends. I see this in the counters: after a late
+wake-up, the shortest gap between two wake-ups was 540 µs. After a long stall under TCG I also saw
 the periodic timer settle on a later phase, which is why lateness is measured against the timer's
 recent phase and not against a fixed schedule. That next tick measures its own lateness like any
 other, and if it is past the platform threshold it is a platform fault, as described below. A
@@ -163,7 +163,7 @@ faults in `/dev/canary/status`.
 
 The timer is also armed with `TIMER_PRECISE`. QNX 8.0 accepts that flag but ignores it (the
 "High-resolution timers" page of the programmer's guide), so the timer expires on a 1 ms clock
-interrupt like every other timer. Our lateness measurement does not depend on it, because it compares
+interrupt like every other timer. My lateness measurement does not depend on it, because it compares
 each wake-up with the best wake-up of the last second.
 
 ### When the platform is late
@@ -196,7 +196,7 @@ returns to the AI only after 1 s of valid outputs close to upright (V < 20.5).
 The hand-back is bumpless. "Valid" includes the rate check V3 against the applied command, so in
 every one of those 100 ticks, the hand-back tick included, the AI's output is within `du_max`
 (4 N) of the command `ctrl_safe` applied in the tick before. When control goes back to the AI, the
-actuator therefore never jumps by more than the rate limit the AI itself is held to. We chose this
+actuator therefore never jumps by more than the rate limit the AI itself is held to. I chose this
 threshold over a ramp because it needs no new state, while a ramp would need a blend state with
 its own timing.
 
@@ -272,7 +272,7 @@ state at any time.
 ## Deadlines against an untrusted server
 
 In every tick the supervisor needs an answer, within 3 ms, from a process it does not trust. QNX
-makes this look easy with `MsgSend()` and `TimerTimeout()`. We found three ways in which that
+makes this look easy with `MsgSend()` and `TimerTimeout()`. I found three ways in which that
 alone is not enough, and each one changed the design.
 
 ### 1. Priority inheritance: the hung model must not take the supervisor's priority
@@ -282,7 +282,7 @@ That is usually right, because it prevents priority inversion, but for an untrus
 a trap. If the model hangs while serving the supervisor at 55, it keeps spinning at 55. On the
 same CPU, `ctrl_safe` then receives the supervisor's next request and also inherits 55, but the
 model got there first and FIFO scheduling does not preempt at equal priority, so `ctrl_safe` never
-runs. The supervisor stays blocked for the whole hang. We measured 3 s, about 300 ticks without a
+runs. The supervisor stays blocked for the whole hang. I measured 3 s, about 300 ticks without a
 command to the plant: the whole control loop lost, not a few missed deadlines.
 
 The fix (QNX-3) is that `ctrl_ai` creates its channel with `_NTO_CHF_FIXED_PRIORITY`
@@ -309,7 +309,7 @@ The behavior is consistent with the receive, meaning the copy of the message, be
 the receiving thread itself, which the timeout then has to wait for. The QNX 8.0 documentation
 does not describe this case: the `TimerTimeout()` page names only servers with
 `_NTO_CHF_UNBLOCK`, which neither channel has, and the `MsgSend()` page says the transfer to a
-RECEIVE-blocked thread "occurs immediately". We report it as observed behavior of this QNX 8.0
+RECEIVE-blocked thread "occurs immediately". I report it as observed behavior of this QNX 8.0
 build, reproducible with one command ([root cause](evidence/2026-12-02_tmo_root_cause.md)).
 
 The design change (SUP-2), in `target/supervisor/ai_call.c`, is that the 10 ms loop never makes the
@@ -324,7 +324,7 @@ again, and it counts each tick as a V1 timeout of that model until the call retu
 killer acts. Late results carry an old sequence number and are discarded. There is one caller per
 slot, so a stuck model never delays another one, such as the standby after a rollback.
 
-We considered a different design, with requests sent by pulse and replies returned through shared
+I considered a different design, with requests sent by pulse and replies returned through shared
 memory, and rejected it. The model, running as uid 1001, would have to pulse a root-owned channel
 of the supervisor. That needs `PROCMGR_AID_CONNECTION` and a connection from the untrusted side
 into the trusted one, which is exactly what the isolation removes. With caller threads, `ctrl_ai`
@@ -363,7 +363,7 @@ something above the server must be able to kill it.
 ### Reading a switch in the kernel trace
 
 `target/scripts/trace_hang.sh` records a kernel trace (QNX-1) with `tracelogger` while the active model
-hangs. In the System Profiler, or in our text and PNG extraction (`host/trace/kev_switch.py`), the
+hangs. In the System Profiler, or in my text and PNG extraction (`host/trace/kev_switch.py`), the
 tick of the timeout reads like this:
 
 | µs from the tick pulse | Supervisor |
@@ -409,7 +409,7 @@ checked from inside the model by `ctrl_ai -T` and by `target/scripts/test_iso1.s
 `model_mgr` spawns every `ctrl_ai` with `posix_spawn()`, directly as uid and gid 1001
 (`POSIX_SPAWN_SETCRED`), at its priority (`POSIX_SPAWN_SETSCHEDULER`), and in its security type
 `canary_ai_t` (`secpol_posix_spawnattr_settypeid()`). Before spawning, `model_mgr` clears its own
-supplementary groups, because a spawned child keeps its parent's, and we measured that the child
+supplementary groups, because a spawned child keeps its parent's, and I measured that the child
 otherwise kept group 0.
 
 When HAM restarts a dead instance, it runs the restart line, which goes through
@@ -451,9 +451,9 @@ logs the refusal in `/dev/secpolgenerate/errors` and in slog2. `canary.pol` gran
 what a model needs: `nonroot`, attaching its own name, and connecting to the system logger and the
 disk driver.
 
-Under a policy, abilities belong to the type, not to uid 0, and our first attempt showed why that
+Under a policy, abilities belong to the type, not to uid 0, and my first attempt showed why that
 matters. In open mode an *unrestricted* type kept `setuid` after the drop to uid 1001, so
-`setuid(0)` succeeded. Our own "root cannot come back" checks caught it and refused to start the
+`setuid(0)` succeeded. My own "root cannot come back" checks caught it and refused to start the
 model, failing closed. That is why the type is set at spawn time, and why it is a restricted one.
 
 Both layers stay: the message check works on any image, and the security policy closes the
@@ -466,7 +466,7 @@ the policy for every process that has no restricted type. That observation occas
 tick by up to about 11 ms, within roughly 0.5 s of a process start such as a spawn or a HAM
 restart.
 
-We confirmed the cause. With `secpolgenerate` blinded, because `tracelogger` held the trace, 16
+I confirmed the cause. With `secpolgenerate` blinded, because `tracelogger` held the trace, 16
 spawn cycles produced 0 late ticks; with `secpolgenerate` watching, they produced 9. A kernel
 trace cannot show the delay directly, because taking the trace blinds `secpolgenerate` and the
 delay goes away ([evidence](evidence/2026-12-02_secpol_open_jitter.md)).
@@ -599,7 +599,7 @@ is verifiable, and it is anchored off the target.
 **V1 under QEMU TCG.** TCG emulates x86 in software, and every now and then it pauses the virtual
 CPU that runs a model for a few milliseconds while the supervisor's CPU keeps running. The
 supervisor wakes on time and its deadline fires on time, so it cannot tell this pause from a model
-that is too slow, and it blames V1. On TCG we measured up to 6.5 ms inside `ctrl_ai` for an
+that is too slow, and it blames V1. On TCG I measured up to 6.5 ms inside `ctrl_ai` for an
 inference that takes microseconds, and 16 of 20 test runs passed. On KVM it has not happened: 20
 of 20 runs passed, with no false blame. The failure is conservative, since the worst outcome is a
 needless rollback or rejection and `ctrl_safe` commands that tick. To diagnose it, each `ctrl_ai`

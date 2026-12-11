@@ -1,9 +1,9 @@
 # Engineering quality
 
 Canary's safety core is the supervisor, the verified controller (`ctrl_safe`), the actuator
-path, the plant simulator, the model manager and the black box. This page describes how we
+path, the plant simulator, the model manager and the black box. This page describes how I
 checked it: an independent code review, static analysis, a MISRA C subset, real-time coding
-rules, tests and reproducible deploys. It ends with the review findings we deferred, and why.
+rules, tests and reproducible deploys. It ends with the review findings I deferred, and why.
 
 ## Contents
 
@@ -16,11 +16,11 @@ rules, tests and reproducible deploys. It ends with the review findings we defer
 
 ## Code review with a clean context
 
-A separate reviewer, with no access to our reasoning or history, read the whole safety core
+A separate reviewer, with no access to my reasoning or history, read the whole safety core
 and treated the model process as an adversary: any unprivileged program could be on the other
 end of its channel. It looked for concurrency bugs, error handling, numeric edge cases, ways the
 10 ms loop could block, resource leaks and signal safety. It found 19 issues: 2 high, 6 medium
-and 11 low, none critical. We fixed 11 of them, fixed 1 in part, and deferred the other 7 with a
+and 11 low, none critical. I fixed 11 of them, fixed 1 in part, and deferred the other 7 with a
 reason for each ([review evidence](evidence/2026-12-02_code_review.md)).
 
 The two high-severity issues are both fixed. In the first (R1), a hostile model could create its
@@ -76,7 +76,7 @@ and reports it in `/dev/canary/status`.
 `make test` runs the host unit tests for the cart-pole dynamics, the supervisor's rules, CRC,
 SHA-256 and the model file format. On the target there is one test per requirement, listed in
 [BUILD.md](BUILD.md#tests). `scripts/regression.sh` runs the whole target regression: one smoke
-run of every test first, then the batches, and it stops at the first failure so that we
+run of every test first, then the batches, and it stops at the first failure so that I
 investigate instead of piling up failed runs. In the latest regression on KVM every single test
 passed, the full lifecycle test passed 20 times out of 20, and the recorded demo passed 10 out of
 10.

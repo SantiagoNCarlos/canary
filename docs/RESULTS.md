@@ -16,7 +16,7 @@ exact commands.
 ## With and without Canary
 
 The demo model v4 was trained on the wrong pendulum length. It balances the pendulum at rest,
-but it cannot recover from a hard push. We gave it the same 16 N, 100 ms push in two setups
+but it cannot recover from a hard push. I gave it the same 16 N, 100 ms push in two setups
 ([evidence](evidence/2026-12-02_host2_nocanary.md)):
 
 | Setup | Runs | Outcome |
@@ -31,7 +31,7 @@ fires first depends on where the push lands inside the 10 ms cycle;
 
 ## Timing at rest and during a hang
 
-We ran the system for 300 s at rest and then hung the active model 10 times
+I ran the system for 300 s at rest and then hung the active model 10 times
 ([evidence](evidence/2026-12-02_tst3_kvm_numbers.md)). The main image runs the QNX security
 policy in open mode; the image without a security policy is shown for comparison.
 
@@ -57,7 +57,7 @@ occasionally delays a cycle by up to about 11 ms. With `secpolgenerate` blinded,
 cycle produced 0 late cycles in 16 tries; with it watching, 9
 ([evidence](evidence/2026-12-02_secpol_open_jitter.md)). The supervisor counts these cycles as
 platform faults, so the verified controller commands them and no model is blamed. The production
-path is a secure-mode image with a complete compiled policy, which we did not build.
+path is a secure-mode image with a complete compiled policy, which I did not build.
 
 When the supervisor switches to the verified controller, it also measures how long the switch
 took, up to the actuator's acknowledgment of the safe command. In the recorded demo the switch
@@ -85,7 +85,7 @@ original design lost 218 cycles and the current one lost 0 in two runs. The fixe
 is still needed after the fix: without it, a hung model spins at its caller thread's priority of
 54 and takes a whole CPU away from everything below it.
 
-We reduced the deadline problem to a small program with no Canary code,
+I reduced the deadline problem to a small program with no Canary code,
 `target/tools/tmo_minimal.c`, and ran each case three times
 ([evidence](evidence/2026-12-02_tmo_root_cause.md)):
 
@@ -99,7 +99,7 @@ We reduced the deadline problem to a small program with no Canary code,
 
 ## KVM against TCG
 
-We ran the same image and code under QEMU's software emulation (TCG) on an Apple Silicon Mac and
+I ran the same image and code under QEMU's software emulation (TCG) on an Apple Silicon Mac and
 under QEMU/KVM on a Linux x86 host ([evidence](evidence/2026-12-02_kvm_vs_tcg.md)):
 
 | | QEMU TCG on an Apple Silicon Mac | QEMU/KVM on a Linux x86 host |

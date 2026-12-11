@@ -117,7 +117,7 @@ at work.
 
 </details>
 
-## What we found in the QNX kernel
+## What I found in the QNX kernel
 
 **A hung server takes its client's priority with it.** By default, a QNX server thread runs at
 the priority of the client it is serving, which normally prevents priority inversion. For an
@@ -128,12 +128,12 @@ for the 3 s of the hang, not just for a few missed deadlines. Creating the model
 ([evidence](docs/evidence/2026-12-02_qnx3_priority_inheritance.md)).
 
 **A `TimerTimeout()` deadline does not hold against a fixed-priority server that cannot run.**
-The fix above exposed a second problem, which we reproduced in a small program with no Canary
+The fix above exposed a second problem, which I reproduced in a small program with no Canary
 code (`target/tools/tmo_minimal.c`). The deadline holds while the request is still queued, and
 it holds once the server thread has run. It does not hold when the request itself wakes a
 RECEIVE-blocked, fixed-priority server thread that something of intermediate priority keeps off
 the CPU: the client then stays blocked past its deadline for as long as the starvation lasts,
-1.5 s in the test program and 2.2 s with Canary's real model. We did not find this case in the
+1.5 s in the test program and 2.2 s with Canary's real model. I did not find this case in the
 QNX 8.0 documentation, whose `TimerTimeout()` page only names servers that use
 `_NTO_CHF_UNBLOCK`. The fix was a design change: the 10 ms loop never sends to a model. A caller
 thread sends for it, and the loop waits on its own channel with a receive deadline that no
@@ -194,7 +194,7 @@ machine, driving the system by hand through `/dev/canary`, macOS with QEMU TCG, 
 - [docs/BUILD.md](docs/BUILD.md): the complete build and run guide.
 - [docs/RESULTS.md](docs/RESULTS.md): every measurement, with links to the raw runs.
 - [docs/QUALITY.md](docs/QUALITY.md): the code review, static analysis, MISRA C, real-time rules,
-  and the findings we deferred.
+  and the findings I deferred.
 - [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/supervise-untrusted-process-qnx.md):
   a one-hour codelab that builds the core of Canary's supervisor from scratch, in QEMU, and
   walks through the two kernel findings.
