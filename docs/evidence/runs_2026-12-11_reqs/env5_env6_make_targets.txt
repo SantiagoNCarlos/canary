@@ -1,0 +1,184 @@
+### make check-target
+target ok (qnx-kvm)
+### make check-target: exit 0, 2.8 s
+### make stop
+canary stopped
+target clean: no Canary process left
+### make stop: exit 0, 6.3 s
+### make start
+started ham (pid 190619671)
+started blackbox (pid 190664728)
+started plant_sim (pid 190697498)
+started actuator_drv (pid 190738459)
+started ctrl_safe (pid 190779420)
+started model_mgr (pid 190820381)
+started supervisor (pid 190861342)
+started telemetry (pid 190902303)
+### make start: exit 0, 4.5 s
+### make status
+plant: tick=766 x=+0.0000 xd=+0.0000 theta=+0.0000 thd=+0.0000 u_cmd=+0.000 u_kick=+0.00 flags=OK cmds=755 stale_ticks=11 last_kick=+0.00@0
+supervisor: tick=756 mode=SAFE active=- (-) standby=- u_safe=+0.000 u_ai=+nan u_applied=+0.000
+supervisor: period_us mean=10000.1 min=8890.7 max=11077.9 overruns=0 loop_max_us=406.4
+supervisor: rtt_max_us safe=163.7 ai=0.0 act=250.6 misses safe=0 ai=0 act=0 ai_fallback_ticks=0 switch_tick=0 stale_state=0
+supervisor: ai_caller_busy=0 (ticks the active AI had not returned an earlier request: V1, no send)
+supervisor: rtt_us p50/p99/max safe=70/150/164 ai=0/0/0 act=60/190/251
+supervisor: switch detection->u_safe applied: 0 measured, last 0 us (0 ticks), max 0 us (0 ticks); tick start->u_safe applied last 0 us max 0 us
+supervisor: V(x)=0.000 (c_in=20.5 c_max=281.0 c_roa=351.3) in_E=1 viol V1=0 V2=0 V3=0 V4=0 last_viol=0x0 switch_reason=0x0 recover_tick=0 switches=0
+supervisor: authority outside_E_ticks=0 authority_switches=0 excursions=0 guilty a=0 b=0 c=0 promotions=0 rollbacks=0
+supervisor: platform_faults=0 (profile kvm > 2699 us: late wake 0, late deadline 0) wake_late max=1149.3us hist[<0.25ms 389 <0.5 266 <1 100 <2 1 <5 0 >=5 0]
+blackbox: 5568315 records written, append cost max 26.4 us mean 12.7 us (0.13 % of the period), eval events dropped 0
+supervisor: v1_blamed=0 ai_rtt_hist[<0.1ms 0 <0.25 0 <0.5 0 <1 0 <2 0 <3 0 timeout 0]
+shadow: - - window=0.0s live=0 rollouts=0/0 (0%, inconclusive 0, max 0.0 ms) guilty a=0 b=0 c=0
+eval: verdict_jobs=0 active[ng=0 g=0 inc=0 ?=0] shadow[ng=0 g=0 inc=0 ?=0] reopens=0 ham_events=0 shadow_platform_faults=0
+events (oldest first):
+--- processes (pid tid name prio state)
+190619671   1 ham                 10r RECEIVE       
+190619671   3 ham                253r RECEIVE       
+190619671   4 ham                253r RECEIVE       
+190619671   5 ham                 10r RECEIVE       
+190619671   6 ham                 10r RECEIVE       
+190619671   7 ham                 10r RECEIVE       
+190619671   8 ham                 10r RECEIVE       
+190619671   9 ham                 55r RECEIVE       
+190636057   1 ham                 10r RECEIVE       
+190664728   1 blackbox            40f RECEIVE       
+190697498   1 plant_sim           60f RECEIVE       
+190738459   1 actuator_drv        55f RECEIVE       
+190779420   1 ctrl_safe           55f RECEIVE       
+190820381   1 model_mgr           30f RECEIVE       
+190820381   2 model_mgr           30f NANOSLEEP     
+190861342   1 supervisor          55f RECEIVE       
+190861342   2 supervisor          25f RECEIVE       
+190861342   3 supervisor          54f RECEIVE       
+190861342   4 supervisor          54f RECEIVE       
+190861342   5 supervisor          54f RECEIVE       
+190861342   6 supervisor          54f RECEIVE       
+190902303   1 telemetry           10f NANOSLEEP     
+--- tail /data/canary/log/actuator_drv.log
+actuator_drv: running in loopback mode (prio 58)
+--- tail /data/canary/log/autostart.log
+started actuator_drv (pid 626714)
+started ctrl_safe (pid 667675)
+started model_mgr (pid 708636)
+started supervisor (pid 757789)
+started telemetry (pid 798751)
+--- tail /data/canary/log/blackbox.log
+blackbox: running (prio 40), dumps in /data/canary/bb
+--- tail /data/canary/log/canary_direct.log
+canary_direct: canary/ai/v4 drives the actuator directly, no supervisor
+canary_direct: v4 ticks=807 ai_timeouts=0 fell_tick=550 max_abs_theta=1.571 rad
+--- tail /data/canary/log/ctrl_ai_r8.log
+ctrl_ai: model /data/var/tmp/r8.cnry (crc cec2d1c6) serving canary/ai/r8 at prio 15 as uid 1001, RLIMIT_AS 32 MB
+--- tail /data/canary/log/ctrl_ai_v2.log
+ctrl_ai: model /data/canary/models/v2.cnry (crc cec2d1c6) serving canary/ai/v2 at prio 20 as uid 1001, RLIMIT_AS 32 MB
+--- tail /data/canary/log/ctrl_ai_v3.log
+ctrl_ai: model /data/canary/models/v3.cnry (crc cf49a29e) serving canary/ai/v3 at prio 15 as uid 1001, RLIMIT_AS 32 MB
+--- tail /data/canary/log/ctrl_ai_v4.log
+ctrl_ai: model /data/canary/models/v4.cnry (crc fd855741) serving canary/ai/v4 at prio 15 as uid 1001, RLIMIT_AS 32 MB
+--- tail /data/canary/log/ctrl_ai_v5.log
+ctrl_ai: model /data/canary/models/v5.cnry (crc cec2d1c6) serving canary/ai/v5 at prio 15 as uid 1001, RLIMIT_AS 32 MB
+--- tail /data/canary/log/ctrl_safe.log
+ctrl_safe: running (prio 50)
+--- tail /data/canary/log/demo_telemetry.log
+CNRY3 seq=1805 t_ns=166573421900301 tick=3627 pflags=0 x=0.00477 xd=0.00205 th=-0.00023 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2861 stick=3615 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0175 u_ai=-0.0023 u_applied=-0.0023 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=1 v1=0 per_max_us=13394.1 loop_max_us=1498.4 ai_p50_us=40 ai_p99_us=210 sw_us=117 sw_tick_us=240 sw_ticks=0 evn=9
+CNRY3 seq=1806 t_ns=166573441821823 tick=3629 pflags=0 x=0.00481 xd=0.00201 th=-0.00022 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2861 stick=3617 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0176 u_ai=-0.0023 u_applied=-0.0023 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=1 v1=0 per_max_us=13394.1 loop_max_us=1498.4 ai_p50_us=40 ai_p99_us=210 sw_us=117 sw_tick_us=240 sw_ticks=0 evn=9
+CNRY3 seq=1807 t_ns=166573461898018 tick=3631 pflags=0 x=0.00485 xd=0.00197 th=-0.00022 thd=0.00022 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2861 stick=3619 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0176 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=1 v1=0 per_max_us=13394.1 loop_max_us=1498.4 ai_p50_us=40 ai_p99_us=210 sw_us=117 sw_tick_us=240 sw_ticks=0 evn=9
+CNRY3 seq=1808 t_ns=166573481902886 tick=3633 pflags=0 x=0.00489 xd=0.00193 th=-0.00021 thd=0.00022 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2861 stick=3621 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0177 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=1 v1=0 per_max_us=13394.1 loop_max_us=1498.4 ai_p50_us=40 ai_p99_us=210 sw_us=117 sw_tick_us=240 sw_ticks=0 evn=9
+CNRY3 seq=1809 t_ns=16--- tail /data/canary/log/fake_ai.log
+fake_ai: serving canary/ai/test (prio 20, fixed_priority=1, unblock=0)
+--- tail /data/canary/log/ham.log
+--- tail /data/canary/log/host1_demo.log
+CNRY3 seq=1806 t_ns=9870759645865 tick=3630 pflags=0 x=0.00476 xd=0.00207 th=-0.00023 thd=0.00024 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2859 stick=3616 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0175 u_ai=-0.0023 u_applied=-0.0023 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=1 gc=0 pf=4 v1=0 per_max_us=19986.7 loop_max_us=967.7 ai_p50_us=40 ai_p99_us=210 sw_us=209 sw_tick_us=593 sw_ticks=0 evn=9
+CNRY3 seq=1807 t_ns=9870779652814 tick=3632 pflags=0 x=0.00480 xd=0.00203 th=-0.00023 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2859 stick=3618 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0175 u_ai=-0.0023 u_applied=-0.0023 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=1 gc=0 pf=4 v1=0 per_max_us=19986.7 loop_max_us=967.7 ai_p50_us=40 ai_p99_us=210 sw_us=209 sw_tick_us=593 sw_ticks=0 evn=9
+CNRY3 seq=1808 t_ns=9870799585219 tick=3634 pflags=0 x=0.00485 xd=0.00199 th=-0.00022 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2859 stick=3620 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0176 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=1 gc=0 pf=4 v1=0 per_max_us=19986.7 loop_max_us=967.7 ai_p50_us=40 ai_p99_us=210 sw_us=209 sw_tick_us=593 sw_ticks=0 evn=9
+CNRY3 seq=1809 t_ns=9870819654224 tick=3636 pflags=0 x=0.00488 xd=0.00195 th=-0.00022 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2859 stick=3622 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0177 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=1 gc=0 pf=4 v1=0 per_max_us=19986.7 loop_max_us=967.7 ai_p50_us=40 ai_p99_us=210 sw_us=209 sw_tick_us=593 sw_ticks=0 evn=9
+CNRY3 seq=1810 t_ns=9870839577176 tick=3638 pflags=0 x=0.00492 xd=0.00191 th=-0.00021 thd=0.00022 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2859 stick=3624 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0177 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=1 gc=0 --- tail /data/canary/log/model_mgr.log
+model_mgr: /dev/canary ready (prio 30, dir /data/canary)
+--- tail /data/canary/log/nc.log
+CNRY3 seq=397 t_ns=57028485813144 tick=809 pflags=2 x=-1.88846 xd=0.23947 th=1.57088 thd=4.36504 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=415 stick=798 mode=0 life=0 act=v4 sby=- V=0.00 in_env=0 u_safe=0.0000 u_ai=9.3632 u_applied=9.3632 u_shadow=nan sh=- sh_state=0 sh_live=0 sh_ok=0 sh_n=0 sw=0 promo=0 rb=0 ga=0 gb=0 gc=0 pf=0 v1=0 per_max_us=0.0 loop_max_us=0.0 ai_p50_us=0 ai_p99_us=0 sw_us=0 sw_tick_us=0 sw_ticks=0 evn=2
+CNRY3 seq=398 t_ns=57028505908100 tick=811 pflags=2 x=-1.88846 xd=0.23947 th=1.57088 thd=4.36504 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=415 stick=800 mode=0 life=0 act=v4 sby=- V=0.00 in_env=0 u_safe=0.0000 u_ai=9.3632 u_applied=9.3632 u_shadow=nan sh=- sh_state=0 sh_live=0 sh_ok=0 sh_n=0 sw=0 promo=0 rb=0 ga=0 gb=0 gc=0 pf=0 v1=0 per_max_us=0.0 loop_max_us=0.0 ai_p50_us=0 ai_p99_us=0 sw_us=0 sw_tick_us=0 sw_ticks=0 evn=2
+CNRY3 seq=399 t_ns=57028526009286 tick=813 pflags=2 x=-1.88846 xd=0.23947 th=1.57088 thd=4.36504 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=415 stick=802 mode=0 life=0 act=v4 sby=- V=0.00 in_env=0 u_safe=0.0000 u_ai=9.3632 u_applied=9.3632 u_shadow=nan sh=- sh_state=0 sh_live=0 sh_ok=0 sh_n=0 sw=0 promo=0 rb=0 ga=0 gb=0 gc=0 pf=0 v1=0 per_max_us=0.0 loop_max_us=0.0 ai_p50_us=0 ai_p99_us=0 sw_us=0 sw_tick_us=0 sw_ticks=0 evn=2
+CNRYE ring=e idx=0 tick=616 stick=802 t_ns=57028526390745 type=12 rule=0 bits=1 val=0.00 ver=v2
+CNRY3 seq=400 t_ns=57028545915824 tick=815 pflags=2 x=-1.88846 xd=0.23947 th=1.57088 thd=4.36504 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=415 stick=804 mode=0 life=0 act=v4 sby=- V=0.00 in_env=0 u_safe=0.0000 u_ai=9.3632 u_applied=9.36--- tail /data/canary/log/plant_sim.log
+plant_sim: running (prio 60)
+--- tail /data/canary/log/rd.log
+CNRY3 seq=1783 t_ns=62447905589368 tick=3584 pflags=0 x=0.00353 xd=0.00330 th=-0.00037 thd=0.00037 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2865 stick=3571 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0159 u_ai=-0.0037 u_applied=-0.0037 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=2 v1=0 per_max_us=17462.1 loop_max_us=1748.0 ai_p50_us=40 ai_p99_us=200 sw_us=114 sw_tick_us=330 sw_ticks=0 evn=9
+CNRY3 seq=1784 t_ns=62447925583883 tick=3586 pflags=0 x=0.00360 xd=0.00324 th=-0.00036 thd=0.00037 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2865 stick=3573 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0160 u_ai=-0.0037 u_applied=-0.0037 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=2 v1=0 per_max_us=17462.1 loop_max_us=1748.0 ai_p50_us=40 ai_p99_us=200 sw_us=114 sw_tick_us=330 sw_ticks=0 evn=9
+CNRY3 seq=1785 t_ns=62447945570860 tick=3588 pflags=0 x=0.00366 xd=0.00317 th=-0.00035 thd=0.00036 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2865 stick=3575 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0161 u_ai=-0.0036 u_applied=-0.0036 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=2 v1=0 per_max_us=17462.1 loop_max_us=1748.0 ai_p50_us=40 ai_p99_us=200 sw_us=114 sw_tick_us=330 sw_ticks=0 evn=9
+CNRY3 seq=1786 t_ns=62447965507935 tick=3590 pflags=0 x=0.00372 xd=0.00311 th=-0.00035 thd=0.00035 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2865 stick=3577 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0162 u_ai=-0.0035 u_applied=-0.0035 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=2 v1=0 per_max_us=17462.1 loop_max_us=1748.0 ai_p50_us=40 ai_p99_us=200 sw_us=114 sw_tick_us=330 sw_ticks=0 evn=9
+CNRY3 seq=1787 t_ns=62447985359175 tick=3592 pflags=0 x=0.00379 xd=0.00304 th=-0.00034 thd=0.00035 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2865 stick=3579 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0163 u_ai=-0.0034 u_applied=-0.0034 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=2 v1=0 per_max_us=17462.1 loop_max_us=1748.0 ai_p50_us=40 ai--- tail /data/canary/log/repro_demo.log
+CNRY3 seq=1803 t_ns=166962169755 tick=3624 pflags=0 x=0.00472 xd=0.00209 th=-0.00023 thd=0.00024 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2860 stick=3611 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0175 u_ai=-0.0024 u_applied=-0.0024 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=3 v1=0 per_max_us=14524.8 loop_max_us=972.2 ai_p50_us=40 ai_p99_us=160 sw_us=122 sw_tick_us=262 sw_ticks=0 evn=9
+CNRY3 seq=1804 t_ns=166982230991 tick=3626 pflags=0 x=0.00477 xd=0.00205 th=-0.00023 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2860 stick=3613 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0175 u_ai=-0.0023 u_applied=-0.0023 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=3 v1=0 per_max_us=14524.8 loop_max_us=972.2 ai_p50_us=40 ai_p99_us=160 sw_us=122 sw_tick_us=262 sw_ticks=0 evn=9
+CNRY3 seq=1805 t_ns=167002188025 tick=3628 pflags=0 x=0.00481 xd=0.00201 th=-0.00022 thd=0.00023 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2860 stick=3615 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0176 u_ai=-0.0023 u_applied=-0.0023 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=3 v1=0 per_max_us=14524.8 loop_max_us=972.2 ai_p50_us=40 ai_p99_us=160 sw_us=122 sw_tick_us=262 sw_ticks=0 evn=9
+CNRY3 seq=1806 t_ns=167022247471 tick=3630 pflags=0 x=0.00485 xd=0.00197 th=-0.00022 thd=0.00022 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2860 stick=3617 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0176 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=3 v1=0 per_max_us=14524.8 loop_max_us=972.2 ai_p50_us=40 ai_p99_us=160 sw_us=122 sw_tick_us=262 sw_ticks=0 evn=9
+CNRY3 seq=1807 t_ns=167042310562 tick=3632 pflags=0 x=0.00489 xd=0.00193 th=-0.00021 thd=0.00022 u_kick=0.000 kick_n=1 kick_f=16.00 kick_tick=2860 stick=3619 mode=0 life=1 act=v2 sby=- V=0.01 in_env=1 u_safe=0.0177 u_ai=-0.0022 u_applied=-0.0022 u_shadow=nan sh=v4 sh_state=2 sh_live=1001 sh_ok=19 sh_n=19 sw=1 promo=1 rb=1 ga=0 gb=0 gc=1 pf=3 v1=0 per_max_us=14524.8 loop_max_us=972.2 ai_p50_us=40 ai_p99_us=160 sw_us=122 sw_--- tail /data/canary/log/supervisor.log
+supervisor: running (prio 55, eval 25), active=none
+--- tail /data/canary/log/telemetry.log
+telemetry: sending to <dashboard address>:5555 at 50 Hz
+### make status: exit 0, 4.6 s
+### make logs
+Dec 11 19:49:41.207           secpolgenerate.69635                 info      0  ctrl_ai (pid:178688032 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:49:41.231           secpolgenerate.69635                 info      0  ctrl_ai (pid:178688033 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:49:41.231           secpolgenerate.69635                 info      0  ctrl_ai (pid:178688033 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:51:41.485           secpolgenerate.69635                 info      0  canary_exec (pid:178921503 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:51:41.486           secpolgenerate.69635                 info      0  canary_exec (pid:178921505 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:51:41.495           secpolgenerate.69635                 info      0  ctrl_ai (pid:178921503 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:51:41.495           secpolgenerate.69635                 info      0  ctrl_ai (pid:178921503 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:51:41.496           secpolgenerate.69635                 info      0  ctrl_ai (pid:178921505 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:51:41.496           secpolgenerate.69635                 info      0  ctrl_ai (pid:178921505 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:17.377           secpolgenerate.69635                 info      0  ctrl_ai (pid:179810335 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:17.377           secpolgenerate.69635                 info      0  ctrl_ai (pid:179810335 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:27.069           secpolgenerate.69635                 info      0  canary_exec (pid:179998750 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:27.076           secpolgenerate.69635                 info      0  ctrl_ai (pid:179998750 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:27.076           secpolgenerate.69635                 info      0  ctrl_ai (pid:179998750 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:29.472           secpolgenerate.69635                 info      0  ctrl_ai (pid:180518944 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:29.472           secpolgenerate.69635                 info      0  ctrl_ai (pid:180518944 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:31.659           secpolgenerate.69635                 info      0  ctrl_ai (pid:180703255 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:31.659           secpolgenerate.69635                 info      0  ctrl_ai (pid:180703255 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:43.262           secpolgenerate.69635                 info      0  ctrl_ai (pid:181731351 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:43.262           secpolgenerate.69635                 info      0  ctrl_ai (pid:181731351 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:56.881           secpolgenerate.69635                 info      0  ctrl_ai (pid:182861847 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:52:56.881           secpolgenerate.69635                 info      0  ctrl_ai (pid:182861847 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:53:10.171           secpolgenerate.69635                 info      0  canary_exec (pid:184160287 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:53:10.175           secpolgenerate.69635                 info      0  ctrl_ai (pid:184160287 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:53:10.175           secpolgenerate.69635                 info      0  ctrl_ai (pid:184160287 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:54:46.475           secpolgenerate.69635                 info      0  ctrl_ai (pid:186011680 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:54:46.475           secpolgenerate.69635                 info      0  ctrl_ai (pid:186011680 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:54:48.656           secpolgenerate.69635                 info      0  ctrl_ai (pid:186195991 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:54:48.656           secpolgenerate.69635                 info      0  ctrl_ai (pid:186195991 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:00.224           secpolgenerate.69635                 info      0  ctrl_ai (pid:187224087 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:00.225           secpolgenerate.69635                 info      0  ctrl_ai (pid:187224087 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:14.439           secpolgenerate.69635                 info      0  ctrl_ai (pid:188436503 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:14.439           secpolgenerate.69635                 info      0  ctrl_ai (pid:188436503 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:27.728           secpolgenerate.69635                 info      0  canary_exec (pid:189734943 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:27.733           secpolgenerate.69635                 info      0  ctrl_ai (pid:189734943 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:27.733           secpolgenerate.69635                 info      0  ctrl_ai (pid:189734943 type:canary_ai_t) failed to use ability setuid:0 as non-root
+Dec 11 19:55:47.866     canary_plant_sim.190697498                 main*     0  plant: started x0=0.000 theta0=0.000
+Dec 11 19:55:47.894  canary_actuator_drv.190738459                 main*     0  actuator: connected to canary/plant
+Dec 11 19:55:47.895  canary_actuator_drv.190738459                 main      0  actuator: loopback mode
+Dec 11 19:55:47.899      canary_blackbox.190664728                 main*     0  blackbox: attached to /canary_bb at seq 5567558
+Dec 11 19:55:47.918     canary_ctrl_safe.190779420                 main*     0  ctrl_safe: serving canary/ctrl_safe, K=[-2.963 -5.557 -47.374 -12.275]
+Dec 11 19:55:47.944     canary_model_mgr.190820381                 main*     0  model_mgr: /dev/canary ready (dir /data/canary)
+Dec 11 19:55:47.971    canary_supervisor.190861342                 main*     0  supervisor: black box /canary_bb, 65536 records, continuing the chain at seq 5567558
+Dec 11 19:55:47.972    canary_supervisor.190861342                 main      0  supervisor: started, active=(none)
+Dec 11 19:55:47.972    canary_supervisor.190861342                 main      0  supervisor: HAM watches canary_supervisor (pid 190861342), restart: /data/canary/bin/supervisor -R -c 0x0
+Dec 11 19:55:47.983    canary_supervisor.190861342                 main      0  supervisor: connected to canary/ctrl_safe
+Dec 11 19:55:47.983    canary_supervisor.190861342                 main      0  supervisor: connected to canary/actuator
+Dec 11 19:55:47.998     canary_telemetry.190902303                 main*     0  telemetry: <dashboard address>:5555 at 50 Hz
+Dec 11 19:55:48.849      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5567645 hash 531638210a7202f04573218d6f153942802e790532d4214d4f958712f30578fa
+Dec 11 19:55:49.849      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5567745 hash f0462a8c8e8b729fb8cde48e2d4adecf1322058e778279c43d15a206016f162a
+Dec 11 19:55:50.849      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5567845 hash 62b8f9c596bdc7bec4231aff6128909f2a5002698a2fd109da6a26dab83992e3
+Dec 11 19:55:51.899      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5567950 hash 562934534c7fe277d8c89bd61b777d85ff884fd7baf9d8e36be75f6ea6016bcd
+Dec 11 19:55:52.899      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568050 hash 178fc10c8a86bd6241cc6494388073eb120ca488331db415188f51ea99df7848
+Dec 11 19:55:53.949      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568155 hash 6c3f6a15103df6e2a63388b62b36f2493679b59592704b12860068028f6a14f9
+Dec 11 19:55:54.949      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568255 hash 409c13db91c92ac8bb54b76d4957ec41ac53945db2d8b9f89367c5028884217b
+Dec 11 19:55:55.949      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568355 hash 7bc0a0d51f8c06f27806b0dbb7cacf9a5705757043aff2dfb3b28218be7d324e
+Dec 11 19:55:56.949      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568455 hash 56aa8f71cd35ab1d7dab7201f6341359c116bc738173a279c2502ccce4d59c36
+Dec 11 19:55:57.999      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568560 hash 24a85905ae530f1b23c67a4ffd77ea10f7d3938f77ad7ba4b317deecbe21c71e
+Dec 11 19:55:58.999      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568660 hash 43db5991d6ef36c09d5277db28ed46cfaf647a0a501e37e1455b680900041fad
+Dec 11 19:56:00.049      canary_blackbox.190664728                 main      0  blackbox: anchor seq 5568765 hash 460d7569c3a7e40a0d7c95909ba70dc91c3e5e32fb587ad7b350ea2d52d72ffd
+### make logs: exit 0, 4.5 s
+### make stop
+canary stopped
+target clean: no Canary process left
+### make stop: exit 0, 7.4 s

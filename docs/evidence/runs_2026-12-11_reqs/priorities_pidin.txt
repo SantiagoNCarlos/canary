@@ -1,0 +1,23 @@
+192184346   1 data/canary/bin/plant_sim     55f RECEIVE        1                           
+192225307   1 data/canary/bin/actuator_drv  55f RECEIVE        1                           
+192356382   1 data/canary/bin/supervisor    55f RECEIVE        1                           
+192356382   2 data/canary/bin/supervisor    25f RECEIVE        2                           
+192356382   3 data/canary/bin/supervisor    54f RECEIVE        3                           
+192356382   4 data/canary/bin/supervisor    54f RECEIVE        3                           
+192356382   5 data/canary/bin/supervisor    54f RECEIVE        3                           
+192356382   6 data/canary/bin/supervisor    54f RECEIVE        3                           
+192266268   1 data/canary/bin/ctrl_safe     55f RECEIVE        1                           
+192151576   1 data/canary/bin/blackbox      40f RECEIVE        1                           
+192307229   1 data/canary/bin/model_mgr     30f RECEIVE        1                           
+192307229   2 data/canary/bin/model_mgr     30f NANOSLEEP                                  
+192319519   1 data/canary/bin/ctrl_ai       20f RECEIVE        1                           
+192397344   1 data/canary/bin/telemetry     10f NANOSLEEP                                  
+192106519   1 data/canary/bin/ham           25r RECEIVE        1                           
+192106519   2 data/canary/bin/ham           10r RECEIVE        1                           
+192106519   3 data/canary/bin/ham          253r RECEIVE        2                           
+192106519   4 data/canary/bin/ham          253r RECEIVE        3                           
+192106519   5 data/canary/bin/ham           10r RECEIVE        1                           
+192106519   6 data/canary/bin/ham           10r RECEIVE        1                           
+192106519   7 data/canary/bin/ham           10r RECEIVE        1                           
+192106519   8 data/canary/bin/ham           10r RECEIVE        1                           
+192122905   1 data/canary/bin/ham           10r RECEIVE        1                           

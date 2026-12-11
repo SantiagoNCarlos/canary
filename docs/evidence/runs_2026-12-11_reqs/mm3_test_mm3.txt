@@ -1,0 +1,30 @@
+  instances: [v2 ]  ham: [canary_ai_v2 canary_supervisor ]
+--- 1. deploy v3
+  instances: [v2 v3 ]  ham: [canary_ai_v2 canary_ai_v3 canary_supervisor ]
+PASS: v3 rejected in shadow
+PASS: v3 terminated and detached from HAM after its rejection
+  instances: [v2 ]  ham: [canary_ai_v2 canary_supervisor ]
+--- 2. deploy v4
+PASS: v4 promoted, v2 hot standby
+PASS: v2 (standby) and v4 (active) kept: [v2 v4 ]
+--- 3. manual rollback
+PASS: rolled back to v2
+PASS: v4 terminated after the rollback
+  instances: [v2 ]  ham: [canary_ai_v2 canary_supervisor ]
+--- 4. deploy v4 again, demo kick
+PASS: v4 promoted again (fresh instance)
+PASS: v4 rolled back after the kick
+PASS: v4 terminated after the second rollback
+  instances: [v2 ]  ham: [canary_ai_v2 canary_supervisor ]
+PASS: only v2 runs at the end
+PASS: of the models, HAM watches only canary_ai_v2 (canary_supervisor is the supervisor, HAM-3)
+PASS: never more than 3 instances (now 1)
+PASS: plant never CRASHED
+--- model_mgr log
+Dec 11 19:54:48.672     canary_model_mgr.185999390                 main      0  model_mgr: spawned ctrl_ai v3 (pid 186195991, prio 15) in 20 ms
+Dec 11 19:54:59.929     canary_model_mgr.185999390                 main      0  model_mgr: v3 has no role any more: terminated 1 process(es), HAM detached (MM-3, #1)
+Dec 11 19:55:00.240     canary_model_mgr.185999390                 main      0  model_mgr: spawned ctrl_ai v4 (pid 187224087, prio 15) in 20 ms
+Dec 11 19:55:13.798     canary_model_mgr.185999390                 main      0  model_mgr: v4 has no role any more: terminated 1 process(es), HAM detached (MM-3, #2)
+Dec 11 19:55:14.455     canary_model_mgr.185999390                 main      0  model_mgr: spawned ctrl_ai v4 (pid 188436503, prio 15) in 20 ms
+Dec 11 19:55:27.012     canary_model_mgr.185999390                 main      0  model_mgr: v4 has no role any more: terminated 1 process(es), HAM detached (MM-3, #3)
+RESULT: PASS

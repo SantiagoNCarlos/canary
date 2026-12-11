@@ -26,10 +26,10 @@ Status links open the commit on GitHub. Evidence links point to files under
 | --- | --- | --- | --- | --- | --- |
 | ENV-1 | Repository with the Apache-2.0 license | P0 | GitHub detects the license | Done, [`29fbb59`][ENV-1] | [LICENSE](../LICENSE), [NOTICE](../NOTICE) |
 | ENV-2 | Root Makefile: `make target` builds every QNX binary, `make deploy` copies them to the target, `make host` sets up Python | P0 | From a clean clone, `make target deploy` leaves the binaries on the target | Done, [`78c9d29`][ENV-2] | [repro from scratch](evidence/2026-12-02_repro_from_scratch.md) |
-| ENV-3 | Check the image: HAM, an unprivileged user, a persistent writable path, secpol, `tracelogger` | P0 | Findings recorded (below) | Done, [`78c9d29`][ENV-3] | [`envprobe.c`](../target/tools/envprobe.c) |
+| ENV-3 | Check the image: HAM, an unprivileged user, a persistent writable path, secpol, `tracelogger` | P0 | Findings recorded (below) | Done, [`78c9d29`][ENV-3] | [`envprobe.c`](../target/tools/envprobe.c), [run](evidence/2026-12-11_requirement_runs.md#env-3-the-image) |
 | ENV-4 | Image options and snippets to build an image with everything Canary needs, and start-up at boot | P1 | With `mkqnximage --build` and the snippets, the system boots ready | Done, [`8137cfd`][ENV-4] | [repro from scratch](evidence/2026-12-02_repro_from_scratch.md) |
-| ENV-5 | `canary_start.sh` starts every process in order with its priority; `canary_stop.sh` stops them | P1 | One command starts the whole system | Done, [`5472181`][ENV-5] | [`canary_start.sh`](../target/scripts/canary_start.sh) |
-| ENV-6 | Non-interactive commands, each with a timeout: `check-target`, `deploy`, `start`, `stop`, `run`, `status`, `logs`, `demo` | P0 | Build, deploy, start, query and stop the system with no command left hanging | Done, [`0a75a3d`][ENV-6] | [`scripts/`](../scripts/), [BUILD.md](BUILD.md) |
+| ENV-5 | `canary_start.sh` starts every process in order with its priority; `canary_stop.sh` stops them | P1 | One command starts the whole system | Done, [`5472181`][ENV-5] | [`canary_start.sh`](../target/scripts/canary_start.sh), [run](evidence/2026-12-11_requirement_runs.md#env-5-and-env-6-one-command-starts-the-system-no-command-hangs) |
+| ENV-6 | Non-interactive commands, each with a timeout: `check-target`, `deploy`, `start`, `stop`, `run`, `status`, `logs`, `demo` | P0 | Build, deploy, start, query and stop the system with no command left hanging | Done, [`0a75a3d`][ENV-6] | [`scripts/`](../scripts/), [BUILD.md](BUILD.md), [run](evidence/2026-12-11_requirement_runs.md#env-5-and-env-6-one-command-starts-the-system-no-command-hangs) |
 
 **ENV-3 findings:**
 - **HAM:** not in the default image. It ships with the SDP, and `make deploy` copies it to
@@ -52,7 +52,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | PLT-1 | `common/cartpole.c`: non-linear cart-pole dynamics with RK4, shared by `plant_sim` and the digital twin | P0 | A host test matches the Python model to < 1e-6 over 5 s | Done, [`79afbd7`][PLT-1] | [`test_cartpole.py`](../tests/host/test_cartpole.py) |
-| PLT-2 | `plant_sim`: 10 ms pulse timer, 10 RK4 substeps, zero-order hold, state in shared memory with a seqlock | P0 | With u = 0 and θ0 = 0.05, the pole falls as in Python | Done, [`5ac252c`][PLT-2] | [`check_plant_fall.py`](../tests/target/check_plant_fall.py) |
+| PLT-2 | `plant_sim`: 10 ms pulse timer, 10 RK4 substeps, zero-order hold, state in shared memory with a seqlock | P0 | With u = 0 and θ0 = 0.05, the pole falls as in Python | Done, [`5ac252c`][PLT-2] | [`check_plant_fall.py`](../tests/target/check_plant_fall.py), [run](evidence/2026-12-11_requirement_runs.md#plt-2-the-plant-falls-as-in-python) |
 | PLT-3 | Stale command: no command for 30 ms means u = 0 and a `STALE` flag | P0 | Killing `actuator_drv` shows `STALE` in the status | Done, [`5ac252c`][PLT-3] (written with PLT-2) | [checked on the running system](evidence/2026-12-11_plt3_ctl2_act1.md#plt-3-a-stale-command-means-u--0-and-a-stale-flag) |
 | PLT-4 | Kicks: a force of N newtons for 100 ms through `/dev/canary/kick` | P1 | The kick shows in the telemetry | Done, [`7f61c64`][PLT-4] | [dashboard capture](evidence/dashboard/2026-12-02_sup7_counters.png) |
 | PLT-5 | Physical limits: past \|x\| > 2.4 or \|θ\| > π/2 the plant is `CRASHED` and frozen until `reset=1` | P1 | The run without Canary shows `CRASHED`; a reset brings the plant back | Done, [`cbca769`][PLT-5] | [test run](evidence/runs_2026-12-02_audit/test_plt5_reset.txt), [without Canary](evidence/2026-12-02_host2_nocanary.md) |
@@ -79,7 +79,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 | --- | --- | --- | --- | --- | --- |
 | AI-1 | Behaviour cloning of the LQR into a 4-32-32-1 tanh MLP | P0 | The MLP balances from θ0 = 0.3 in Python | Done, [`2f503da`][AI-1] | [`test_models.py`](../tests/host/test_models.py) |
 | AI-2 | `.cnry` model format with CRC-32 | P0 | A host test round-trips a model exactly | Done, [`0298841`][AI-2] | [`test_cnry.py`](../tests/host/test_cnry.py) |
-| AI-3 | `ctrl_ai`: loads and checks a `.cnry`, runs inference in C with no allocation, serves `canary/ai/<version>` | P0 | Same output as Python (error < 1e-4) on 1000 random states | Done, [`1c8fb10`][AI-3] | [`check_ai_inference.py`](../tests/target/check_ai_inference.py) |
+| AI-3 | `ctrl_ai`: loads and checks a `.cnry`, runs inference in C with no allocation, serves `canary/ai/<version>` | P0 | Same output as Python (error < 1e-4) on 1000 random states | Done, [`1c8fb10`][AI-3] | [`check_ai_inference.py`](../tests/target/check_ai_inference.py), [run](evidence/2026-12-11_requirement_runs.md#ai-3-inference-on-qnx-matches-python) |
 | AI-4 | Demo models: v2 good, v3 biased, v4 trained for the wrong pendulum length | P0 | v2 passes the rollouts, v3 fails over 50 %, v4 passes small kicks and fails large ones, with a kick range where `ctrl_safe` recovers and v4 diverges | Done, [`11f4ebf`][AI-4] | [kick sweep](evidence/2026-11-23_ai4_kick_sweep.md) |
 | AI-5 | Fault injection in `ctrl_ai`: `hang`, `nan`, `spike`, `crash`, `slow <ms>`, `open_actuator` | P1 | Each fault is triggered from `/dev/canary/fault` | Done, [`dbd8b46`][AI-5] | [test run](evidence/runs_2026-12-02_audit/test_ai5_faults.txt) |
 
@@ -118,11 +118,13 @@ Status links open the commit on GitHub. Evidence links point to files under
 | --- | --- | --- | --- | --- | --- |
 | MM-1 | Resource manager `/dev/canary/{status,deploy,rollback,fault,kick,config}` | P0 | `cat` and `echo` work from the QNX shell | Done, [`89ee22f`][MM-1] | [BUILD.md](BUILD.md) |
 | MM-2 | Deploy: check the `.cnry`, spawn `ctrl_ai` with its priority, uid and limits, tell the supervisor | P0 | `echo .../v3.cnry > /dev/canary/deploy` puts v3 in shadow | Done, [`89ee22f`][MM-2] | [`test_sup56.sh`](../target/scripts/test_sup56.sh) |
-| MM-3 | At most three instances (active, shadow, standby); the rest are stopped cleanly | P1 | No orphan processes after several deploys | Done, [`6eed7f0`][MM-3] | [`test_mm3.sh`](../target/scripts/test_mm3.sh) |
+| MM-3 | At most three instances (active, shadow, standby); the rest are stopped cleanly | P1 | No orphan processes after several deploys | Done, [`6eed7f0`][MM-3] | [`test_mm3.sh`](../target/scripts/test_mm3.sh), [run](evidence/2026-12-11_requirement_runs.md#mm-3-no-orphan-instances-after-several-deploys) |
+| MM-4 | `/dev/canary` requests are served at a fixed priority above the models, whatever the client's priority | P1 | A request written from a shell at priority 10 is served at 30 (`pidin`), also while a deploy is in progress | Done, [`43a97c7`][MM-4] | [test run](evidence/2026-12-11_ham3_mm4.txt) |
 
 [MM-1]: https://github.com/SantiagoNCarlos/canary/commit/89ee22f
 [MM-2]: https://github.com/SantiagoNCarlos/canary/commit/89ee22f
 [MM-3]: https://github.com/SantiagoNCarlos/canary/commit/6eed7f0
+[MM-4]: https://github.com/SantiagoNCarlos/canary/commit/43a97c7
 
 ## Isolation
 
@@ -142,10 +144,12 @@ Status links open the commit on GitHub. Evidence links point to files under
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | HAM-1 | HAM restarts a model instance that dies or hangs | P1 | With `crash` or `hang`, HAM restarts the instance and logs it | Done, [`6ce260e`][HAM-1] | [HAM](evidence/2026-11-23_ham1.md), [from outside](evidence/2026-11-25_ham_external.md) |
-| HAM-2 | HAM notifies the supervisor with a pulse | P1 | The event is in the black box | Done, [`607a137`][HAM-2] | [notification](evidence/2026-11-24_sup8_ham2.md) |
+| HAM-2 | HAM notifies the supervisor with a pulse | P1 | The event is in the black box | Done, [`607a137`][HAM-2] | [notification](evidence/2026-11-24_sup8_ham2.md), [in the black box](evidence/2026-11-25_blackbox.md#measured-test_bbsh-then-the-regression-set) |
+| HAM-3 | HAM restarts the supervisor if it dies, with no model active and `ctrl_safe` in command | P1 | After `kill -9` of the supervisor a new one runs in SAFE with no model, the plant stays up, and a supervisor-lost dump is written; a `SIGTERM` is not restarted | Done, [`5d12c61`][HAM-3] | [test run](evidence/2026-12-11_ham3_mm4.txt), [what it does not cover](ARCHITECTURE.md#known-limits) |
 
 [HAM-1]: https://github.com/SantiagoNCarlos/canary/commit/6ce260e
 [HAM-2]: https://github.com/SantiagoNCarlos/canary/commit/607a137
+[HAM-3]: https://github.com/SantiagoNCarlos/canary/commit/5d12c61
 
 ## QNX depth
 

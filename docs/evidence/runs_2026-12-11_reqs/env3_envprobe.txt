@@ -1,0 +1,4 @@
+uid=0 euid=0 gid=0
+clock_period_ns=1000000
+sched_fifo_prio_55=ok
+timer_period_target_us=10000 ticks=299 mean_us=10000.4 min_us=9786.3 max_us=10208.5 late_gt_15ms=0

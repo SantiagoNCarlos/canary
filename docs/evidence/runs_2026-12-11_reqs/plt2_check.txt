@@ -1,0 +1,2 @@
+compared 107 ticks (1.07 s, until the pole passed pi/2), max abs error 0
+PASS

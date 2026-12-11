@@ -1,0 +1,46 @@
+PASS: v2 commands
+--- 1. MM-4: /dev/canary at a fixed priority
+model_mgr request thread after a read from prio 10: 30f
+PASS: a request from prio 10 is served at 30f
+model_mgr request thread during a deploy from prio 10: 30f 30f 30f 30f 30f 30f 30f 30f 30f 30f
+PASS: always 30f while it serves the deploy
+PASS: v3 rejected in shadow as usual (the deploy itself still works)
+--- 2. HAM-3: kill -9 the supervisor
+PASS: the supervisor is attached to HAM
+PASS: supervisor pid found (140079135)
+supervisor 140079135 killed; new pid 141119519 seen after <= 0 ms
+PASS: HAM restarted the supervisor (140079135 -> 141119519)
+PASS: restarted with -R
+plant: tick=1575 x=+0.0023 xd=-0.0022 theta=+0.0002 thd=-0.0000 u_cmd=+0.002 u_kick=+0.00 flags=OK cmds=1559 stale_ticks=13 last_kick=+0.00@0
+supervisor: tick=204 mode=SAFE active=- (-) standby=- u_safe=+0.002 u_ai=+nan u_applied=+0.002
+PASS: restarted with no model active: mode SAFE, ctrl_safe commands
+plant stale ticks during the restart: 0
+PASS: slog2: restarted by HAM
+PASS: plant upright and commanded (flags=OK) 5 s after the kill
+PASS: supervisor-lost dump written
+5488490_supervisor-lost.bin
+--- 3. v2 earns its place again
+PASS: v2 deployed again: shadow, then PROMOTE
+PASS: v2 commands on probation
+--- 4. kill -9 again
+supervisor 141119519 killed; new pid 142028831 seen after <= 0 ms
+PASS: restarted again (141119519 -> 142028831): the action was re-armed
+PASS: SAFE again, no model active
+--- 5. SIGTERM is a clean exit
+PASS: no supervisor after SIGTERM: HAM did not restart it
+PASS: it detached from HAM before exiting
+--- slog2 (supervisor: HAM, restart)
+Dec 11 19:36:10.122    canary_supervisor.140079135                 main      0  supervisor: HAM watches canary_supervisor (pid 140079135), restart: /data/canary/bin/supervisor -R -c 0x0
+Dec 11 19:36:23.699    canary_supervisor.141119519                 main      0  supervisor: restarted by HAM after the previous supervisor died: no model active, ctrl_safe commands
+Dec 11 19:36:23.699    canary_supervisor.141119519                 main      0  supervisor: started, active=(none)
+Dec 11 19:36:23.700    canary_supervisor.141119519                 main      0  supervisor: HAM still watches canary_supervisor (restarted by it, pid 141119519)
+Dec 11 19:36:40.269    canary_supervisor.142028831                 main      0  supervisor: restarted by HAM after the previous supervisor died: no model active, ctrl_safe commands
+Dec 11 19:36:40.269    canary_supervisor.142028831                 main      0  supervisor: started, active=(none)
+Dec 11 19:36:40.269    canary_supervisor.142028831                 main      0  supervisor: HAM still watches canary_supervisor (restarted by it, pid 142028831)
+Dec 11 19:36:42.334    canary_supervisor.142028831                 main      0  supervisor: clean exit, HAM no longer watches canary_supervisor
+--- ham.log
+2026/12/11 19:36:23: canary: supervisor died, restarting it with ctrl_safe in command
+supervisor: running (prio 55, eval 25), active=none
+2026/12/11 19:36:40: canary: supervisor died, restarting it with ctrl_safe in command
+supervisor: running (prio 55, eval 25), active=none
+RESULT: PASS
