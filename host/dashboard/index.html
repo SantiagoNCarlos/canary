@@ -120,7 +120,7 @@ function describe(e) {   // one raw event -> {title, detail, color}
   case EV.ROLLBACK: return {title:`ROLLBACK ${v}`, detail:e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual rollback", color:css("--bad")};
   case EV.SHADOW: return {title:`SHADOW ${v}`, detail:"deployed: runs in shadow, it does not command", color:css("--shadow")};
   case EV.REJECT: return {title:`REJECT ${v}`, color:css("--bad"), detail:
-      e.rule === 4 ? `only ${(100 * e.val).toFixed(0)} % of its twin rollouts recover (needs ${(100 * P.r_min).toFixed(0)} %)` :
+      e.rule === 4 ? `only ${(100 * e.val).toFixed(0)} % of its twin rollouts stayed inside the safe region (needs ${(100 * P.r_min).toFixed(0)} %)` :
       e.rule === 5 ? "its process went away during the evaluation" : `GUILTY in shadow, rule (${RULE[e.rule] || e.rule})`};
   case EV.LOST: return {title:`LOST ${v}`, detail:"connection to the instance lost", color:css("--bad")};
   case EV.RECONNECT: return {title:`RECONNECT ${v}`, detail:"connection re-opened", color:css("--mute")};
@@ -164,7 +164,7 @@ function render(it) {
   if (it.rollback) {
     const v = it.rollback.ver;
     return {t:it.t, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
-            detail:`the switch to ctrl_safe was not blamed, but ${v}'s rollout in the digital twin ended outside the safe region and ctrl_safe's did not (rule c)`,
+            detail:`the switch to ctrl_safe was not blamed, but in the digital twin ${v} did not recover from that state within 1 s (it hit the pendulum's limits or ended outside the recoverable region) and ctrl_safe did (rule c)`,
             marks:[{t:it.rollback.t, color:css("--bad")}]};
   }
   let detail = `ctrl_safe took over${who ? " from " + who : ""}, not blamed`;
@@ -194,7 +194,7 @@ function renderHeader(s) {
   // keeps an instance in shadow while it is evaluated (MM-3), so only that state is shown
   const evaluating = s.sh_state === 1 && s.sh && s.sh !== "-";
   $("sh").textContent = evaluating ? s.sh : "none";
-  $("shs").textContent = evaluating ? `evaluating: ${s.sh_n} twin rollouts${s.sh_n ? ", " + Math.round(100 * s.sh_ok / s.sh_n) + " % recover" : ""}` : "";
+  $("shs").textContent = evaluating ? `evaluating: ${s.sh_n} twin rollouts${s.sh_n ? ", " + Math.round(100 * s.sh_ok / s.sh_n) + " % stayed inside the safe region" : ""}` : "";
 }
 
 function renderCounters(s) {
