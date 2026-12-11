@@ -130,6 +130,9 @@ If anything fails, fix it on `main`, push, and repeat this section.
 
 ## 9. Devpost
 
+First add the video link to the README, under the demo GIF, and to the description (DOC-4).
+Commit the README with `SUB-1: link the demo video`, then push.
+
 The form needs:
 
 - the category (Robotics & Medical);
