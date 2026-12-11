@@ -119,7 +119,7 @@ In the build VM (where the SDP is), in a new directory, with no file from the wo
 
 ```sh
 git clone https://github.com/SantiagoNCarlos/canary.git ~/canary-final-check && cd ~/canary-final-check
-make target && make test && make models
+make target && make models && make test   # models first, so the model tests run
 make -C codelab/code && codelab/build.py --check
 make check-target && make deploy && scripts/sup56_batch.sh clean-clone 1   # PASS
 make demo                                                                  # DEMO: PASS

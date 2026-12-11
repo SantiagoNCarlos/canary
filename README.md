@@ -173,7 +173,7 @@ Python 3. Add the `qnx-kvm` ssh alias shown in [docs/BUILD.md](docs/BUILD.md), t
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
-make target test models      # QNX binaries, host unit tests, demo models
+make target models test      # QNX binaries, demo models, host unit tests
 make image                   # the QNX 8.0 image, into ~/canary-image
 SRC=~/canary-image/output tmux new -d -s qemu-kvm scripts/kvm/boot-kvm.sh
 AUTOSTART=1 make deploy      # copy to the target and verify every file

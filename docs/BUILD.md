@@ -38,8 +38,8 @@ git clone <this repository> canary && cd canary
 source ~/qnx800/qnxsdp-env.sh
 
 make target                  # every QNX binary into build/x86_64/, -Wall -Wextra, no warnings
-make test                    # host unit tests (creates the Python venv on first use)
-make models                  # demo models v2, v3 and v4 (deterministic, about 1 min)
+make models                  # demo models v2, v3 and v4 (creates the Python venv; about 1 min)
+make test                    # host unit tests, including the ones that load the models
 
 make image                   # into ~/canary-image (IMAGE_DIR=...), with your ~/.ssh/id_ed25519.pub
 SRC=~/canary-image/output tmux new -d -s qemu-kvm scripts/kvm/boot-kvm.sh
