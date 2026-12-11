@@ -39,11 +39,16 @@ Then look at it locally with `python3 -m http.server -d docs`, at
 
 ```sh
 git status                      # clean
-git fetch && git status -sb     # main...origin/main, nothing ahead or behind
+git log --oneline -1 main       # the commit to publish
 make target && make test        # no warnings, all tests OK
 codelab/build.py --check
 make check-target && make deploy && scripts/sup56_batch.sh final 1   # PASS
 ```
+
+The local `main` was cleaned with `git filter-repo` on 11 December, so it no longer shares
+history with the old remote: `git status -sb` shows it ahead and behind `origin/main`, and that is
+expected. Never `git pull` or merge `origin/main` before section 4, because that would bring the old
+history back. Section 4 publishes the local `main` to a new, empty repository.
 
 ## 3. Privacy checks on `main`
 

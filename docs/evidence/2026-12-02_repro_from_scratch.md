@@ -4,13 +4,13 @@
 build the image, deploy Canary and run its checks by following the documented steps, without
 anything from our working tree?
 
-**Answer: yes on KVM, after the fixes below (commits `9883029`, `bbee5f5`).** On TCG (macOS) the
+**Answer: yes on KVM, after the fixes below (commits `8137cfd`, `8cfdae3`).** On TCG (macOS) the
 same steps work; 5 of 6 `test_sup56` runs pass, the known TCG jitter (section "TCG run").
 
 ## Method
 
-- `git clone https://github.com/SantiagoNCarlos/canary.git` into a new directory (`b6530e7`,
-  later pulled to `bbee5f5` once the fixes were pushed). No file was copied from the working
+- `git clone https://github.com/SantiagoNCarlos/canary.git` into a new directory (`3fa8886`,
+  later pulled to `8cfdae3` once the fixes were pushed). No file was copied from the working
   tree: no `common/params.local.json`, no `build/`, no venv.
 - Only the documented steps: `image/README.md`, the Makefile, `scripts/`.
 - A new, empty mkqnximage project directory; the image projects already in use were not used for

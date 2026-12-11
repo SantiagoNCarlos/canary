@@ -1,6 +1,6 @@
 # 2026-11-25 - Black box: root-only permissions and external anchors; image with procnto -P 21
 
-## procnto -P 21 (ISO-1, `d62c591`)
+## procnto -P 21 (ISO-1, `70b8114`)
 
 `procnto -P <n>` sets the unprivileged priority range to 1..n−1 (default 64, i.e. 1..63), so `-P 21` is what keeps `ctrl_ai` (uid 1001) at 20 at most; `-P 20` would stop it from running at 20.
 
@@ -18,7 +18,7 @@ The SDP's `mkqnximage` has a supported hook for extra procnto options (`PROC_OPT
 
 It fails, as expected, on the priority probe (21..63 accepted) and on the `-P 21` check.
 
-## Root-only black box (BB-2, `ba36b6d`)
+## Root-only black box (BB-2, `b686cff`)
 
 | Object | Mode |
 | --- | --- |
@@ -28,7 +28,7 @@ It fails, as expected, on the priority probe (21..63 accepted) and on the `-P 21
 
 `test_bb.sh` as uid 1001: `shm_open(/canary_bb)` → Permission denied; `cat` of the shm and of a dump, and `ls` of the directory, all fail.
 
-## External anchors (BB-3, `c370ac5`)
+## External anchors (BB-3, `b2df656`)
 
 Every second `blackbox` publishes the newest record's seq and hash:
 

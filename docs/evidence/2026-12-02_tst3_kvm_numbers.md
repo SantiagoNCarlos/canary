@@ -21,7 +21,7 @@
 - Without secpol: `runs_2026-12-02_tst3/`. Both hold `status_rest.txt`, `status_faults.txt` and
   `tst3_stats.txt`.
 
-**The SUP-2 change.** Since `77cf16e`, the 10 ms loop no longer sends to the AI itself:
+**The SUP-2 change.** Since `b549163`, the 10 ms loop no longer sends to the AI itself:
 - a caller thread does the `MsgSend`;
 - the loop waits for its result up to its own deadline.
 

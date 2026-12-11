@@ -1,4 +1,4 @@
-# test_kick.sh with the fixed build (973d752 + this commit)
+# test_kick.sh with the fixed build (759a0e0 + this commit)
 PASS: plant status shows last_kick
 PASS: write "16" accepted
 PASS: "16": the plant got it (last_kick +0.00@0 -> +16.00@327)

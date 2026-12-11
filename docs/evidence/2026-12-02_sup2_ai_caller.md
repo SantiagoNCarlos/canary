@@ -74,7 +74,7 @@ avoids.
 
 ## Regression (KVM, kvm profile)
 
-Same build (77cf16e), deployed on QEMU/KVM, v2 active, nothing pinned.
+Same build (b549163), deployed on QEMU/KVM, v2 active, nothing pinned.
 
 | Batch | Result |
 | --- | --- |
