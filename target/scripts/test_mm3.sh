@@ -7,7 +7,7 @@
 #   3. manual rollback -> v4 rolled back -> v4 terminated; v2 active
 #   4. deploy v4 again -> promoted -> demo kick -> rolled back -> terminated
 #   at every step: at most 3 ctrl_ai, each one active/standby/shadow; at the end
-#   only v2 runs and /proc/ham has only canary_ai_v2; the plant never CRASHED
+#   only v2 runs and the only model entity in /proc/ham is canary_ai_v2; the plant never CRASHED
 # Run as root on the target: sh /data/canary/scripts/test_mm3.sh
 #
 # SPDX-FileCopyrightText: 2026 Santiago Carlos
@@ -65,7 +65,7 @@ gone v4 4; check $? "v4 terminated after the second rollback"
 show
 
 [ "$(instances)" = "v2 " ]; check $? "only v2 runs at the end"
-[ "$(ls /proc/ham | grep canary | tr '\n' ' ')" = "canary_ai_v2 " ]; check $? "HAM watches only canary_ai_v2"
+[ "$(ls /proc/ham | grep canary_ai_ | tr '\n' ' ')" = "canary_ai_v2 " ]; check $? "of the models, HAM watches only canary_ai_v2 (canary_supervisor is the supervisor, HAM-3)"
 [ "$(n_inst)" -le 3 ]; check $? "never more than 3 instances (now $(n_inst))"
 st | grep -q CRASHED; [ $? -ne 0 ]; check $? "plant never CRASHED"
 echo "--- model_mgr log"

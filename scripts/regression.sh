@@ -52,7 +52,7 @@ batch() {   # batch <script> <label> <runs>
 say "-- 1. smoke: one run of every test"
 batch sup56_batch.sh "${label}_smoke_sup56" 1 || stop_here "smoke test_sup56 failed"
 batch rec_demo_batch.sh "${label}_smoke_rd" 1 || stop_here "smoke rec_demo failed"
-for t in test_review test_kick test_iso1 test_ham1 test_sup8_ham2 test_bb test_tmo_starved; do
+for t in test_review test_kick test_iso1 test_ham1 test_sup8_ham2 test_ham3_sup test_mm3 test_bb test_tmo_starved; do
     single "$t" || stop_here "$t failed"
 done
 single rec_nocanary "$CANARY_DIR/log/nc.log" || stop_here "rec_nocanary (the demo without Canary) failed"

@@ -55,7 +55,8 @@ wait_name() {
     waitfor /dev/name/local/$1 3 >/dev/null 2>&1 || echo "warning: $1 did not appear"
 }
 
-# HAM first: ctrl_ai instances self-attach to it (HAM-1).
+# HAM first: model_mgr attaches every ctrl_ai to it by pid (HAM-1), and the
+# supervisor attaches itself (HAM-3).
 if [ -x $BIN/ham ]; then
     if pidin -p ham 2>/dev/null | grep -q ham; then
         echo "ham already running"

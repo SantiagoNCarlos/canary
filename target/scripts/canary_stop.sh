@@ -1,7 +1,8 @@
 #!/bin/sh
 # canary_stop.sh - stop every Canary process: SIGTERM, wait, then SIGKILL.
-# HAM is stopped after the SIGTERM round (ctrl_ai detaches from HAM on a
-# clean exit) and before any SIGKILL, so it does not restart what we kill.
+# HAM is stopped after the SIGTERM round (a clean exit is not a death HAM acts
+# on, and the supervisor detaches itself first) and before any SIGKILL, so it
+# does not restart what we kill.
 #
 # SPDX-FileCopyrightText: 2026 Santiago Carlos
 # SPDX-License-Identifier: Apache-2.0

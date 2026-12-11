@@ -13,7 +13,9 @@
  *   supervisor lost the ring stops advancing for LOST_MS while it was moving
  *                   (supervisor killed or hung): the last 15 s at once,
  *                   <seq>_supervisor-lost.bin, and pending event dumps are
- *                   flushed
+ *                   flushed. HAM usually restarts a killed supervisor sooner
+ *                   than LOST_MS: its START record (BB_START_RESTARTED) then
+ *                   triggers the same dump, the last 15 s before it
  *   periodic        every PERIODIC_MS, latest.bin = the last 15 s
  *   on stop         (SIGTERM) a pending event dump is written with what there is,
  *                   and latest.bin once more
@@ -226,6 +228,7 @@ int main(int argc, char **argv)
     const canary_bb_t *bb = NULL;
     uint64_t seen = 0, last_head = 0, head_t = rt_now_ns(), periodic_t = rt_now_ns();
     int moving = 0;
+    uint64_t lost_head = UINT64_MAX; /* head when the last supervisor-lost dump was written */
     uint64_t pend_from = 0, pend_until = 0, pend_seq = 0; /* pending event dump */
     char pend_name[64] = "";
     unsigned long dumps = 0;
@@ -253,7 +256,21 @@ int main(int argc, char **argv)
         if (head - seen > bb->n) seen = head - bb->n;
         for (; seen < head; seen++) {
             canary_bb_rec_t rec;
-            if (bb_read(bb, seen, &rec) != 0 || !is_trigger(&rec)) continue;
+            if (bb_read(bb, seen, &rec) != 0) continue;
+            if (rec.type == BB_REC_START && rec.viol == BB_START_RESTARTED && seen != lost_head) {
+                /* HAM restarted a supervisor that died: the same dump as a lost ring,
+                 * up to and including the restart record */
+                char name[64];
+                snprintf(name, sizeof name, "%llu_supervisor-lost", (unsigned long long)seen);
+                int n = dump(bb, seen + 1 > LAST_RECORDS ? seen + 1 - LAST_RECORDS : 0, seen + 1, name,
+                             "supervisor-lost");
+                LOGW("blackbox: supervisor restarted by HAM at seq %llu: dumped the last %d records to %s.bin",
+                     (unsigned long long)seen, n, name);
+                dumps++;
+                prune();
+                continue;
+            }
+            if (!is_trigger(&rec)) continue;
             if (pend_until == 0) {
                 pend_from = seen > PRE_RECORDS ? seen - PRE_RECORDS : 0;
                 pend_seq = seen;
@@ -282,6 +299,7 @@ int main(int argc, char **argv)
             LOGW("blackbox: the ring stopped at seq %llu for %d ms: dumped the last %d records to %s.bin",
                  (unsigned long long)head, LOST_MS, n, name);
             moving = 0; /* once per stop; a restarted supervisor sets it moving again */
+            lost_head = head; /* its START record is already covered by this dump's reason */
             dumps++;
             prune();
         }

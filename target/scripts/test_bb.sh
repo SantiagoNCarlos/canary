@@ -4,9 +4,10 @@
 #   2. HAM-2: a crash of v2 -> HAM's death pulse -> HAM event record -> the
 #      blackbox process writes an event dump containing it
 #   3. BB-2: kill -9 of the supervisor -> a supervisor-lost dump with the
-#      last records (its last tick is printed for the host-side check)
+#      last records (its last tick is printed for the host-side check); HAM
+#      restarts the supervisor (HAM-3) and its START record triggers the dump
 #   3b. /canary_bb 0600, <dir>/bb 0700, dumps 0600: uid 1001 can open none
-#   4. a restarted supervisor continues the same chain (START record)
+#   4. the restarted supervisor continues the same chain (START record)
 # Dumps are verified on the host: make bbfetch (host/bbverify.py).
 # Run as root on the target: sh /data/canary/scripts/test_bb.sh
 #
@@ -54,8 +55,7 @@ f=$(ls $DIR/bb/*.bin | head -n 1)
 on -u 1001:1001 sh -c "cat $f > /dev/null" 2>/dev/null; [ $? -ne 0 ]; check $? "uid 1001 cannot read a dump ($f)"
 on -u 1001:1001 ls $DIR/bb >/dev/null 2>&1; [ $? -ne 0 ]; check $? "uid 1001 cannot list the dumps"
 
-echo "=== 4. restart the supervisor"
-SUP_ARGS="-a v2" sh $DIR/scripts/canary_start.sh >/dev/null
+echo "=== 4. the supervisor HAM restarted"
 sleep 6.5
 slog2info -b canary_supervisor | grep "continuing the chain" | tail -n 1
 slog2info -b canary_blackbox | tail -n 8

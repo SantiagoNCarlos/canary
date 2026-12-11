@@ -44,6 +44,10 @@ enum bb_rec_type {
     BB_REC_START = 3, /* a supervisor (re)started; the chain continues */
 };
 
+/* BB_REC_START: viol = BB_START_RESTARTED when HAM restarted the supervisor
+ * after the previous one died (the blackbox process dumps the records before it). */
+#define BB_START_RESTARTED 1u
+
 /* 256 bytes. The layout is mirrored by host/bbverify.py. */
 typedef struct {
     uint64_t seq;            /* position in the chain, 0-based */

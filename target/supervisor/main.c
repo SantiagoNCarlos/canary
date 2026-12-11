@@ -35,11 +35,19 @@
  *
  * Usage: supervisor [-a <ai-version>]     e.g. -a v2  -> canary/ai/v2 active
  *        (the start-up model is trusted: STABLE, no probation)
+ *        supervisor -R                   HAM's restart after a supervisor died:
+ *        no model active, ctrl_safe commands (ham_notify.c, ham_watch_self)
+ *
+ * Availability: the supervisor attaches its own pid to HAM with a restart
+ * action (entity canary_supervisor). While it is down nothing commands the
+ * plant: after stale_ns plant_sim applies u = 0 (PLT-3) until the restarted
+ * supervisor sends again.
  *
  * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +60,7 @@
 #include "canary_msg.h"
 #include "canary_shm.h"
 #include "cartpole.h"
+#include "ham_notify.h"
 #include "ipc.h"
 #include "log.h"
 #include "params.h"
@@ -730,6 +739,7 @@ int main(int argc, char **argv)
     static sup_t sup;
     sup_t *s = &sup;
     const char *initial = NULL;
+    int restarted = 0;
     int opt;
 
     s->safe = (link_t){CANARY_NAME_CTRL_SAFE, -1, 0};
@@ -739,7 +749,11 @@ int main(int argc, char **argv)
     s->u_ai_prev_slot = -1;
     s->prev_in_env = 1;
     g_sh.runmask = CANARY_PLATFORM_RUNMASK;
-    while ((opt = getopt(argc, argv, "a:X:c:")) != -1) {
+    while ((opt = getopt(argc, argv, "a:X:c:R")) != -1) {
+        if (opt == 'R') {
+            restarted = 1;
+            continue;
+        }
         if (opt == 'c') {
             errno = 0; /* MISRA 22.8 */
             g_sh.runmask = strtoull(optarg, NULL, 0);
@@ -751,10 +765,12 @@ int main(int argc, char **argv)
         } else if (opt == 'X' && valid_ver(optarg)) {
             ver_copy(g_sh.stress_ver, optarg); /* experiment: twin rollouts in a loop on canary/ai/<ver> */
         } else {
-            fprintf(stderr, "usage: supervisor [-a <ai-version>] [-X <stress-ver>] [-c <runmask>]\n");
+            fprintf(stderr, "usage: supervisor [-a <ai-version>] [-X <stress-ver>] [-c <runmask>] [-R]\n");
             return 2;
         }
     }
+
+    if (restarted) initial = NULL; /* after a crash no model is trusted: ctrl_safe commands */
 
     cp_params_default(&g_cp);
     log_init("supervisor");
@@ -836,8 +852,18 @@ int main(int argc, char **argv)
     s->tid = tid;
     s->have_timer = 1;
     rt_late_init(&s->lat, s->t0_ns, CANARY_TIMING_PERIOD_NS);
+    if (restarted) {
+        LOGW("supervisor: restarted by HAM after the previous supervisor died: no model active, ctrl_safe commands");
+    }
     LOGI("supervisor: started, active=%s", initial ? initial : "(none)");
-    bb_put(s, BB_REC_START, NULL, 0, 0, 0, 0, 0, 0);
+    bb_put(s, BB_REC_START, NULL, restarted ? BB_START_RESTARTED : 0u, 0, 0, 0, 0, 0);
+
+    /* availability: HAM restarts this supervisor if it dies (same runmask, -R) */
+    char self[PATH_MAX];
+    if (realpath(argv[0], self) == NULL) snprintf(self, sizeof self, "%s", argv[0]);
+    char line[PATH_MAX + 48];
+    snprintf(line, sizeof line, "%s -R -c 0x%llx", self, (unsigned long long)g_sh.runmask);
+    (void)ham_watch_self(line, restarted);
     fprintf(stderr, "supervisor: running (prio %d, eval %d), active=%s\n", CANARY_PRIO_SUPERVISOR,
             CANARY_PRIO_SUPERVISOR_EVAL, initial ? initial : "none");
 
@@ -866,6 +892,7 @@ int main(int argc, char **argv)
         }
         MsgError(rcvid, ENOSYS);
     }
+    ham_unwatch_self(); /* a clean exit is not a death */
     timer_delete(tid);
     ai_call_stop();
     eval_stop(&g_sh);
