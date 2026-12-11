@@ -152,7 +152,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | QNX-1 | Kernel trace of a switch (`hang` → `ctrl_safe`) with `tracelogger`, opened in the System Profiler | P1 | Screenshot and `.kev` file in the evidence, explained in ARCHITECTURE.md | Open: trace captured and explained, the System Profiler screenshot is pending | [trace](evidence/2026-12-02_qnx1_hang_trace.md), [ARCHITECTURE.md](ARCHITECTURE.md#reading-a-switch-in-the-kernel-trace) |
-| QNX-2 | "QNX features used" table in the README | P1 | Every row points to real code and to a step of the demo | Done, [`0b6dd3c`][QNX-2] | [README](../README.md), [BUILD.md](BUILD.md) |
+| QNX-2 | Table of the QNX features used, in the README ("Why QNX") | P1 | Every row points to real code and to a step of the demo | Done, [`0b6dd3c`][QNX-2] | [README](../README.md), [BUILD.md](BUILD.md) |
 | QNX-3 | The priority inheritance trap: `ctrl_ai`'s channel uses `_NTO_CHF_FIXED_PRIORITY` | P1 | A measurement shows deadlines lost without the flag and kept with it; explained in ARCHITECTURE.md | Done, [`0b6dd3c`][QNX-3] | [measurement](evidence/2026-12-02_qnx3_priority_inheritance.md), [ARCHITECTURE.md](ARCHITECTURE.md#deadlines-against-an-untrusted-server) |
 
 [QNX-2]: https://github.com/SantiagoNCarlos/canary/commit/0b6dd3c

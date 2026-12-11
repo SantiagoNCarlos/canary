@@ -28,7 +28,7 @@ Background reading:
 
 3. **Prefer the QNX-native mechanism.** When there are two ways to build something, pick the one
    that uses message passing, pulses, a resource manager, HAM, security policies or the kernel
-   trace. Add it to the "QNX features used" table in the README.
+   trace. Add it to the "Why QNX" tables in the README.
 
 4. **Real-time hygiene in the 10 ms loop.** The supervisor's control loop does none of these:
    - call `malloc()`;

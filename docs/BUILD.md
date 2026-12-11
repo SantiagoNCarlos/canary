@@ -135,7 +135,7 @@ push without Canary. Both save their telemetry for `--replay`.
 
 ## See each QNX feature at work
 
-Each row of the README's "QNX features used" table, with the command or test that shows it. The
+Each row of the README's "Why QNX" tables, with the command or test that shows it. The
 commands run in the QNX shell (`ssh qnx-kvm`) unless they start with `make`.
 
 | Mechanism | How to see it |

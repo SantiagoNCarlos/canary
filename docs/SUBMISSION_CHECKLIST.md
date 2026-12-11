@@ -144,7 +144,8 @@ The form needs:
 - the repository URL;
 - the video URL (SUB-1, public on YouTube, under 3:00);
 - the codelab URL from section 5;
-- the evidence of QNX use: the README's "QNX features used" table.
+- the evidence of QNX use: the "Where to find the QNX connection" section of the description,
+  which points to the README's "Why QNX" tables.
 
 After submitting, open the public project page and check every link.
 
