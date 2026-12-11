@@ -453,9 +453,14 @@ static void on_tick(sup_t *s)
         const int slot = s->active;
         double u = NAN;
         int coid = atomic_load(&g_sh.slots[slot].coid);
-        int busy = 0;
+        int busy = 0, own_fault = 0;
         canary_ctrl_rep_t rep_ai;
-        e = ai_call(slot, coid, &req, CANARY_TIMING_D_AI_NS, &u, &rtt, &rep_ai, &busy);
+        e = ai_call(slot, coid, &req, CANARY_TIMING_D_AI_NS, &u, &rtt, &rep_ai, &busy, &own_fault);
+        if (own_fault) {
+            /* the supervisor's own channels failed: u_safe this tick, the model is not blamed */
+            platform = 1;
+            platform_why |= 4;
+        }
         if (e == 0) g_last_rep = rep_ai;
         if (busy) m->ai_caller_busy++;
         if (e == 0 && rtt > m->ai_rtt_max_ns) m->ai_rtt_max_ns = rtt;
@@ -469,7 +474,9 @@ static void on_tick(sup_t *s)
         }
         if (e == ESRCH || e == EBADF) slot_drop_coid(s, slot, coid, e);
         if (e == 0) u_ai = u;
-        s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
+        /* a fault of the supervisor's own channels says nothing about the model:
+         * it neither extends nor breaks its run of timeouts */
+        if (!own_fault) s->late_ticks = (e == ETIMEDOUT) ? s->late_ticks + 1 : 0;
         /* the deadline itself fired late: the supervisor did not get the CPU back in time
          * (not when the caller was still busy: then rtt is the age of the stuck request) */
         if (e == ETIMEDOUT && !busy && rtt > (uint64_t)CANARY_TIMING_D_AI_NS + PLATFORM_LATE_NS) {
@@ -496,7 +503,9 @@ static void on_tick(sup_t *s)
          * At ham.hang_kill_v1, ask model_mgr to kill the instance (HAM then
          * restarts it). Safety does not wait for this: ctrl_safe already
          * commands since the first late tick. */
-        if (e == ETIMEDOUT) {
+        if (own_fault) {
+            /* not the model's: the run is left as it is */
+        } else if (e == ETIMEDOUT) {
             if (chk.guilty & CANARY_V_DEADLINE) s->hang_streak++;
         } else {
             s->hang_streak = 0;

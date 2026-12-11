@@ -132,9 +132,10 @@ void ai_call_stop(void)
 }
 
 int ai_call(int slot, int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt,
-            canary_ctrl_rep_t *rep, int *busy)
+            canary_ctrl_rep_t *rep, int *busy, int *own_fault)
 {
     *busy = 0;
+    *own_fault = 0;
     *rtt = 0;
     if (coid == -1 || slot < 0 || slot >= SUP_SLOTS) return ENOTCONN;
     ai_call_t *c = &g_call[slot];
@@ -149,19 +150,30 @@ int ai_call(int slot, int coid, const canary_ctrl_req_t *req, uint64_t deadline_
     c->req = *req;
     c->t_post = t0;
     atomic_store_explicit(&c->busy, 1, memory_order_release);
+    /* A failure of the supervisor's own channels (the post, arming the
+     * deadline, a receive error other than the deadline) is not the model's:
+     * *own_fault tells the loop to apply u_safe without blaming it. */
     if (MsgSendPulse(g_call_coid, CANARY_PRIO_SUPERVISOR_AI_CALL, PULSE_CALL, slot) == -1) {
         int e = errno;
         atomic_store(&c->busy, 0);
+        *own_fault = 1;
         return e;
     }
     const uint64_t until = t0 + deadline_ns;
     for (;;) {
         uint64_t abs = until;
-        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE | TIMER_ABSTIME, NULL, &abs, NULL);
+        if (TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE | TIMER_ABSTIME, NULL, &abs, NULL) == -1) {
+            /* without a deadline the receive below could wait forever: give up
+             * now; the caller's late result is discarded (sequence) */
+            *own_fault = 1;
+            *rtt = rt_now_ns() - t0;
+            return ETIMEDOUT;
+        }
         struct _pulse p;
         if (MsgReceivePulse(g_res_chid, &p, sizeof p, NULL) == -1) {
             int e = errno;
             if (e == EINTR) continue; /* the deadline is absolute */
+            if (e != ETIMEDOUT) *own_fault = 1;
             *rtt = rt_now_ns() - t0;
             return e;
         }

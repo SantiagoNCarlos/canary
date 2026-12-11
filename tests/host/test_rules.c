@@ -112,6 +112,9 @@ static void self_checks(void)
     }
     r = chk(ETIMEDOUT, 1, 1, 0.0, 0.0, zero, 0.0, 0.0);
     CHECK(r.viol == RULES_V_DEADLINE && r.guilty == 0 && r.rule == RULE_NONE, "platform fault: authority, nobody blamed");
+    r = chk(EINVAL, 0, 1, 0.0, 0.0, zero, 0.0, 0.0);
+    CHECK(r.viol == RULES_V_DEADLINE && r.guilty == 0 && r.rule == RULE_NONE,
+          "an error of the supervisor's own channels (ai_call own_fault -> platform fault): u_safe, nobody blamed");
     r = chk(0, 0, 1, NAN, 0.0, zero, 0.0, 0.0);
     CHECK(r.viol == RULES_V_RANGE && r.guilty == 0, "platform fault suppresses any blame in that tick");
     r = chk(0, 0, 0, NAN, 0.0, zero, 0.0, 0.0);

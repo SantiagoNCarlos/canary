@@ -160,8 +160,10 @@ int ai_call_start(sup_shared_t *sh);
 void ai_call_stop(void);
 /* One request to the AI in `slot` with the loop's own deadline. Returns 0 and
  * *u, or an errno (ETIMEDOUT also when *busy: the slot's previous request has
- * not returned, nothing was sent; *rtt is then the time since that request). */
+ * not returned, nothing was sent; *rtt is then the time since that request).
+ * *own_fault: the error came from the supervisor's own channels, not from the
+ * model (the loop treats the tick as a platform fault: nothing blamed). */
 int ai_call(int slot, int coid, const canary_ctrl_req_t *req, uint64_t deadline_ns, double *u, uint64_t *rtt,
-            canary_ctrl_rep_t *rep, int *busy);
+            canary_ctrl_rep_t *rep, int *busy, int *own_fault);
 
 #endif /* CANARY_SUP_H */
