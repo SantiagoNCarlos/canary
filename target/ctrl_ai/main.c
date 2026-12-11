@@ -24,9 +24,10 @@
  * so it holds no privileged connection (ISO-1).
  *
  * Isolation (ISO-1, isolate.c): model_mgr spawns it directly as the
- * unprivileged uid; a HAM restart runs it as root, and then it drops to the
- * same uid before reading the model. Either way: resource limits, no
- * abilities, sealed fds.
+ * unprivileged uid; a HAM restart goes through canary_exec, which sets the
+ * same uid, security type and limits before ctrl_ai runs. Either way it never
+ * runs as root; iso_drop() checks the identity again (and would drop it if it
+ * were ever started as root). Then: resource limits, no abilities, sealed fds.
  *
  * Faults (AI-5; model_mgr's /dev/canary/fault sends the signal, numbers in
  * canary_msg.h):
@@ -190,9 +191,10 @@ int main(int argc, char **argv)
     sigaction(SIGUSR2, &sa, NULL);
     for (int k = CANARY_FAULT_RT_OPEN_ACT; k <= CANARY_FAULT_RT_SLOW; k++) sigaction(SIGRTMIN + k, &sa, NULL);
 
-    /* ISO-1: unprivileged from here on (drop if started as root by a HAM
-     * restart; already 1001 when spawned by model_mgr), abilities denied and
-     * locked; only then is the untrusted model file read and parsed */
+    /* ISO-1: unprivileged from here on (already 1001 when spawned by model_mgr
+     * or restarted by HAM through canary_exec; dropped here if it were ever
+     * started as root), abilities denied and locked; only then is the
+     * untrusted model file read and parsed */
     e = iso_drop((uid_t)uid, (gid_t)gid);
     if (e != 0) {
         fprintf(stderr, "ctrl_ai: cannot run unprivileged as %u:%u: %s (%s)\n", uid, gid, strerror(e), iso_why());
@@ -213,7 +215,7 @@ int main(int argc, char **argv)
         return f ? 1 : 0;
     }
     LOGI("ctrl_ai: %s running as uid %d gid %d (%s), RLIMIT_AS %u MB", ver, (int)getuid(), (int)getgid(),
-         started_as_root ? "dropped from root: a HAM restart" : "spawned unprivileged", (unsigned)CANARY_ISO_AI_RLIMIT_AS_MB);
+         started_as_root ? "dropped from root" : "spawned unprivileged", (unsigned)CANARY_ISO_AI_RLIMIT_AS_MB);
     LOGI("ctrl_ai: %s serving %s (%u layers, crc %08x)", ver, name, (unsigned)g_model.n_layers, (unsigned)g_model.crc);
     fprintf(stderr, "ctrl_ai: model %s (crc %08x) serving %s at prio %d as uid %d%s, RLIMIT_AS %u MB\n", path,
             (unsigned)g_model.crc, name, prio, (int)getuid(), started_as_root ? " (dropped from root)" : "",

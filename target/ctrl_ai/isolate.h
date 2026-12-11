@@ -6,12 +6,13 @@
 
 #include <sys/types.h>
 
-/* Step 1, as root, first thing: RLIMIT_AS, RLIMIT_CORE = 0, RLIMIT_NOFILE for
- * the start-up (stdio + HAM + the model file). 0 or errno. */
+/* Step 1, first thing: RLIMIT_AS, RLIMIT_CORE = 0, RLIMIT_NOFILE for the
+ * start-up (stdio + the model file; no HAM connection). 0 or errno. */
 int iso_limits(void);
 
-/* Step 2, after name_attach(): if root (a HAM restart), setgroups(0) ->
- * setgid(gid) -> setuid(uid); then, in every case, checks (exactly uid/gid,
+/* Step 2, after name_attach(): if root (never in a normal start: model_mgr and
+ * HAM's canary_exec already set the uid), setgroups(0) -> setgid(gid) ->
+ * setuid(uid); then, in every case, checks (exactly uid/gid,
  * no supplementary group, no way back to root) and every ability denied and
  * locked in both domains. 0 or errno. */
 int iso_drop(uid_t uid, gid_t gid);

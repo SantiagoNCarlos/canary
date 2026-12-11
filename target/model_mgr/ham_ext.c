@@ -7,8 +7,9 @@
  *   ham_attach("canary_ai_<ver>", 0, pid, NULL, 0)   monitor the running instance
  *   CONDDEATH (HREARMAFTERRESTART)                    on death:
  *     ham_action_restart(line, HREARMAFTERRESTART)    run the instance's command
- *                                                     line again (as root: ctrl_ai
- *                                                     drops to its uid itself)
+ *                                                     line again, through canary_exec
+ *                                                     (uid, security type and limits
+ *                                                     set before ctrl_ai runs)
  *     ham_action_log
  *
  * A hang is not detected here (no heartbeat): the supervisor counts blamed

@@ -2,8 +2,9 @@
  * isolate.c - isolation of a ctrl_ai instance (ISO-1).
  *
  * Start-up sequence (main.c). model_mgr spawns the instance directly as the
- * unprivileged uid (posix_spawnattr_setcred); only a HAM restart starts it as
- * root, and then the drop below happens first:
+ * unprivileged uid (posix_spawnattr_setcred), and HAM restarts it through
+ * canary_exec, which sets the same uid first; the drop below only acts if it
+ * were ever started as root (a second line of defence):
  *          iso_limits()      RLIMIT_AS, RLIMIT_CORE = 0, RLIMIT_NOFILE (start-up)
  *          name_attach()     (allowed without privileges)
  *          iso_drop()        as root: setgroups(0, NULL) -> setgid() -> setuid();
