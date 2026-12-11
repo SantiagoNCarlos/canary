@@ -74,8 +74,10 @@ and reports it in `/dev/canary/status`.
 ## Tests and reproducible deploys
 
 `make test` runs the host unit tests for the cart-pole dynamics, the supervisor's rules, CRC,
-SHA-256 and the model file format. On the target there is one test per requirement, listed in
-[BUILD.md](BUILD.md#tests). `scripts/regression.sh` runs the whole target regression: one smoke
+SHA-256 and the model file format. On the target, 15 test scripts (`target/scripts/test_*.sh`, listed in
+[BUILD.md](BUILD.md#tests)) and the full demo check, `canary_demo.sh`, exercise the running system.
+Not every requirement has a test of its own: [REQUIREMENTS.md](REQUIREMENTS.md) links each one to its
+evidence, a test, a recorded run or the code. `scripts/regression.sh` runs the whole target regression: one smoke
 run of every test first, then the batches, and it stops at the first failure so that I
 investigate instead of piling up failed runs. In the latest regression on KVM every single test
 passed, the full lifecycle test passed 20 times out of 20, and the recorded demo passed 10 out of
@@ -101,3 +103,12 @@ controller do not depend on them. The IDs refer to the
 | The hang-kill request is sent once per streak of timeouts (R17) | Partly mitigated: requests are now also resolved by model version. |
 | The supervisor's own reconnection is counted as a timeout of the model (R18) | It only inflates counters; no output of the model is applied. |
 | The size of a shared memory object is not checked when it is mapped (R19) | Partly fixed with `O_NOFOLLOW` and checked spawn attributes; the start order guarantees the size. |
+
+Two more came from the final independent review of the documentation and the code (December 11).
+Both are in the 10 ms loop, so I left them for after the submission freeze rather than change the
+loop without a full regression:
+
+| Finding | Why it is deferred, and what mitigates it |
+| --- | --- |
+| An error of the loop's own pulse calls (`MsgSendPulse()`, `MsgReceivePulse()` in `ai_call()`, `target/supervisor/ai_call.c`) other than a timeout is counted as a V1 fault of the model (`rules_check()` in `common/rules.c`) | Both calls use the supervisor's own private channels, which exist for the whole run, with valid arguments, and no run has shown such an error. If one happened, the result is conservative: `ctrl_safe` commands that cycle and the model is blamed. |
+| The return value of `TimerTimeout()` before the loop's `MsgReceivePulse()` is not checked (`ai_call()`) | The call has a fixed clock, fixed flags and an absolute time, and it has never failed in any run. If it did fail, that receive would wait without a deadline until the caller thread answered, which is the case the caller threads exist to avoid; the fix is to check the return and treat a failure as a timeout. |
