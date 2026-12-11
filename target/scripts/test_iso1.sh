@@ -28,7 +28,20 @@ DIR=${CANARY_DIR:-/data/canary}
 BIN=$DIR/bin
 fail=0
 check() { if [ "$1" = 0 ]; then echo "PASS: $2"; else echo "FAIL: $2"; fail=1; fi; }
-aipid() { pidin -p ctrl_ai -F '%a' 2>/dev/null | grep -v -i pid | head -n 1 | tr -d ' '; }
+# pidin -p comes back empty once in a while during these tests (never at rest):
+# retry for up to 2 s and leave pidin's stderr in the output when it did
+aipid() {
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        o=$(pidin -p ctrl_ai -F '%a' 2>/tmp/canary_aipid.err | grep -v -i pid | head -n 1 | tr -d ' ')
+        if [ -n "$o" ]; then
+            [ $i -gt 1 ] && echo "(pidin listed ctrl_ai at try $i)" >&2
+            echo $o
+            return 0
+        fi
+        sleep 0.2
+    done
+    echo "(pidin did not list ctrl_ai in 2 s: $(cat /tmp/canary_aipid.err))" >&2
+}
 # ISO-3: is a security policy in force (image built with --secpol)? Under a
 # policy, abilities belong to the security type, not to uid 0: an unrestricted
 # type keeps setuid after dropping to 1001, so the AI must run as canary_ai_t.
@@ -97,12 +110,12 @@ echo $DIR/models/v4.cnry > /dev/canary/deploy
 # empty once in a while, so retry, then fall back to model_mgr's own log line
 v4=
 for i in 1 2 3 4 5; do
-    v4=$(pidin -p ctrl_ai -F '%a %N %U' 2>/dev/null | grep ctrl_ai | grep -v " $q " | awk '{print $1}' | grep -v "^$q$" | head -n 1)
+    v4=$(pidin -p ctrl_ai -F '%a %N %U' 2>/tmp/canary_aipid.err | grep ctrl_ai | grep -v " $q " | awk '{print $1}' | grep -v "^$q$" | head -n 1)
     [ -n "$v4" ] && break
     sleep 0.1
 done
 slog2info -b canary_model_mgr | grep -E "v4 (raised|warm)|spawned ctrl_ai v4" | tail -n 3
-[ -z "$v4" ] && { v4=$(slog2info -b canary_model_mgr | sed -n 's/.*spawned ctrl_ai v4 (pid \([0-9]*\),.*/\1/p' | tail -n 1); echo "(pidin did not list v4: pid $v4 from model_mgr's log)"; }
+[ -z "$v4" ] && { v4=$(slog2info -b canary_model_mgr | sed -n 's/.*spawned ctrl_ai v4 (pid \([0-9]*\),.*/\1/p' | tail -n 1); echo "(pidin did not list v4: pid $v4 from model_mgr's log; pidin: $(cat /tmp/canary_aipid.err))"; }
 [ -n "$v4" ]; check $? "the deployed v4 instance was found"
 pidin -p $v4 -F "%a %b %p %N %U %V"
 pidin -p $v4 -F "%a %p %U" | grep -q "20f *1001"; check $? "model_mgr (root) raised the new 1001 instance from 15 to 20 with SchedSet"
