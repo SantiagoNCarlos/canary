@@ -1,6 +1,7 @@
 /*
  * model_mgr - the /dev/canary resource manager (MM-1) and model deployment
- * (MM-2). Prio 30, single-threaded; never on the control path.
+ * (MM-2). Prio 30 (fixed: requests do not inherit the client's priority),
+ * one request thread plus the hang killer; never on the control path.
  *
  *   /dev/canary/status    r   modes, models, shadow score, counters, events
  *                             (the same text as canary_stat, target/lib/status.c)
@@ -22,8 +23,13 @@
  * not register its name in time), ENOTSUP.
  *
  * QNX calls (SDP 8.0 docs):
- *   resource manager skeleton: dispatch_create(), iofunc_func_init(),
- *   iofunc_attr_init(), resmgr_attach() per path, dispatch_block()/_handler()
+ *   resource manager skeleton: dispatch_create_channel() on a channel of our
+ *   own, iofunc_func_init(), iofunc_attr_init(), resmgr_attach() per path,
+ *   dispatch_block()/_handler()
+ *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create_channel.html
+ *   ChannelCreate(_NTO_CHF_FIXED_PRIORITY | _NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT):
+ *   requests are served at prio 30 whatever the client's priority (QNX-3)
+ *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html
  *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/skeleton_SIMPLE_ST_EG.html
  *     https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/r/resmgr_attach.html
  *   io_read / io_write handlers with iofunc_read_verify(), iofunc_write_verify(),
@@ -904,9 +910,20 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    dispatch_t *dpp = dispatch_create();
+    /* QNX-3: a channel created by dispatch_create() lends the client's priority
+     * to the receiving thread, so a write from a shell at 10 ran below every
+     * model (20) and a busy model delayed a deploy, a manual rollback or a
+     * fault injection. With _NTO_CHF_FIXED_PRIORITY every request runs at
+     * prio.model_mgr (30), above the models, whoever sends it. A resource
+     * manager's channel also needs _NTO_CHF_UNBLOCK and _NTO_CHF_DISCONNECT. */
+    int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_FIXED_PRIORITY);
+    if (chid == -1) {
+        fprintf(stderr, "model_mgr: ChannelCreate: %s\n", strerror(errno));
+        return 1;
+    }
+    dispatch_t *dpp = dispatch_create_channel(chid, 0);
     if (dpp == NULL) {
-        fprintf(stderr, "model_mgr: dispatch_create: %s\n", strerror(errno));
+        fprintf(stderr, "model_mgr: dispatch_create_channel: %s\n", strerror(errno));
         return 1;
     }
     resmgr_attr_t ra;
