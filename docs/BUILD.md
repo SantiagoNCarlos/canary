@@ -86,9 +86,19 @@ switch to the verified controller. A caption above the cart says what is going o
 (why a model was rolled back, for example). A strip under the header keeps the latest chain of cause and
 effect (for example kick, out of the safe region, switch, rollback, recovery), and a kick leaves a
 fading mark where it hit, so a switch that took microseconds can still be read seconds later.
+The header names the platform ("supervisor running on QNX 8.0"; `--target-label "QNX 8.0 (QEMU/KVM)"`
+adds where), and in replay it says at what speed the recording plays (`--speed`, 1× is real time).
+When a model is rolled back by rule (c), a chart above the cart shows the digital twin's run that
+decided it: the model and the verified controller from the same state, over 1 s, with the recovery
+line. The chart needs the twin's trajectories, which the telemetry does not carry:
+`host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json` takes the exact state
+from a black box dump (`/data/canary/blackbox/*_ROLLBACK_*.bin` on the target), reruns the
+supervisor's twin code on it (`build/host/test_rules --twin`, from `make test`), checks the result
+against the supervisor's verdict, and writes the traces next to the recording, where
+`--replay` finds them (`--twin` names another file). Without a trace file no chart is drawn.
 `host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
-with a card for each skipped stretch and each transition held on a frame marked "frozen frame"
-(it needs Playwright and Pillow; the dashboard does not).
+with a card for each skipped stretch, each transition held on a frame marked "frozen frame", and a
+card before the GIF loops (it needs Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
 `10.0.2.2`, is the machine running QEMU. If the dashboard runs on another machine, put its
@@ -114,9 +124,11 @@ The default telemetry instance keeps running meanwhile. The second one doubles t
 on the target ([measured](evidence/2026-11-25_v1_trace.md)), so we never use it during
 measurements.
 
-Recorded runs play back with `--replay`. Three recordings are in the repository:
-`docs/evidence/2026-12-11_demo_kvm.log` is the demo with Canary, recorded with the current code
-(the README's GIF comes from it; rule (c) catches v4);
+Recorded runs play back with `--replay`. Four recordings are in the repository:
+`docs/evidence/2026-12-13_demo_kvm.log` is the demo with Canary, recorded with the current code
+(the README's GIFs come from it; rule (c) catches v4, and its twin trace is
+`2026-12-13_demo_kvm.twin.json`); `docs/evidence/2026-12-11_demo_kvm.log` is the same demo two days
+earlier, without a twin trace;
 `docs/evidence/2026-12-02_host1_demo_kvm.log` is an earlier demo run in which rule (b) caught v4;
 and `docs/evidence/2026-12-02_nocanary_demo.log` is the same model and push without Canary.
 

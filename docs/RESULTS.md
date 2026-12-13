@@ -61,10 +61,11 @@ platform faults, so the verified controller commands them and no model is blamed
 path is a secure-mode image with a complete compiled policy, which I did not build.
 
 When the supervisor switches to the verified controller, it also measures how long the switch
-took, up to the actuator's acknowledgment of the safe command. In the demo recorded on 2026-12-11
-the switch took 117 µs from detection to the safe command being applied, 240 µs from the start of
-the cycle, and 0 cycles ([status](evidence/2026-12-11_demo_kvm.status.txt)). The dashboard shows
-these counters live.
+took, up to the actuator's acknowledgment of the safe command. In the demo recorded on 2026-12-13
+the switch took 112 µs from detection to the safe command being applied, 328 µs from the start of
+the cycle, and 0 cycles ([status](evidence/2026-12-13_demo_kvm.status.txt)); in the one recorded on
+2026-12-11 it took 117 µs and 240 µs ([status](evidence/2026-12-11_demo_kvm.status.txt)). The
+dashboard shows these counters live.
 
 ## The priority-inheritance trap and the deadline fix
 
