@@ -7,12 +7,14 @@ index.html, fed through the same Model as `dashboard.py --replay`.
 
 Times are seconds since the supervisor started, as shown in the event list.
 Nothing is drawn over the dashboard: every note goes in the page's caption strip,
-fixed at the bottom. Each time the caption changes (a scene: kick, switch to
-ctrl_safe, REJECT, PROMOTE, ROLLBACK, RECOVER...), that frame, at its exact tick,
+fixed at the bottom. Each time the caption changes (a step of the story: the New AI
+tested, promoted, the push, the rescue, the Current AI back), that frame, at its exact tick,
 is held as long as the caption takes to read (at least --freeze seconds) and
 marked "frozen frame": the hold is for reading, the run itself is not slowed
 down. The first frame after skipped time says how much was skipped, and the last
-one that the GIF starts again.
+one that the GIF starts again. The pushes of the whole log are handed to the
+page first, as the live page knows them from its fixed delay, so a push is drawn
+coming before it lands.
 
 Usage: host/dashboard/make_gif.py LOG OUT.gif --window 3.0:5.0 --window 12.4:14.8 ...
          [--fps 10] [--width 980] [--hold 3] [--freeze 2] [--viewport 1400x1040] [--crop PX]
@@ -42,7 +44,7 @@ spec.loader.exec_module(dash)
 
 def read_s(caption: str, minimum: float) -> float:
     """Seconds a caption stays: its reading time (about four words a second, plus a moment), at least minimum."""
-    return max(minimum, 0.25 * len(caption.split()) + 0.6)
+    return max(minimum, 0.25 * len(caption.split("|")[-1].split()) + 0.6)
 
 
 def main():
@@ -99,11 +101,19 @@ def main():
         page.wait_for_function("typeof onState === 'function' && P.period_s !== undefined && TWIN !== null")
         page.evaluate("document.body.classList.add('gif')")   # no player controls; notes in the caption strip
 
+        # the pushes, known before they land (the live page knows them from its 0.6 s delay):
+        # a first pass with a model of its own, whose event ids are the same as the one below
+        pre = dash.Model("replay", period)
+        for ln in lines:
+            dash.feed(pre, ln)
+        kicks = [e for e in pre.events if e["kind"] == "KICK"]
+        page.evaluate("ks => ks.forEach(k => AHEAD.set(k.id, k))", kicks)
+
         batch = []
 
         def feed():
             # the states since the last call, then the caption they leave on the page
-            cap = page.evaluate("list => { list.forEach(onState); return document.getElementById('captxt').textContent; }", batch)
+            cap = page.evaluate("list => { list.forEach(onState); return document.getElementById('caption').dataset.key; }", batch)
             batch.clear()
             return cap
 
