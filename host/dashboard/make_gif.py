@@ -6,7 +6,8 @@ speed of the run (1x) whatever the speed of this machine. The page is the real
 index.html, fed through the same Model as `dashboard.py --replay`.
 
 Times are seconds since the supervisor started, as shown in the event list.
-Between windows the GIF shows a card of its own with the time skipped. Each
+Between windows the GIF shows a card of its own with the time skipped, and
+before it loops, a card saying the recording starts again. Each
 transition (kick, switch to ctrl_safe, REJECT, PROMOTE, ROLLBACK, RECOVER) is
 drawn at its exact tick and held for --freeze seconds, marked "frozen frame":
 the hold is for reading, the run itself is not slowed down.
@@ -64,6 +65,7 @@ def main():
     windows = sorted(tuple(float(v) for v in w.split(":")) for w in args.window)
     params = dash.load_params()
     params["target"] = args.target_label
+    params["src_note"] = "recording of a real run at real speed (1×); held frames are marked \"frozen frame\""
     period = params["period_s"]
     model = dash.Model("replay", period)
     lines = [ln.strip() for ln in open(args.log) if ln.startswith(("CNRY1", "CNRY2", "CNRY3", "CNRYE"))]
@@ -84,6 +86,16 @@ def main():
         big, small = font(40), font(20)
         for txt, f, y in ((f"▶▶ {gap:.1f} s later", big, size[1] / 2 - 40),
                           (f"the recording skips from {a:.1f} s to {b:.1f} s on the supervisor clock", small, size[1] / 2 + 18)):
+            g.text(((size[0] - g.textlength(txt, font=f)) / 2, y), txt, font=f, fill=(29, 35, 43))
+        return img
+
+    def restart_card(size, t0):
+        # the last frame, before the GIF starts over: the jump back is the loop, not a reset of the run
+        img = Image.new("RGB", size, (246, 247, 249))
+        g = ImageDraw.Draw(img)
+        big, small = font(40), font(20)
+        for txt, f, y in (("\u21bb the recording starts again", big, size[1] / 2 - 40),
+                          (f"(the GIF loops; it starts again at {t0:.1f} s on the supervisor clock)", small, size[1] / 2 + 18)):
             g.text(((size[0] - g.textlength(txt, font=f)) / 2, y), txt, font=f, fill=(29, 35, 43))
         return img
 
@@ -174,6 +186,9 @@ def main():
                     nxt = na
         browser.close()
 
+    # the last frame of the run stays --hold seconds, then the restart card
+    frames[-1] = (frames[-1][0], max(frames[-1][1], round(1000 * args.hold)))
+    save(restart_card(frames[-1][0].size, windows[0][0]), 1200, "restart")
     imgs = [f for f, _ in frames]
     # one palette for every frame, from a sample of them, so unchanged pixels stay unchanged
     sample = imgs[:: max(1, len(imgs) // 24)] + [imgs[-1]]
@@ -185,7 +200,6 @@ def main():
     pal = strip.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
     q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in imgs]
     durs = [ms for _, ms in frames]
-    durs[-1] = max(durs[-1], round(1000 * args.hold))
     q[0].save(args.out, save_all=True, append_images=q[1:], duration=durs, loop=0, optimize=True, disposal=1)
     print(f"{args.out}: {len(q)} frames, {sum(durs) / 1000:.1f} s, {Path(args.out).stat().st_size // 1024} KiB")
 

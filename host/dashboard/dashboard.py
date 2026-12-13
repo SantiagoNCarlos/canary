@@ -300,6 +300,8 @@ def main():
     params = load_params()
     params["target"] = args.target_label
     if args.replay:
+        params["src_note"] = f"recording of a real run, played at {args.speed:g}×" + (" (real time)" if args.speed == 1 else "")
+    if args.replay:
         model = Model("replay", params["period_s"])
         threading.Thread(target=replay_loop, args=(args.replay, args.speed, model), daemon=True).start()
         src = f"replay of {args.replay}"

@@ -126,7 +126,7 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 const modeColor = m => css((MODE[m] || ["", "--mute"])[1]);
 const $ = id => document.getElementById(id);
 
-let P = {target:"QNX 8.0", x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
+let P = {target:"QNX 8.0", src_note:null, x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
 const KICK_TRACE_S = 3;   // the kick's mark stays on the track this long (target time), fading out
 const STORY_OLD_S = 20;   // the story strip greys out when its last step is older than this
 fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
@@ -539,7 +539,7 @@ function frame() {
   drawPlant(); drawChart();
   const age = (performance.now() - lastRx) / 1000;
   // where the data comes from, and a fixed line saying what runs the supervisor (the plant is simulated)
-  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> recording of a real run` :
+  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> ${P.src_note || "recording of a real run"}` :
     `<span class="badge" style="background:var(--ai)">LIVE</span>`;
   $("src").innerHTML = (last ? `${badge}<br>` : "") + `<span class="qnx">supervisor running on ${P.target}</span>` +
     (last ? ` · ${age < 1 ? `tick ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : " · no data");
