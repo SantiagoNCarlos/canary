@@ -9,18 +9,19 @@ In the demo, the machine is a simulated inverted pendulum on a cart, balanced ev
 
 ![The Canary dashboard replaying a demo recorded on QNX 8.0 under QEMU/KVM](docs/media/dashboard_demo.gif)
 
-The dashboard is replaying a run recorded on QNX 8.0, at the speed of the run; the GIF only skips
-the waits, marked "▶▶ N s later". A caption above the cart says what is going on, and the strip
-under the header keeps the chain of cause and effect. First, model v3 runs in shadow and is
-rejected: none of its runs on the digital twin stay inside the safe region. Then v4 passes the
-same test and is promoted, on probation (blue). Model v4 is faulty on purpose: it was trained for
-the wrong pendulum length, so the rollback you see is Canary doing its job. A 16 N push hits the
-cart and takes the pendulum out of its safe region, so the verified controller takes over in that
-same 10 ms cycle (orange), without blaming v4 for the push itself. The digital twin then replays
-that moment with both controllers: only the verified controller recovers, so v4 is rolled back
-five cycles later. About three seconds after the push, once the pendulum has been upright for a
-full second, the previous model, v2, is back in command (green). Without Canary, the same model
-and the same push drop the pendulum in 5 runs out of 5.
+The dashboard is replaying a run recorded on QNX 8.0, at the speed of the run. The GIF skips the
+waits, on cards that say how much time was skipped, and holds each transition on a frame marked
+"frozen frame": the hold is for reading, the switch itself took 117 µs. A caption above the cart
+says what is going on, and the strip under the header keeps the chain of cause and effect. First,
+model v3 runs in shadow and is rejected: none of its runs on the digital twin stay inside the safe
+region. Then v4 passes the same test and is promoted, on probation (blue). Model v4 is faulty on
+purpose: it was trained for the wrong pendulum length, so the rollback you see is Canary doing its
+job. A 16 N push hits the cart and takes the pendulum out of its safe region, so the verified
+controller takes over in that same 10 ms cycle (orange), without blaming v4 for the push itself.
+The digital twin then replays that moment with both controllers: only the verified controller
+recovers, so v4 is rolled back five cycles later. About three seconds after the push, once the
+pendulum has been upright for a full second, the previous model, v2, is back in command (green).
+Without Canary, the same model and the same push drop the pendulum in 5 runs out of 5.
 
 Canary was built for the QNX Global Hackathon 2026 (Robotics & Medical). It runs entirely on QNX
 SDP 8.0 under QEMU, and no hardware is needed.

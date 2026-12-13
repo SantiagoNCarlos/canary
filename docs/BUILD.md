@@ -86,7 +86,8 @@ switch to the verified controller. A caption above the cart says what is going o
 (why a model was rolled back, for example). A strip under the header keeps the latest chain of cause and
 effect (for example kick, out of the safe region, switch, rollback, recovery), and a kick leaves a
 fading mark where it hit, so a switch that took microseconds can still be read seconds later.
-`host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run
+`host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
+with a card for each skipped stretch and each transition held on a frame marked "frozen frame"
 (it needs Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
