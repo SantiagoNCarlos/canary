@@ -88,6 +88,13 @@ effect (for example kick, out of the safe region, switch, rollback, recovery), a
 fading mark where it hit, so a switch that took microseconds can still be read seconds later.
 The header names the platform ("supervisor running on QNX 8.0"; `--target-label "QNX 8.0 (QEMU/KVM)"`
 adds where), and in replay it says at what speed the recording plays (`--speed`, 1× is real time).
+The bottom strip also has the player. **Real time** shows every state as it arrives. **Step by
+step** stops the view at each change of state or of who commands (a shadow deployment, a
+rejection or promotion, a kick, a switch, a rollback, a recovery) until you press Play (or the
+space bar). The run itself never waits: the page keeps receiving, Play goes on from the paused
+state at the speed of the run, the strip says how far behind live (or the replay) the view is,
+and Go live catches up. Every time and counter on screen is the one measured on the target for
+the state being shown, so a pause changes none of them. The choice is remembered in the browser.
 When a model is rolled back by rule (c), a chart above the cart shows the digital twin's run that
 decided it: the model and the verified controller from the same state, over 1 s, with the recovery
 line. The chart needs the twin's trajectories, which the telemetry does not carry:
