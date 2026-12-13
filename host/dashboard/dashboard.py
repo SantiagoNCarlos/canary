@@ -21,7 +21,9 @@ page can place it on the chart where it happened, not where it arrived.
 
 The page (index.html, next to this file) gets the newest state and the last
 events through server-sent events (/stream, ~25 Hz); /params gives it the
-plant and envelope constants from common/params.json (the single source).
+plant and envelope constants from common/params.json (the single source);
+/twin gives it the rule (c) twin traces of a recording, made from its black
+box dump by twin_trace.py (none when live).
 
 Usage: host/dashboard/dashboard.py [--udp 5555] [--http 8080] [--log-dir build/bb]
        host/dashboard/dashboard.py --replay docs/evidence/2026-11-25_telemetry_demo.log [--speed 1.0]
@@ -241,7 +243,7 @@ def replay_loop(path: str, speed: float, model: Model):
         time.sleep(1.0)  # loop the recording
 
 
-def make_handler(model: Model, params: dict):
+def make_handler(model: Model, params: dict, twin: dict):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -261,6 +263,8 @@ def make_handler(model: Model, params: dict):
                 self._send(model.snapshot().encode(), "application/json")
             elif self.path == "/params":
                 self._send(json.dumps(params).encode(), "application/json")
+            elif self.path == "/twin":
+                self._send(json.dumps(twin).encode(), "application/json")
             elif self.path == "/stats":
                 self._send(json.dumps(STATS).encode(), "application/json")
             elif self.path == "/stream":
@@ -294,6 +298,7 @@ def main():
     ap.add_argument("--tel-max-mb", type=float, default=50.0)
     ap.add_argument("--replay", help="play a telemetry log in a loop instead of listening on UDP")
     ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--twin", help="rule (c) twin traces (twin_trace.py); default for --replay: the recording's .twin.json if present")
     ap.add_argument("--target-label", default="QNX 8.0", help='shown as "supervisor running on ...", e.g. "QNX 8.0 (QEMU/KVM)"')
     ap.add_argument("--stdin", action="store_true", help="read datagram lines from stdin instead of UDP (live)")
     args = ap.parse_args()
@@ -314,7 +319,9 @@ def main():
         logger = Logger(args.log_dir, args.tel_max_mb)
         threading.Thread(target=udp_loop, args=(args.udp, logger, model), daemon=True).start()
         src = f"udp/{args.udp} (anchors and telemetry logged in {args.log_dir})"
-    httpd = ThreadingHTTPServer((args.bind, args.http), make_handler(model, params))
+    twin_path = Path(args.twin) if args.twin else (Path(args.replay).with_suffix(".twin.json") if args.replay else None)
+    twin = json.loads(twin_path.read_text()) if twin_path and twin_path.exists() else {"traces": []}
+    httpd = ThreadingHTTPServer((args.bind, args.http), make_handler(model, params, twin))
     print(f"Canary dashboard: http://localhost:{args.http}  <- {src}", flush=True)
     httpd.serve_forever()
 

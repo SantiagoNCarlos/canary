@@ -83,7 +83,7 @@
   <section class="card"><h2>Plant: cart-pole <small>(simulated on QNX by plant_sim; the supervisor, the controllers and the models are real QNX processes)</small></h2>
     <div class="pills">pole color:<span class="pill" data-m="0">trusted AI in service</span><span class="pill" data-m="2">new AI on probation</span><span class="pill" data-m="1">ctrl_safe = classic safety controller</span></div>
     <div id="stage"><div class="ti"></div><div class="su"></div></div>
-    <canvas id="plant" data-h="290"></canvas>
+    <canvas id="plant" data-h="380"></canvas>
     <div id="plantinfo"></div></section>
   <section class="card"><h2>Counters</h2><div id="counters"></div>
     <div id="rules"></div>
@@ -130,6 +130,9 @@ let P = {target:"QNX 8.0", src_note:null, x_limit:2.4, half_length:0.5, u_max:10
 const KICK_TRACE_S = 3;   // the kick's mark stays on the track this long (target time), fading out
 const STORY_OLD_S = 20;   // the story strip greys out when its last step is older than this
 fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
+// rule (c) twin traces of a recording (twin_trace.py: the supervisor's twin rerun from the state in the black box)
+let TWIN = null;
+fetch("/twin").then(r => r.json()).then(t => { TWIN = t; }).catch(() => { TWIN = {traces: []}; });
 
 const hist = [];     // {t, ua, us, uf, uap, uk, mode}
 const names = {trusted:null, fresh:null};   // for the pole-color legend
@@ -197,7 +200,7 @@ function render(it) {
   if (it.rollback) {
     const v = it.rollback.ver;
     return {t:it.t, st:it.st, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
-            detail:`leaving the safe region was not ${v}'s fault, but from that same state, in the digital twin, ${v} did not recover within 1 s and ctrl_safe did (rule c)`,
+            detail:`in the digital twin, from the state where the pendulum left the safe region, ${v} did not recover within 1 s; ctrl_safe did (rule c). Leaving the safe region was not ${v}'s fault`,
             marks:[{t:it.rollback.t, color:css("--bad")}]};
   }
   let detail = `ctrl_safe took over${who ? " from " + who : ""}; the digital twin decides who is to blame`;
@@ -307,7 +310,7 @@ function storySteps(evs, s) {
       else add(e.t, `${took(v)}: ${reasons(e.bits)}${e.rule ? ", GUILTY, rule (" + RULE[e.rule] + ")" : ""}`, css("--safe"));
       break;
     case EV.VERDICT: if (e.bits !== 1) add(e.t, `rule (c): ${v} ${VERDICT[e.bits] || e.bits}`, css("--mute")); break;
-    case EV.ROLLBACK: add(e.t, `ROLLBACK ${v}: ` + (e.rule === 3 ? "not its fault, but in the digital twin only ctrl_safe recovered" : e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual"), css("--bad")); break;
+    case EV.ROLLBACK: add(e.t, `ROLLBACK ${v}: ` + (e.rule === 3 ? `in the twin, ${v} did not recover within 1 s; ctrl_safe did` : e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual"), css("--bad")); break;
     case EV.RECOVER: add(e.t, `${v} back in command`, css("--ai")); break;
     case EV.HANG: case EV.HAM: case EV.LOST: start("incident", e.t); add(e.t, describe(e).title, css("--bad")); break;
     }
@@ -336,8 +339,8 @@ function stageOf(s) {
     const rb = ev(EV.ROLLBACK), safe = ev(EV.SAFE);
     if (recent(rb, 8)) {
       const v = ver(rb), why = rb.rule === 3 ?
-        (kickNear(rb.t) ? `The kick wasn't ${v}'s fault, but in the digital twin ${v} couldn't recover from it and ctrl_safe could.` :
-                          `In the digital twin ${v} couldn't recover from that state and ctrl_safe could.`) :
+        (kickNear(rb.t) ? `The kick wasn't ${v}'s fault, but in the twin, ${v} did not recover within 1 s; ctrl_safe did.` :
+                          `In the twin, ${v} did not recover within 1 s; ctrl_safe did.`) :
         rb.rule ? `${v} broke rule (${RULE[rb.rule] || rb.rule}) on probation.` : "Rolled back by hand.";
       return {ti:`${v} rolled back`, su:`${why} ctrl_safe holds the pendulum until it settles; then ${s.act === "-" ? "nobody" : s.act} takes over.`, c:css("--bad")};
     }
@@ -465,11 +468,71 @@ function drawPlant() {
                 against ? `, braking: the cart still slides ${dir > 0 ? "left" : "right"}` : "";
     g.fillText(`${who} ${Math.abs(ua).toFixed(0)} N${why}`, cx + dir * (len + 6), y + 5); g.textAlign = "left";
   }
+  const tr = twinFor();
+  if (tr) drawTwin(g, w, h, tr);
   if (crashed) { g.fillStyle = css("--bad"); g.font = "bold 22px sans-serif"; g.fillText("CRASHED", 12, 30); }
   const who = last.mode === 1 ? "ctrl_safe" : last.mode === 3 ? "nobody (ESTOP)" : `AI ${last.act}`;
   $("plantinfo").innerHTML = `<span>x <b>${last.x.toFixed(2)} m</b></span><span>θ <b>${(last.th * 180 / Math.PI).toFixed(1)}°</b></span>` +
     `<span>commands: <b style="color:${col}">${who}</b></span>` +
     `<span>${last.in_env ? "inside the safe region" : "<b style='color:var(--bad)'>outside the safe region</b>"}</span>`;
+}
+
+// The rule (c) evidence, while a model is rolled back by it: the twin rerun from the state the
+// supervisor judged, both controllers, V against the recovery line checked at the end (1 s).
+// Only with a trace from the recording (twin_trace.py); nothing is drawn without one.
+function twinFor() {
+  if (!TWIN || !TWIN.traces || !TWIN.traces.length || !last || last.mode !== 1) return null;
+  const tNow = last.t_ns / 1e9;
+  const rb = events.filter(e => e.kind === "EV" && e.type === EV.ROLLBACK && e.rule === 3).pop();
+  if (!rb || tNow - rb.t > 8 || tNow < rb.t - 0.1) return null;
+  const exc = events.filter(e => e.kind === "EV" && e.type === EV.EXCURSION && e.ver === rb.ver && e.t <= rb.t + 0.05 && rb.t - e.t < 3).pop();
+  return exc ? TWIN.traces.find(tr => tr.tick === exc.tick && tr.ver === rb.ver) || null : null;
+}
+function drawTwin(g, w, h, tr) {   // in the strip above the pendulum, clear of the upright pole's tip
+  const L = 2 * P.half_length * w / (2 * (P.x_limit + 0.35)), tip = (h - 70) - 34 - L - 9;
+  const bx = 6, by = 2, bw = w - 12, bh = Math.max(96, Math.min(130, tip - 6 - by)), pct = V => 100 * V / tr.c_max, ymax = 300;
+  const px0 = bx + 42, px1 = bx + bw - 168, py0 = by + 30, py1 = by + bh - 18, T = tr.steps * tr.dt;
+  const X = t => px0 + (px1 - px0) * t / T, Y = p => py1 - (py1 - py0) * Math.min(p, ymax) / ymax;
+  g.save();
+  g.fillStyle = "#fff"; g.strokeStyle = css("--line"); g.lineWidth = 1;
+  g.beginPath(); g.roundRect(bx, by, bw, bh, 8); g.fill(); g.stroke();
+  g.fillStyle = css("--ink"); g.font = "bold 13px sans-serif";
+  g.fillText(`Digital twin: ${tr.ver} vs ctrl_safe, both from the state where the pendulum left the safe region`, bx + 10, by + 17);
+  g.font = "11px sans-serif"; g.fillStyle = css("--mute");
+  for (const p of [0, 100, 200, 300]) { g.fillText(`${p} %`, bx + 6, Y(p) + 4); g.fillRect(px0, Y(p), px1 - px0, p ? 0.5 : 1); }
+  g.textAlign = "center";
+  g.fillText("0 s", px0, py1 + 13); g.fillText(`${T.toFixed(0)} s`, px1, py1 + 13);
+  g.fillText("distance to the edge of the safe region, over 1 s of twin time", (px0 + px1) / 2, py1 + 13);
+  g.textAlign = "left";
+  // the recovery line, checked at the end of the run
+  const yr = Y(pct(tr.c_roa));
+  g.strokeStyle = css("--bad"); g.setLineDash([5, 4]); g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(px0, yr); g.lineTo(px1, yr); g.stroke(); g.setLineDash([]);
+  g.fillStyle = css("--bad"); g.font = "bold 11px sans-serif"; g.textAlign = "right";
+  g.fillText("recovered = below this line at 1 s", px1 - 2, yr + 13); g.textAlign = "left";
+  const line = (c, color, name, top) => {
+    const V = [tr.V0, ...c.V];
+    g.strokeStyle = color; g.lineWidth = 2.5; g.beginPath();
+    let off = null;   // where the line leaves the top of the chart: it stops there, with an arrow
+    for (let k = 0; k < V.length && off === null; k++) {
+      const x = X(k * tr.dt), y = Y(pct(V[k]));
+      if (k) g.lineTo(x, y); else g.moveTo(x, y);
+      if (pct(V[k]) >= ymax) off = x;
+    }
+    g.stroke();
+    if (off !== null) { g.fillStyle = color; g.beginPath(); g.moveTo(off, py0 - 7); g.lineTo(off - 5, py0 + 1); g.lineTo(off + 5, py0 + 1); g.fill(); }
+    if (c.limit_at) { g.fillStyle = color; g.font = "bold 13px sans-serif"; g.fillText("✕", X(c.limit_at * tr.dt) - 4, Y(pct(c.V[c.limit_at - 1])) + 4); }
+    const end = pct(V[V.length - 1]), ye = top ? py0 + 6 : py1 - 16;
+    g.fillStyle = color; g.font = "bold 12px sans-serif";
+    g.fillText(`${name}: ${c.recovered ? "recovered" : "not recovered"}`, px1 + 10, ye);
+    g.font = "11px sans-serif";
+    g.fillText(`${end > ymax ? "↑ off the chart, " : ""}${end.toFixed(0)} % at 1 s${c.limit_at ? ", hit a limit" : ""}`, px1 + 10, ye + 14);
+  };
+  // labels: the one that ends higher goes on top
+  const aiHigher = tr.ai.V[tr.ai.V.length - 1] >= tr.lqr.V[tr.lqr.V.length - 1];
+  line(tr.lqr, css("--safe"), "ctrl_safe", !aiHigher);
+  line(tr.ai, css("--prob"), tr.ver, aiHigher);
+  g.restore();
 }
 
 function drawChart() {

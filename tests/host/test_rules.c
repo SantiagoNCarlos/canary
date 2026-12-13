@@ -13,6 +13,12 @@
  *       or (b) in between wins, as on the target. The kick starts `phase`
  *       of a tick after a tick boundary (default 0), applied per substep.
  *       Used by test_rules.py to check the SUP-5/SUP-6 predictions.
+ *   test_rules --twin model.cnry x xdot theta thetadot
+ *       the rule (c) twin rollouts from that state, as the eval thread runs
+ *       them (rules_step_limits for verdict_steps ticks, then rules_recovered):
+ *       one line per tick and controller ("ai" for the model, "lqr" for
+ *       ctrl_safe) with the state and V, then the verdict of rules_verdict_c.
+ *       Used by host/dashboard/twin_trace.py for the dashboard's twin chart.
  *
  * SPDX-FileCopyrightText: 2026 Santiago Carlos
  * SPDX-License-Identifier: Apache-2.0
@@ -291,7 +297,7 @@ static int loop_run(int (*ctl)(void *, const double[4], double *), void *ctx, do
     return 0;
 }
 
-static int scenario(const char *path, double F, int ms)
+static int load_model(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -304,6 +310,35 @@ static int scenario(const char *path, double F, int ms)
         fprintf(stderr, "%s: invalid model\n", path);
         return 2;
     }
+    return 0;
+}
+
+/* The two rollouts of rules_verdict_c, tick by tick (same steps, same end test). */
+static int twin(const char *path, const double x0[CP_NX])
+{
+    if (load_model(path) != 0) return 2;
+    printf("x0 %.6f %.6f %.6f %.6f V %.3f c_roa %.3f c_max %.3f steps %d dt %.4f\n", x0[0], x0[1], x0[2], x0[3],
+           rules_V(x0), CANARY_LQR_C_ROA, CANARY_LQR_C_MAX, CANARY_SHADOW_VERDICT_STEPS, CANARY_PLANT_CONTROL_DT);
+    for (int c = 0; c < 2; c++) {
+        double x[CP_NX];
+        memcpy(x, x0, sizeof x);
+        int ok = 1;
+        for (int k = 0; k < CANARY_SHADOW_VERDICT_STEPS && ok; k++) {
+            double u;
+            if (c == 0) model_ctl(NULL, x, &u);
+            else rules_lqr_ctl(NULL, x, &u);
+            ok = rules_step_limits(&cp, x, u);
+            printf("%s %d %.6f %.6f %.6f %.6f %.3f %.4f %d\n", c == 0 ? "ai" : "lqr", k + 1, x[0], x[1], x[2], x[3], rules_V(x), u, !ok);
+        }
+        printf("%s recovered %d\n", c == 0 ? "ai" : "lqr", ok && rules_recovered(x));
+    }
+    printf("verdict %s\n", vname(rules_verdict_c(&cp, x0, CANARY_SHADOW_VERDICT_STEPS, model_ctl, NULL)));
+    return 0;
+}
+
+static int scenario(const char *path, double F, int ms)
+{
+    if (load_model(path) != 0) return 2;
     g_jumpy_kick_ticks = 0;
     loop_run(model_ctl, NULL, F, ms, 1, NULL);
     printf("handback jump max %.2f N (du_max %.1f)\n", g_handback_jump_max, CANARY_ENVELOPE_DU_MAX);
@@ -313,6 +348,10 @@ static int scenario(const char *path, double F, int ms)
 int main(int argc, char **argv)
 {
     cp_params_default(&cp);
+    if (argc == 7 && strcmp(argv[1], "--twin") == 0) {
+        const double x0[CP_NX] = {atof(argv[3]), atof(argv[4]), atof(argv[5]), atof(argv[6])};
+        return twin(argv[2], x0);
+    }
     if (argc >= 4 && strcmp(argv[1], "--scenario") == 0) {
         if (argc >= 6) g_verdict_delay = atoi(argv[5]);
         if (argc >= 7) g_kick_phase = atof(argv[6]);

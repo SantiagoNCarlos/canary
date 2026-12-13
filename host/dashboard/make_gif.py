@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--width", type=int, default=980)
     ap.add_argument("--hold", type=float, default=2.5, help="seconds the last frame stays")
     ap.add_argument("--viewport", default="1400x1040")
+    ap.add_argument("--twin", help="twin traces (default: the log's .twin.json if present)")
     ap.add_argument("--target-label", default="QNX 8.0", help='as in dashboard.py, e.g. "QNX 8.0 (QEMU/KVM)"')
     ap.add_argument("--freeze", type=float, default=1.6, help="seconds each transition is held (0: none)")
     ap.add_argument("--crop", type=int, help="keep only the top N pixels of the page (viewport pixels)")
@@ -65,6 +66,8 @@ def main():
     windows = sorted(tuple(float(v) for v in w.split(":")) for w in args.window)
     params = dash.load_params()
     params["target"] = args.target_label
+    twin_path = Path(args.twin) if args.twin else Path(args.log).with_suffix(".twin.json")
+    twin = json.loads(twin_path.read_text()) if twin_path.exists() else {"traces": []}
     params["src_note"] = "recording of a real run at real speed (1×); held frames are marked \"frozen frame\""
     period = params["period_s"]
     model = dash.Model("replay", period)
@@ -122,11 +125,13 @@ def main():
                 r.fulfill(body=(HERE / "index.html").read_bytes(), content_type="text/html; charset=utf-8")
             elif path == "params":
                 r.fulfill(body=json.dumps(params), content_type="application/json")
+            elif path == "twin":
+                r.fulfill(body=json.dumps(twin), content_type="application/json")
             else:
                 r.fulfill(status=204, body="")   # /stream: no live data; the states come from here
         page.route("http://canary.dashboard/**", route)
         page.goto("http://canary.dashboard/")
-        page.wait_for_function("typeof onState === 'function' && P.period_s !== undefined")
+        page.wait_for_function("typeof onState === 'function' && P.period_s !== undefined && TWIN !== null")
 
         batch = []
 
