@@ -82,7 +82,8 @@ Run `python3 host/dashboard/dashboard.py` and open http://localhost:8080. The da
 for telemetry on UDP port 5555 and uses only the Python standard library. It shows the
 cart-pole colored by whoever commands it, the forces of the last 10 s over bands showing who
 commanded, the event list, the counters of `/dev/canary/status`, and the timing of the last
-switch to the verified controller. A strip under the header keeps the latest chain of cause and
+switch to the verified controller. A caption above the cart says what is going on in plain words
+(why a model was rolled back, for example). A strip under the header keeps the latest chain of cause and
 effect (for example kick, out of the safe region, switch, rollback, recovery), and a kick leaves a
 fading mark where it hit, so a switch that took microseconds can still be read seconds later.
 `host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run

@@ -9,7 +9,7 @@ Times are seconds since the supervisor started, as shown in the event list.
 Windows are joined with a short "N s later" note on the frames after a cut.
 
 Usage: host/dashboard/make_gif.py LOG OUT.gif --window 3.0:5.0 --window 12.4:14.8 ...
-         [--fps 10] [--width 980] [--hold 2.5] [--viewport 1400x1010] [--crop PX]
+         [--fps 10] [--width 980] [--hold 2.5] [--viewport 1400x1040] [--crop PX]
 
 Needs Playwright (with Chromium) and Pillow; the dashboard itself does not.
 
@@ -51,7 +51,7 @@ def main():
     ap.add_argument("--fps", type=float, default=10.0)
     ap.add_argument("--width", type=int, default=980)
     ap.add_argument("--hold", type=float, default=2.5, help="seconds the last frame stays")
-    ap.add_argument("--viewport", default="1400x1010")
+    ap.add_argument("--viewport", default="1400x1040")
     ap.add_argument("--crop", type=int, help="keep only the top N pixels of the page (viewport pixels)")
     ap.add_argument("--frames-dir", help="also save every frame as PNG here")
     args = ap.parse_args()
@@ -108,7 +108,7 @@ def main():
                 msg = f"▶▶ {gap:.0f} s later"
                 f = font(22)
                 w = g.textlength(msg, font=f)
-                x0, y0 = 0.3 * img.width - w / 2 - 14, 0.27 * img.width   # over the empty top of the plant view
+                x0, y0 = 0.3 * img.width - w / 2 - 14, img.height - 64   # over the forces chart
                 g.rounded_rectangle((x0, y0, x0 + w + 28, y0 + 38), 10, fill=(29, 35, 43))
                 g.text((x0 + 14, y0 + 7), msg, font=f, fill=(255, 255, 255))
             frames.append(img)
