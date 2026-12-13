@@ -79,23 +79,31 @@ bounded by a timeout.
 ## The dashboard
 
 Run `python3 host/dashboard/dashboard.py` and open http://localhost:8080. The dashboard listens
-for telemetry on UDP port 5555 and uses only the Python standard library. It shows the
-cart-pole colored by whoever commands it, the forces of the last 10 s over bands showing who
-commanded, the event list, the counters of `/dev/canary/status`, and the timing of the last
-switch to the verified controller. A strip fixed at the bottom says what is going on in one line
-(the README's table says what each caption means). A strip under the header keeps the latest chain of cause and
-effect (for example kick, out of the safe region, switch, rollback, recovery), and a kick leaves a
-fading mark where it hit, so a switch that took microseconds can still be read seconds later.
-The header names the platform ("supervisor running on QNX 8.0"; `--target-label "QNX 8.0 (QEMU/KVM)"`
-adds where), and in replay it says at what speed the recording plays (`--speed`, 1× is real time).
-The bottom strip also has the player. **Real time** shows every state as it arrives. **Step by
-step** stops the view at each change of state or of who commands (a shadow deployment, a
-rejection or promotion, a kick, a switch, a rollback, a recovery) until you press Play (or the
+for telemetry on UDP port 5555 and uses only the Python standard library. It shows three
+characters, each with one color everywhere: the Current AI (the model last seen stable), the New
+AI (the one under test or on probation) and the Backup controller (`ctrl_safe`, no AI). Who is
+named which comes from the model's role, not from its version; the version is shown small next to
+the name. The box at the top says who is driving, and while the Backup controller drives it shows
+the last switch time next to it. Below are the cart-pole, with the pole in the color of the driver,
+the driver's force as an arrow and a push as a bigger arrow with its force on it, and the last
+10 s: who drove, as a colored band, the force on the cart, and the steps of the story where they
+happened. A strip fixed at the bottom tells the story in five numbered steps (the README's table
+says what each one means). Everything else (counters, switch timings, the AI's reply times, blame
+by rule, platform faults, the distance to the edge of the safe region, the event list) is under
+Details, closed by default. The header names the platform ("supervisor running on QNX 8.0";
+`--target-label "QNX 8.0 (QEMU/KVM)"` adds where), and in replay it says at what speed the
+recording plays (`--speed`, 1× is real time).
+The page shows every state 0.6 s after it arrives, so it knows a push before it lands and draws it
+coming. The bottom strip also has the player. **Real time** shows the states at the speed of the
+run. **Step by step** stops the view at each step of the story (a shadow deployment, a rejection
+or promotion, a push about to land, a switch, a rollback, a recovery) until you press Play (or the
 space bar). The run itself never waits: the page keeps receiving, Play goes on from the paused
 state at the speed of the run, the strip says how far behind live (or the replay) the view is,
 and Go live catches up. Every time and counter on screen is the one measured on the target for
-the state being shown, so a pause changes none of them. The choice is remembered in the browser.
-When a model is rolled back by rule (c), a chart above the cart shows the digital twin's run that
+the state being shown, so neither the delay nor a pause changes them. The choice is remembered in
+the browser.
+While a New AI is tested, a card above the cart counts its runs on the digital twin, one square
+each, against the share it needs. When a model is rolled back by rule (c), a chart above the cart shows the digital twin's run that
 decided it: the model and the verified controller from the same state, over 1 s, with the recovery
 line. The chart needs the twin's trajectories, which the telemetry does not carry:
 `host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json` takes the exact state
@@ -104,9 +112,10 @@ supervisor's twin code on it (`build/host/test_rules --twin`, from `make test`),
 against the supervisor's verdict, and writes the traces next to the recording, where
 `--replay` finds them (`--twin` names another file). Without a trace file no chart is drawn.
 `host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
-holding each new caption, at its exact tick, for as long as it takes to read (at least 2 s), on a
-frame marked "frozen frame"; skipped stretches and the loop are noted in the same strip (it needs
-Playwright and Pillow; the dashboard does not).
+holding each new step of the story, at its exact tick, for as long as it takes to read (at least
+2 s), on a frame marked "frozen frame"; skipped stretches and the loop are noted in the same strip.
+It hands the page the recording's pushes first, so they are drawn coming as on the live page (it
+needs Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
 `10.0.2.2`, is the machine running QEMU. If the dashboard runs on another machine, put its
