@@ -80,7 +80,7 @@ def load_params() -> dict:
         "x_limit": p["plant"]["x_limit"], "half_length": p["plant"]["half_length"],
         "u_max": p["plant"]["u_max"], "x_max": p["envelope"]["x_max"],
         "c_max": p["lqr"]["c_max"], "c_in": p["lqr"]["c_in"],
-        "period_s": p["timing"]["period_ns"] / 1e9, "t_prob_s": p["shadow"]["t_prob_ms"] / 1e3,
+        "period_s": p["timing"]["period_ns"] / 1e9, "d_ai_s": p["timing"]["d_ai_ns"] / 1e9, "t_prob_s": p["shadow"]["t_prob_ms"] / 1e3,
         "w_eval_s": p["shadow"]["w_eval_ms"] / 1e3, "r_min": p["shadow"]["r_min"],
     }
 

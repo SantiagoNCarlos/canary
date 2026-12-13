@@ -17,6 +17,17 @@
   .who b { color:var(--ink); }
   .who .sep { margin:0 10px; color:var(--line); }
   #src { margin-left:auto; text-align:right; font-size:12px; color:var(--mute); }
+  /* the story strip: what led to what, kept after the instant it happened */
+  #story { display:flex; align-items:center; gap:14px; padding:8px 20px; min-height:64px; background:var(--card);
+           border-bottom:1px solid var(--line); font-size:15.5px; line-height:1.35; }
+  #story .lab { flex:none; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); font-weight:600; }
+  #story .t { flex:none; font-family: ui-monospace, Menlo, monospace; font-size:13px; color:var(--mute); }
+  #story .st { font-weight:650; padding:1px 4px; border-radius:5px; white-space:nowrap; }
+  #story .st.pending { font-weight:500; font-style:italic; }
+  #story .ar { color:var(--mute); margin:0 6px; font-weight:400; }
+  #story.old { opacity:.55; }
+  .pills { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14px; color:var(--mute); margin:-2px 0 2px; }
+  .pill { font-weight:700; font-size:14px; padding:2px 10px; border-radius:12px; border:2px solid; }
   .badge { display:inline-block; font-weight:700; font-size:12px; padding:2px 8px; border-radius:6px; color:#fff; }
   main { display:grid; grid-template-columns: 1.55fr 1fr; gap:14px; padding:14px 20px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-width:0; }
@@ -45,7 +56,8 @@
   #events .d { font-size:12.5px; color:var(--mute); margin-top:1px; }
   .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; margin-bottom:4px; }
   .legend i { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:4px; }
-  .legend i.band { height:10px; opacity:.35; }
+  .legend i.band { width:16px; height:12px; opacity:.85; border-radius:2px; }
+  .legend .grp { color:var(--mute); }
   .wide { grid-column: 1 / -1; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } #mode { min-width:0; } }
 </style>
@@ -53,12 +65,14 @@
 <body>
 <header>
   <div id="mode">waiting for telemetry</div>
-  <div class="who">active <b id="act">-</b><span class="sep">|</span>standby <b id="sby">-</b><span class="sep">|</span>shadow <b id="sh">-</b> <span id="shs"></span></div>
+  <div class="who" id="who"></div>
   <div id="src">no data</div>
 </header>
+<div id="story"><span class="lab">What happened</span><span id="storyt" style="flex:1;min-width:0">waiting for events</span></div>
 <main>
-  <section class="card"><h2>Plant: cart-pole <small>(pole color = who commands)</small></h2>
-    <canvas id="plant" data-h="330"></canvas>
+  <section class="card"><h2>Plant: cart-pole <small>(simulated on QNX by plant_sim; the supervisor, the controllers and the models are real QNX processes)</small></h2>
+    <div class="pills">pole color = who commands:<span class="pill" data-m="0">AI</span><span class="pill" data-m="2">AI on probation</span><span class="pill" data-m="1">ctrl_safe (classic controller)</span></div>
+    <canvas id="plant" data-h="350"></canvas>
     <div id="plantinfo"></div></section>
   <section class="card"><h2>Counters</h2><div id="counters"></div>
     <div class="note" id="since"></div>
@@ -69,16 +83,20 @@
     </div></section>
   <section class="card"><h2>Forces (last 10 s) and who commanded</h2>
     <div class="legend">
+      <span class="grp">forces:</span>
       <span><i style="background:#111;height:4px"></i>u applied</span>
       <span><i style="background:var(--prob)"></i>u AI</span>
       <span><i style="background:repeating-linear-gradient(90deg,var(--shadow) 0 5px,transparent 5px 8px)"></i>u shadow</span>
       <span><i style="background:var(--safe)"></i>u ctrl_safe</span>
       <span><i style="background:var(--kick)"></i>kick</span>
-      <span><i class="band" style="background:var(--ai)"></i>AI commands</span>
-      <span><i class="band" style="background:var(--prob)"></i>AI on probation</span>
-      <span><i class="band" style="background:var(--safe)"></i>ctrl_safe commands</span>
     </div>
-    <canvas id="chart" data-h="340"></canvas></section>
+    <div class="legend">
+      <span class="grp">who commanded (bottom strip and background):</span>
+      <span><i class="band" style="background:var(--ai)"></i>AI</span>
+      <span><i class="band" style="background:var(--prob)"></i>AI on probation</span>
+      <span><i class="band" style="background:var(--safe)"></i>ctrl_safe</span>
+    </div>
+    <canvas id="chart" data-h="300"></canvas></section>
   <section class="card" id="evcard"><h2>Latest events <small>(newest first; time since the supervisor started)</small></h2><ul id="events"></ul></section>
 </main>
 <script>
@@ -96,7 +114,9 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 const modeColor = m => css((MODE[m] || ["", "--mute"])[1]);
 const $ = id => document.getElementById(id);
 
-let P = {x_limit:2.4, half_length:0.5, c_max:281, c_in:20.5, period_s:0.01, t_prob_s:20, r_min:0.95};
+let P = {x_limit:2.4, half_length:0.5, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
+const KICK_TRACE_S = 3;   // the kick's mark stays on the track this long (target time), fading out
+const STORY_OLD_S = 20;   // the story strip greys out when its last step is older than this
 fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
 
 const hist = [];     // {t, ua, us, uf, uap, uk, mode}
@@ -118,9 +138,9 @@ function describe(e) {   // one raw event -> {title, detail, color}
   case EV.PROMOTE: return {title:`PROMOTE ${v}`, detail:`it commands now, on probation for ${P.t_prob_s} s`, color:css("--prob")};
   case EV.STABLE: return {title:`STABLE ${v}`, detail:"passed probation", color:css("--ai")};
   case EV.ROLLBACK: return {title:`ROLLBACK ${v}`, detail:e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual rollback", color:css("--bad")};
-  case EV.SHADOW: return {title:`SHADOW ${v}`, detail:"deployed: runs in shadow, it does not command", color:css("--shadow")};
+  case EV.SHADOW: return {title:`SHADOW ${v}`, detail:"deployed: it runs without commanding, tested on the digital twin", color:css("--shadow")};
   case EV.REJECT: return {title:`REJECT ${v}`, color:css("--bad"), detail:
-      e.rule === 4 ? `only ${(100 * e.val).toFixed(0)} % of its twin rollouts stayed inside the safe region (needs ${(100 * P.r_min).toFixed(0)} %)` :
+      e.rule === 4 ? `only ${(100 * e.val).toFixed(0)} % of its runs on the digital twin stayed inside the safe region (needs ${(100 * P.r_min).toFixed(0)} %)` :
       e.rule === 5 ? "its process went away during the evaluation" : `GUILTY in shadow, rule (${RULE[e.rule] || e.rule})`};
   case EV.LOST: return {title:`LOST ${v}`, detail:"connection to the instance lost", color:css("--bad")};
   case EV.RECONNECT: return {title:`RECONNECT ${v}`, detail:"connection re-opened", color:css("--mute")};
@@ -164,10 +184,10 @@ function render(it) {
   if (it.rollback) {
     const v = it.rollback.ver;
     return {t:it.t, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
-            detail:`the switch to ctrl_safe was not blamed, but in the digital twin ${v} did not recover from that state within 1 s (it hit the pendulum's limits or ended outside the recoverable region) and ctrl_safe did (rule c)`,
+            detail:`the state left the safe region and ctrl_safe took over. ${v} is to blame: from that same state, in the digital twin, ${v} did not recover within 1 s and ctrl_safe did (rule c)`,
             marks:[{t:it.rollback.t, color:css("--bad")}]};
   }
-  let detail = `ctrl_safe took over${who ? " from " + who : ""}, not blamed`;
+  let detail = `ctrl_safe took over${who ? " from " + who : ""}; the digital twin decides who is to blame`;
   if (exc) detail += `; energy ${pct(exc.val)} of the limit`;
   if (it.verdict) detail += `; rule (c): ${it.verdict.ver} ${VERDICT[it.verdict.bits] || it.verdict.bits}`;
   return {t:it.t, color:css("--safe"), title:"SAFE: the state left the safe region", mark:"SAFE (outside)", detail, marks:[]};
@@ -178,35 +198,47 @@ function onState(s) {
   if (run !== s.run) { hist.length = 0; run = s.run; }
   last = s; lastRx = performance.now(); events = s.events || [];
   const t = s.t_ns / 1e9;
-  hist.push({t, ua:s.u_ai, us:s.u_shadow, uf:s.u_safe, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
+  hist.push({t, x:s.x, ua:s.u_ai, us:s.u_shadow, uf:s.u_safe, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
   while (hist.length && t - hist[0].t > 10.5) hist.shift();
-  renderHeader(s); renderCounters(s); renderEvents(s);
+  renderHeader(s); renderCounters(s); renderEvents(s); renderStory(s);
 }
+
+// the shadow under evaluation, if any: the eval metrics keep the last shadow after it is
+// promoted or rejected, and model_mgr only keeps an instance in shadow while it is evaluated
+// (MM-3), so only that state counts
+function evaluating(s) { return s.sh_state === 1 && s.sh && s.sh !== "-"; }
 
 function renderHeader(s) {
   const [name] = MODE[s.mode] || ["?"];
-  const el = $("mode");
-  el.style.background = modeColor(s.mode);
+  const el = $("mode"), col = modeColor(s.mode);
+  el.style.background = col;
   el.textContent = s.mode === 1 || s.act === "-" ? name : `${name} ${s.act}`;
-  $("act").textContent = s.act === "-" ? "none" : `${s.act}${s.life === 2 ? " (probation)" : ""}`;
-  $("sby").textContent = s.sby === "-" ? "none" : s.sby;
-  // the eval metrics keep the last shadow after it is promoted or rejected; model_mgr only
-  // keeps an instance in shadow while it is evaluated (MM-3), so only that state is shown
-  const evaluating = s.sh_state === 1 && s.sh && s.sh !== "-";
-  $("sh").textContent = evaluating ? s.sh : "none";
-  $("shs").textContent = evaluating ? `evaluating: ${s.sh_n} twin rollouts${s.sh_n ? ", " + Math.round(100 * s.sh_ok / s.sh_n) + " % stayed inside the safe region" : ""}` : "";
+  // one name for who commands, the same as the banner: under ctrl_safe the active model is
+  // the one control goes back to, not the one commanding
+  const act = s.act === "-" ? "none" : s.act, sby = s.sby === "-" ? "none" : s.sby;
+  const parts = s.mode === 1 ? [`commanding <b style="color:${col}">ctrl_safe</b>`, `returns to <b>${act}</b>${s.life === 2 ? " (probation)" : ""}`] :
+                s.mode === 3 ? [`commanding <b style="color:${col}">nobody (ESTOP)</b>`] :
+                [`commanding <b style="color:${col}">${act}</b>${s.life === 2 ? " on probation" : ""}`];
+  parts.push(`standby <b>${sby}</b>`, `shadow <b>${evaluating(s) ? s.sh : "none"}</b>${evaluating(s) ? " (evaluating)" : ""}`);
+  $("who").innerHTML = parts.join('<span class="sep">|</span>');
+  for (const p of document.querySelectorAll(".pill")) {
+    const m = +p.dataset.m, c = modeColor(m), on = m === s.mode;
+    p.style.borderColor = c; p.style.background = on ? c : "transparent"; p.style.color = on ? "#fff" : c; p.style.opacity = on ? 1 : 0.45;
+  }
 }
 
 function renderCounters(s) {
-  const k = [["switches to ctrl_safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["kicks", s.kick_n],
-             ["guilty, rule (a)", s.ga], ["guilty, rule (b)", s.gb], ["guilty, rule (c)", s.gc], ["platform faults (not blamed)", s.pf],
+  const k = [["switches to ctrl_safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["kicks (test disturbances)", s.kick_n],
+             ["guilty (a): late reply or bad output", s.ga], ["guilty (b): its next step would leave the safe region", s.gb],
+             ["guilty (c): did not recover in the twin", s.gc], ["platform faults: the supervisor woke up late, nobody blamed", s.pf],
              // SUP-7 (absent in recordings made before it: shown as "-")
              ["AI round trip p50 / p99 (µs)", s.ai_p50_us === undefined ? undefined : `${s.ai_p50_us} / ${s.ai_p99_us}`],
              ["last switch: detection → u_safe applied (µs)", s.sw ? s.sw_us : undefined],
              ["last switch: tick start → u_safe applied (µs)", s.sw ? s.sw_tick_us : undefined],
              ["last switch: ticks from detection to u_safe", s.sw ? s.sw_ticks : undefined]];
   $("counters").innerHTML = k.map(([l, v]) => `<div class="k"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`).join("");
-  $("since").textContent = `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
+  $("since").textContent = `For scale: one control tick is ${fmtUs(P.period_s)} µs and the AI must answer within ${fmtUs(P.d_ai_s)} µs. ` +
+    `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
   const p = 100 * (s.V ?? 0) / P.c_max;
   const col = p >= 85 ? css("--bad") : p >= 50 ? css("--warn") : css("--ai");
   $("epct").textContent = `${p.toFixed(0)} %`; $("epct").style.color = col;
@@ -214,6 +246,66 @@ function renderCounters(s) {
   $("ecin").style.left = `${100 * P.c_in / P.c_max}%`;
   $("enote").textContent = p > 100 ? "outside the safe region: ctrl_safe has authority" :
     p >= 85 ? "close to the limit of the safe region" : `the line marks ${(100 * P.c_in / P.c_max).toFixed(0)} %: below it the AI may take back control`;
+}
+
+function fmtUs(sec) { return Math.round(sec * 1e6).toLocaleString("en-US"); }
+
+// ---------- story: the latest chain of cause and effect ----------
+// A chain starts with a shadow deployment (the model lifecycle) or with a disturbance
+// or a switch to ctrl_safe (an incident), and every later event adds a step to it.
+// It stays until the next chain starts, so a step that took microseconds can still be
+// read seconds later; it greys out once its last step is STORY_OLD_S old.
+function storySteps(evs, s) {
+  let chain = [], kind = null, t0 = 0, kicked = false;   // kicked: after a kick, ctrl_safe first moves the cart back under the falling pole
+  const start = (k, t) => { chain = []; kind = k; t0 = t; kicked = false; };
+  const add = (t, text, color, extra) => { if (!chain.some(c => c.text === text)) chain.push({t, text, color, ...extra}); };
+  const incident = t => { if (kind !== "incident" || t - t0 > 3) start("incident", t); };
+  const life = t => { if (kind !== "life") start("life", t); };   // a verdict on a shadow after an incident in between
+  const took = v => `ctrl_safe took control${v ? " from " + v : ""}${s.sw ? ` in ${s.sw_us} µs` : ""}`;
+  for (const e of evs) {
+    if (e.kind === "RESTART") { start("restart", e.t); add(e.t, "RESTART: " + e.why, css("--mute")); continue; }
+    if (e.kind === "KICK") { start("incident", e.t); kicked = true; add(e.t, `KICK ${Math.abs(e.force).toFixed(0)} N pushes the cart ${e.force >= 0 ? "right" : "left"}`, css("--kick")); continue; }
+    if (e.kind !== "EV") continue;
+    const v = e.ver === "-" ? "" : e.ver;
+    switch (e.type) {
+    case EV.SHADOW: start("life", e.t); add(e.t, `SHADOW ${v}: deployed, it runs without commanding`, css("--shadow"), {ver:v}); break;
+    case EV.REJECT: life(e.t); add(e.t, `REJECT ${v}: ` + (e.rule === 4 ? `only ${(100 * e.val).toFixed(0)} % of its runs on the digital twin stayed inside the safe region (needs ${(100 * P.r_min).toFixed(0)} %)` :
+                                                   e.rule === 5 ? "its process went away" : `GUILTY in shadow, rule (${RULE[e.rule] || e.rule})`), css("--bad")); break;
+    case EV.PROMOTE:
+      life(e.t);
+      if (s.sh === v && s.sh_n) add(e.t, `${Math.round(100 * s.sh_ok / s.sh_n)} % of ${s.sh_n} runs on the digital twin stayed inside`, css("--ai"));
+      add(e.t, `PROMOTE ${v}: it commands, on probation for ${P.t_prob_s} s`, css("--prob")); break;
+    case EV.STABLE: add(e.t, `STABLE ${v}: passed probation`, css("--ai")); break;
+    case EV.EXCURSION: incident(e.t); add(e.t, `left the safe region (energy ${pct(e.val)} of the limit)`, css("--bad")); break;
+    case EV.SAFE:
+      incident(e.t);
+      if ((e.bits & V_OUTSIDE) && !e.rule) { add(e.t, "left the safe region", css("--bad"), {dup:true}); add(e.t, took("") + (kicked ? ", moves the cart under the falling pole" : ""), css("--safe")); }
+      else add(e.t, `${took(v)}: ${reasons(e.bits)}${e.rule ? ", GUILTY, rule (" + RULE[e.rule] + ")" : ""}`, css("--safe"));
+      break;
+    case EV.VERDICT: if (e.bits !== 1) add(e.t, `rule (c): ${v} ${VERDICT[e.bits] || e.bits}`, css("--mute")); break;
+    case EV.ROLLBACK: add(e.t, `ROLLBACK ${v}: ` + (e.rule === 3 ? "in the digital twin only ctrl_safe recovered" : e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual"), css("--bad")); break;
+    case EV.RECOVER: add(e.t, `${v} back in command`, css("--ai")); break;
+    case EV.HANG: case EV.HAM: case EV.LOST: start("incident", e.t); add(e.t, describe(e).title, css("--bad")); break;
+    }
+  }
+  // EXCURSION and SAFE(outside) come in the same tick: one "left the safe region" step
+  chain = chain.filter((c, i) => !(c.dup && chain.some((o, j) => j !== i && !o.dup && o.text.startsWith("left the safe region ("))));
+  if (kind === "life" && evaluating(s) && chain.length && chain[chain.length - 1].ver === s.sh)
+    chain.push({t:null, pending:true, color:css("--mute"),
+                text:`tested on the digital twin: ${s.sh_n} run${s.sh_n === 1 ? "" : "s"} so far${s.sh_n ? ", " + Math.round(100 * s.sh_ok / s.sh_n) + " % stayed inside the safe region" : ""}`});
+  return chain;
+}
+
+function renderStory(s) {
+  const steps = storySteps(events, s), tNow = s.t_ns / 1e9, el = $("story");
+  if (!steps.length) { $("storyt").textContent = "nothing yet"; return; }
+  const shown = steps.length > 5 ? steps.slice(-5) : steps, lastT = steps.filter(c => c.t !== null).pop()?.t ?? tNow;
+  const html = shown.map((c, i) => {
+    const fresh = c.t !== null && tNow - c.t < 2 && i === shown.length - 1;
+    return `<span class="st${c.pending ? " pending" : ""}" style="color:${c.color};${fresh ? `background:${c.color}22` : ""}">${c.text}</span>`;
+  }).join(' <span class="ar">→</span> ');
+  $("storyt").innerHTML = `<span class="t">${supTime(steps[0].t).toFixed(1)} s</span> ${steps.length > 5 ? '… <span class="ar">→</span>' : ""}${html}`;
+  el.classList.toggle("old", tNow - lastT > STORY_OLD_S && !steps[steps.length - 1].pending);
 }
 
 function fmtT(sec) { if (!isFinite(sec) || sec < 0) return "-"; const m = Math.floor(sec / 60); return m ? `${m} min ${Math.floor(sec % 60)} s` : `${sec.toFixed(1)} s`; }
@@ -240,7 +332,7 @@ function fit(c) {   // canvas size in CSS pixels comes from data-h, not from the
 function drawPlant() {
   const c = $("plant"), [g, w, h] = fit(c);
   g.clearRect(0, 0, w, h);
-  const span = 2 * (P.x_limit + 0.35), sx = w / span, X = x => w / 2 + x * sx, yR = h - 44;   // fixed scale
+  const span = 2 * (P.x_limit + 0.35), sx = w / span, X = x => w / 2 + x * sx, yR = h - 70;   // fixed scale
   // rail, end stops at the physical limit, meter ticks
   g.fillStyle = "#d5d9de"; g.fillRect(X(-P.x_limit), yR, 2 * P.x_limit * sx, 6);
   g.fillStyle = css("--bad");
@@ -266,6 +358,37 @@ function drawPlant() {
     g.beginPath(); g.moveTo(ax, y); g.lineTo(bx - dir * 8, y); g.stroke();
     g.beginPath(); g.moveTo(bx, y); g.lineTo(bx - dir * 12, y - 9); g.lineTo(bx - dir * 12, y + 9); g.fill();
     g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(`KICK ${Math.abs(last.u_kick).toFixed(0)} N`, (ax + bx) / 2, y - 14); g.textAlign = "left";
+  }
+  // where the latest kicks hit: the same arrow, left on the track and fading out, so the
+  // cause can still be seen after the cart has moved on
+  const tNow = last.t_ns / 1e9;
+  for (const e of events) {
+    const age = tNow - e.t;
+    if (e.kind !== "KICK" || age < 0 || age > KICK_TRACE_S) continue;
+    let near = null;
+    for (const p of hist) if (!near || Math.abs(p.t - e.t) < Math.abs(near.t - e.t)) near = p;
+    const kx = X(Math.max(-P.x_limit, Math.min(P.x_limit, near ? near.x : last.x)));
+    // drawn above the pole's reach, with a dashed line down to the spot on the track
+    const dir = Math.sign(e.force) || 1, len = 30 + 3 * Math.abs(e.force), y = 46;
+    const bx = kx - dir * 4, ax = bx - dir * len;
+    g.globalAlpha = 0.8 * (1 - age / KICK_TRACE_S);
+    g.strokeStyle = css("--kick"); g.fillStyle = css("--kick"); g.lineWidth = 2;
+    g.setLineDash([4, 4]); g.beginPath(); g.moveTo(kx, y - 12); g.lineTo(kx, yR + 6); g.stroke(); g.setLineDash([]);
+    g.lineWidth = 5; g.beginPath(); g.moveTo(ax, y); g.lineTo(bx - dir * 8, y); g.stroke();
+    g.beginPath(); g.moveTo(bx, y); g.lineTo(bx - dir * 12, y - 9); g.lineTo(bx - dir * 12, y + 9); g.fill();
+    g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(`KICK ${Math.abs(e.force).toFixed(0)} N hit here`, (ax + bx) / 2, y - 16); g.textAlign = "left";
+    g.globalAlpha = 1;
+  }
+  // the force the commander applies, under the track: it says why the cart moves (after a
+  // kick to the right, ctrl_safe pulls the cart left, back under the falling pole)
+  const ua = last.u_applied;
+  if (typeof ua === "number" && Math.abs(ua) >= 1 && last.mode !== 3) {
+    const dir = Math.sign(ua), len = 14 + 6 * Math.abs(ua), y = yR + 50, who = last.mode === 1 ? "ctrl_safe" : `AI ${last.act}`;
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(cx, y); g.lineTo(cx + dir * (len - 10), y); g.stroke();
+    g.beginPath(); g.moveTo(cx + dir * len, y); g.lineTo(cx + dir * (len - 14), y - 10); g.lineTo(cx + dir * (len - 14), y + 10); g.fill();
+    g.font = "bold 14px sans-serif"; g.textAlign = dir > 0 ? "left" : "right";
+    g.fillText(`${who} ${Math.abs(ua).toFixed(0)} N`, cx + dir * (len + 6), y + 5); g.textAlign = "left";
   }
   if (crashed) { g.fillStyle = css("--bad"); g.font = "bold 22px sans-serif"; g.fillText("CRASHED", 12, 30); }
   const who = last.mode === 1 ? "ctrl_safe" : last.mode === 3 ? "nobody (ESTOP)" : `AI ${last.act}`;
@@ -340,8 +463,8 @@ function drawChart() {
 function frame() {
   drawPlant(); drawChart();
   const age = (performance.now() - lastRx) / 1000;
-  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> recorded run` :
-    `<span class="badge" style="background:var(--ai)">LIVE</span>`;
+  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> of a run recorded on the QNX target` :
+    `<span class="badge" style="background:var(--ai)">LIVE</span> from the QNX target`;
   $("src").innerHTML = last ? `${badge}<br>${age < 1 ? `supervisor tick ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : "no data";
   requestAnimationFrame(frame);
 }
