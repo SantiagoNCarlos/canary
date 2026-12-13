@@ -82,8 +82,8 @@ Run `python3 host/dashboard/dashboard.py` and open http://localhost:8080. The da
 for telemetry on UDP port 5555 and uses only the Python standard library. It shows the
 cart-pole colored by whoever commands it, the forces of the last 10 s over bands showing who
 commanded, the event list, the counters of `/dev/canary/status`, and the timing of the last
-switch to the verified controller. A caption above the cart says what is going on in plain words
-(why a model was rolled back, for example). A strip under the header keeps the latest chain of cause and
+switch to the verified controller. A strip fixed at the bottom says what is going on in one line
+(the README's table says what each caption means). A strip under the header keeps the latest chain of cause and
 effect (for example kick, out of the safe region, switch, rollback, recovery), and a kick leaves a
 fading mark where it hit, so a switch that took microseconds can still be read seconds later.
 The header names the platform ("supervisor running on QNX 8.0"; `--target-label "QNX 8.0 (QEMU/KVM)"`
@@ -97,8 +97,9 @@ supervisor's twin code on it (`build/host/test_rules --twin`, from `make test`),
 against the supervisor's verdict, and writes the traces next to the recording, where
 `--replay` finds them (`--twin` names another file). Without a trace file no chart is drawn.
 `host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
-with a card for each skipped stretch, each transition held on a frame marked "frozen frame", and a
-card before the GIF loops (it needs Playwright and Pillow; the dashboard does not).
+holding each new caption, at its exact tick, for as long as it takes to read (at least 2 s), on a
+frame marked "frozen frame"; skipped stretches and the loop are noted in the same strip (it needs
+Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
 `10.0.2.2`, is the machine running QEMU. If the dashboard runs on another machine, put its

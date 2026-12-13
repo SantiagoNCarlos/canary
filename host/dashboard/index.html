@@ -45,10 +45,17 @@
   .k.big .l { font-size:13px; color:var(--ink); }
   #rules { font-size:12px; color:var(--mute); margin-top:8px; }
   #rules b { color:var(--ink); }
-  /* the stage: what is going on now, in plain words, big */
-  #stage { height:74px; margin:6px 0 0; overflow:hidden; }
-  #stage .ti { font-size:25px; font-weight:750; line-height:1.15; }
-  #stage .su { font-size:15px; color:var(--ink); margin-top:3px; line-height:1.3; }
+  /* the caption strip, fixed at the bottom: what is going on now, one short line; it never
+     covers the plant */
+  body { padding-bottom:66px; }
+  #caption { position:fixed; left:0; right:0; bottom:0; height:60px; display:flex; align-items:center; gap:14px;
+             padding:0 20px; background:var(--card); border-top:3px solid var(--line); box-shadow:0 -2px 10px rgba(0,0,0,.07); z-index:10; }
+  #capbar { flex:none; width:10px; height:38px; border-radius:4px; background:var(--mute); }
+  #captxt { flex:1 1 auto; min-width:0; font-size:25px; font-weight:750; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #gifnote { display:none; flex:none; align-items:center; gap:8px; font-size:15px; font-weight:700; color:#fff; background:var(--ink);
+             border-radius:8px; padding:6px 12px; }
+  .pz { display:inline-block; width:10px; height:12px; border-left:3.5px solid currentColor; border-right:3.5px solid currentColor; margin-right:4px; vertical-align:-1px; }
+  body.gif #gifnote.on { display:flex; }
   .k .l { font-size:11.5px; color:var(--mute); }
   .note { font-size:11.5px; color:var(--mute); margin-top:6px; }
   #energy { margin-top:12px; }
@@ -82,7 +89,6 @@
 <main>
   <section class="card"><h2>Plant: cart-pole <small>(simulated on QNX by plant_sim; the supervisor, the controllers and the models are real QNX processes)</small></h2>
     <div class="pills">pole color:<span class="pill" data-m="0">trusted AI in service</span><span class="pill" data-m="2">new AI on probation</span><span class="pill" data-m="1">ctrl_safe = classic safety controller</span></div>
-    <div id="stage"><div class="ti"></div><div class="su"></div></div>
     <canvas id="plant" data-h="380"></canvas>
     <div id="plantinfo"></div></section>
   <section class="card"><h2>Counters</h2><div id="counters"></div>
@@ -111,6 +117,8 @@
     <canvas id="chart" data-h="300"></canvas></section>
   <section class="card" id="evcard"><h2>Latest events <small>(newest first; time since the supervisor started)</small></h2><ul id="events"></ul></section>
 </main>
+<div id="caption"><div id="capbar"></div><div id="captxt">waiting for telemetry</div>
+  <div id="gifnote"></div></div>
 <script>
 "use strict";
 // enum canary_event_type / CANARY_V_* / rules (common/canary_shm.h, common/rules.h)
@@ -216,7 +224,7 @@ function onState(s) {
   const t = s.t_ns / 1e9;
   hist.push({t, x:s.x, ua:s.u_ai, us:s.u_shadow, uf:s.u_safe, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
   while (hist.length && t - hist[0].t > 10.5) hist.shift();
-  renderHeader(s); renderCounters(s); renderEvents(s); renderStory(s); renderStage(s);
+  renderHeader(s); renderCounters(s); renderEvents(s); renderStory(s); renderCaption(s);
 }
 
 // the shadow under evaluation, if any: the eval metrics keep the last shadow after it is
@@ -323,48 +331,47 @@ function storySteps(evs, s) {
   return chain;
 }
 
-// ---------- stage: what is going on now, in plain words ----------
-// Picked from the mode and the latest events; the rollback by rule (c) says why in one
-// sentence, because that is the point of the twin: the push was not the model's fault,
-// but it could not recover from it and ctrl_safe could.
-function stageOf(s) {
-  const tNow = s.t_ns / 1e9, ev = t => events.filter(e => e.kind === "EV" && e.type === t).pop();
-  const lastKick = events.filter(e => e.kind === "KICK").pop();
-  const kickNear = t => lastKick && lastKick.t <= t + 0.1 && t - lastKick.t < 1.5;
+// ---------- caption: what is going on now, one line of at most eight words ----------
+// Picked from the mode and the latest event; the longer story is in the strip under the
+// header, the event list, and the README (what each caption means).
+function captionOf(s) {
+  const tNow = s.t_ns / 1e9, ver = e => (e.ver === "-" ? "" : e.ver);
+  const latest = t => events.filter(e => e.kind === "EV" && e.type === t).pop();
   const recent = (e, sec) => e && tNow - e.t >= -0.1 && tNow - e.t < sec;
-  const ver = e => (e.ver === "-" ? "" : e.ver);
-  const P95 = `${(100 * P.r_min).toFixed(0)} %`;
-  if (s.mode === 3) return {ti:"Emergency stop", su:"nobody commands the actuator", c:css("--bad")};
+  if (s.mode === 3) return {text:"Emergency stop: nobody commands", c:css("--bad")};
   if (s.mode === 1) {
-    const rb = ev(EV.ROLLBACK), safe = ev(EV.SAFE);
-    if (recent(rb, 8)) {
-      const v = ver(rb), why = rb.rule === 3 ?
-        (kickNear(rb.t) ? `The kick wasn't ${v}'s fault, but in the twin, ${v} did not recover within 1 s; ctrl_safe did.` :
-                          `In the twin, ${v} did not recover within 1 s; ctrl_safe did.`) :
-        rb.rule ? `${v} broke rule (${RULE[rb.rule] || rb.rule}) on probation.` : "Rolled back by hand.";
-      return {ti:`${v} rolled back`, su:`${why} ctrl_safe holds the pendulum until it settles; then ${s.act === "-" ? "nobody" : s.act} takes over.`, c:css("--bad")};
+    const rb = latest(EV.ROLLBACK), safe = latest(EV.SAFE);
+    if (rb && (!safe || rb.t >= safe.t - 0.05) && recent(rb, 30)) {
+      const v = ver(rb);
+      return {text:rb.rule === 3 ? `${v} rolled back: it failed the twin check` : rb.rule ? `${v} rolled back: it broke rule (${RULE[rb.rule] || rb.rule})` : `${v} rolled back by hand`, c:css("--bad")};
     }
-    const us = s.sw ? ` in ${s.sw_us} µs` : "";
-    if (safe && safe.rule) return {ti:`ctrl_safe took over${us}`, su:`${ver(safe)}: ${reasons(safe.bits)}; guilty, rule (${RULE[safe.rule]})`, c:css("--safe")};
-    return {ti:`ctrl_safe took over${us}`, su:(lastKick && recent(lastKick, 2) ? "The kick pushed the pendulum out of the safe region. " : "The state left the safe region. ") +
-            "The digital twin now checks whether the model could have recovered.", c:css("--safe")};
+    return {text:`ctrl_safe took over${s.sw ? ` in ${s.sw_us} µs` : ""}`, c:css("--safe")};
   }
-  if (lastKick && recent(lastKick, 0.6)) return {ti:`Kick: a ${Math.abs(lastKick.force).toFixed(0)} N push`, su:"a test disturbance hits the cart", c:css("--kick")};
-  const rec = ev(EV.RECOVER), rej = ev(EV.REJECT), pro = ev(EV.PROMOTE);
-  if (recent(rec, 5)) return {ti:`${ver(rec)} back in command`, su:`The pendulum settled (energy below ${(100 * P.c_in / P.c_max).toFixed(0)} % of the limit), so the AI took control back.`, c:css("--ai")};
-  if (recent(rej, 6)) return {ti:`${ver(rej)} rejected: it never commands`, su:rej.rule === 4 ?
-      `Only ${(100 * rej.val).toFixed(0)} % of its runs on the digital twin stayed inside the safe region; it needs ${P95}.` : describe(rej).detail, c:css("--bad")};
-  if (evaluating(s)) return {ti:`Testing ${s.sh} in shadow`, su:`It runs beside ${s.act} without commanding. Digital twin: ${s.sh_n} run${s.sh_n === 1 ? "" : "s"} so far, ` +
-      `${s.sh_n ? Math.round(100 * s.sh_ok / s.sh_n) : 0} % stayed inside the safe region (needs ${P95}).`, c:css("--ink")};
-  if (s.mode === 2) return recent(pro, 4) && s.sh === ver(pro) && s.sh_n ?
-      {ti:`${s.act} earned control: on probation`, su:`${Math.round(100 * s.sh_ok / s.sh_n)} % of its ${s.sh_n} twin runs stayed safe. For ${P.t_prob_s} s, any fault it causes rolls it back to ${s.sby}.`, c:css("--prob")} :
-      {ti:`${s.act} in command, on probation`, su:`For ${P.t_prob_s} s, any fault it causes rolls it back to ${s.sby === "-" ? "ctrl_safe" : s.sby}.`, c:css("--prob")};
-  return {ti:`AI ${s.act} in command`, su:"ctrl_safe computes a safe command every tick, ready to take over.", c:css("--ai")};
+  // in an AI mode: the newest of the recent events that change the scene
+  const kick = events.filter(e => e.kind === "KICK").pop(), sh = latest(EV.SHADOW);
+  const cands = [
+    recent(kick, 0.6) && {t:kick.t, text:`Kick: a ${Math.abs(kick.force).toFixed(0)} N push hits the cart`, c:css("--kick")},
+    recent(latest(EV.RECOVER), 5) && {t:latest(EV.RECOVER).t, text:`Pendulum settled: ${ver(latest(EV.RECOVER))} back in command`, c:css("--ai")},
+    // back on an AI after a switch, before the RECOVER event reaches the page (it comes a state later)
+    latest(EV.SAFE) && recent(latest(EV.SAFE), 60) && !(latest(EV.RECOVER) && latest(EV.RECOVER).t >= latest(EV.SAFE).t) &&
+      {t:tNow, text:`Pendulum settled: ${s.act} back in command`, c:css("--ai")},
+    recent(latest(EV.REJECT), 6) && ((e) => ({t:e.t, c:css("--bad"), text:e.rule === 4 ? `${ver(e)} rejected: unsafe in the digital twin` :
+                                                 e.rule === 5 ? `${ver(e)} rejected: its process went away` : `${ver(e)} rejected: guilty in shadow`}))(latest(EV.REJECT)),
+    recent(latest(EV.PROMOTE), 4) && s.mode === 2 && {t:latest(EV.PROMOTE).t, text:`${ver(latest(EV.PROMOTE))} promoted: in command, on probation`, c:css("--prob")},
+    evaluating(s) && {t:sh ? sh.t : 0, text:`Testing ${s.sh} in shadow, without commanding`, c:css("--ink")},
+  ].filter(Boolean).sort((x, y) => y.t - x.t);
+  if (cands.length) return cands[0];
+  if (s.mode === 2) return {text:`${s.act} in command, on probation`, c:css("--prob")};
+  return {text:`${s.act} in command; ctrl_safe stands by`, c:css("--ai")};
 }
-function renderStage(s) {
-  const st = stageOf(s), el = $("stage");
-  el.querySelector(".ti").textContent = st.ti; el.querySelector(".ti").style.color = st.c;
-  el.querySelector(".su").textContent = st.su;
+function renderCaption(s) {
+  const c = captionOf(s);
+  $("captxt").textContent = c.text; $("captxt").style.color = c.c; $("capbar").style.background = c.c;
+}
+function gifNote(txt) {   // make_gif.py: its notes go in the strip; "⏸" is drawn (fonts lack it)
+  const n = $("gifnote"); n.textContent = "";
+  (txt || "").split("⏸").forEach((part, i) => { if (i) { const z = document.createElement("i"); z.className = "pz"; n.append(z); } if (part) n.append(part); });
+  n.classList.toggle("on", !!txt);
 }
 
 function renderStory(s) {
