@@ -16,7 +16,8 @@
   .who { color:var(--mute); font-size:15px; }
   .who b { color:var(--ink); }
   .who .sep { margin:0 10px; color:var(--line); }
-  #src { margin-left:auto; text-align:right; font-size:12px; color:var(--mute); }
+  #src { margin-left:auto; text-align:right; font-size:12px; color:var(--mute); line-height:1.6; }
+  #src .qnx { color:var(--ink); font-weight:600; font-size:13px; }
   /* the story strip: what led to what, kept after the instant it happened */
   #story { display:flex; align-items:center; gap:14px; padding:8px 20px; min-height:64px; background:var(--card);
            border-bottom:1px solid var(--line); font-size:15.5px; line-height:1.35; }
@@ -125,7 +126,7 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 const modeColor = m => css((MODE[m] || ["", "--mute"])[1]);
 const $ = id => document.getElementById(id);
 
-let P = {x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
+let P = {target:"QNX 8.0", x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
 const KICK_TRACE_S = 3;   // the kick's mark stays on the track this long (target time), fading out
 const STORY_OLD_S = 20;   // the story strip greys out when its last step is older than this
 fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
@@ -537,9 +538,11 @@ function drawChart() {
 function frame() {
   drawPlant(); drawChart();
   const age = (performance.now() - lastRx) / 1000;
-  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> recording of a real run on QNX 8.0` :
-    `<span class="badge" style="background:var(--ai)">LIVE</span> from QNX 8.0`;
-  $("src").innerHTML = last ? `${badge}<br>${age < 1 ? `supervisor tick ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : "no data";
+  // where the data comes from, and a fixed line saying what runs the supervisor (the plant is simulated)
+  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> recording of a real run` :
+    `<span class="badge" style="background:var(--ai)">LIVE</span>`;
+  $("src").innerHTML = (last ? `${badge}<br>` : "") + `<span class="qnx">supervisor running on ${P.target}</span>` +
+    (last ? ` · ${age < 1 ? `tick ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : " · no data");
   requestAnimationFrame(frame);
 }
 new EventSource("/stream").onmessage = e => { const s = JSON.parse(e.data); if (s.seq !== undefined && s.seq >= 0) onState(s); };

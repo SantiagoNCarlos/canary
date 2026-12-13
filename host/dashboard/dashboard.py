@@ -294,9 +294,11 @@ def main():
     ap.add_argument("--tel-max-mb", type=float, default=50.0)
     ap.add_argument("--replay", help="play a telemetry log in a loop instead of listening on UDP")
     ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--target-label", default="QNX 8.0", help='shown as "supervisor running on ...", e.g. "QNX 8.0 (QEMU/KVM)"')
     ap.add_argument("--stdin", action="store_true", help="read datagram lines from stdin instead of UDP (live)")
     args = ap.parse_args()
     params = load_params()
+    params["target"] = args.target_label
     if args.replay:
         model = Model("replay", params["period_s"])
         threading.Thread(target=replay_loop, args=(args.replay, args.speed, model), daemon=True).start()
