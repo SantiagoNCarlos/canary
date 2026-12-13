@@ -39,6 +39,15 @@
   #counters { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; }
   .k { background:var(--bg); border-radius:8px; padding:6px 8px; }
   .k .v { font-size:22px; font-weight:700; }
+  .k.big { grid-column: span 2; background:#fdf1e3; }
+  .k.big .v { font-size:30px; color:var(--safe); }
+  .k.big .l { font-size:13px; color:var(--ink); }
+  #rules { font-size:12px; color:var(--mute); margin-top:8px; }
+  #rules b { color:var(--ink); }
+  /* the stage: what is going on now, in plain words, big */
+  #stage { height:74px; margin:6px 0 0; overflow:hidden; }
+  #stage .ti { font-size:25px; font-weight:750; line-height:1.15; }
+  #stage .su { font-size:15px; color:var(--ink); margin-top:3px; line-height:1.3; }
   .k .l { font-size:11.5px; color:var(--mute); }
   .note { font-size:11.5px; color:var(--mute); margin-top:6px; }
   #energy { margin-top:12px; }
@@ -72,9 +81,11 @@
 <main>
   <section class="card"><h2>Plant: cart-pole <small>(simulated on QNX by plant_sim; the supervisor, the controllers and the models are real QNX processes)</small></h2>
     <div class="pills">pole color = who commands:<span class="pill" data-m="0">AI</span><span class="pill" data-m="2">AI on probation</span><span class="pill" data-m="1">ctrl_safe (classic controller)</span></div>
-    <canvas id="plant" data-h="350"></canvas>
+    <div id="stage"><div class="ti"></div><div class="su"></div></div>
+    <canvas id="plant" data-h="290"></canvas>
     <div id="plantinfo"></div></section>
   <section class="card"><h2>Counters</h2><div id="counters"></div>
+    <div id="rules"></div>
     <div class="note" id="since"></div>
     <div id="energy">
       <div class="row"><span>Energy vs. safe limit <span class="note">V(x) / c_max</span></span><b id="epct">-</b></div>
@@ -184,7 +195,7 @@ function render(it) {
   if (it.rollback) {
     const v = it.rollback.ver;
     return {t:it.t, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
-            detail:`the state left the safe region and ctrl_safe took over. ${v} is to blame: from that same state, in the digital twin, ${v} did not recover within 1 s and ctrl_safe did (rule c)`,
+            detail:`leaving the safe region was not ${v}'s fault, but from that same state, in the digital twin, ${v} did not recover within 1 s and ctrl_safe did (rule c)`,
             marks:[{t:it.rollback.t, color:css("--bad")}]};
   }
   let detail = `ctrl_safe took over${who ? " from " + who : ""}; the digital twin decides who is to blame`;
@@ -200,7 +211,7 @@ function onState(s) {
   const t = s.t_ns / 1e9;
   hist.push({t, x:s.x, ua:s.u_ai, us:s.u_shadow, uf:s.u_safe, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
   while (hist.length && t - hist[0].t > 10.5) hist.shift();
-  renderHeader(s); renderCounters(s); renderEvents(s); renderStory(s);
+  renderHeader(s); renderCounters(s); renderEvents(s); renderStory(s); renderStage(s);
 }
 
 // the shadow under evaluation, if any: the eval metrics keep the last shadow after it is
@@ -228,17 +239,20 @@ function renderHeader(s) {
 }
 
 function renderCounters(s) {
-  const k = [["switches to ctrl_safe", s.sw], ["promotions", s.promo], ["rollbacks", s.rb], ["kicks (test disturbances)", s.kick_n],
-             ["guilty (a): late reply or bad output", s.ga], ["guilty (b): its next step would leave the safe region", s.gb],
-             ["guilty (c): did not recover in the twin", s.gc], ["platform faults: the supervisor woke up late, nobody blamed", s.pf],
-             // SUP-7 (absent in recordings made before it: shown as "-")
-             ["AI round trip p50 / p99 (µs)", s.ai_p50_us === undefined ? undefined : `${s.ai_p50_us} / ${s.ai_p99_us}`],
-             ["last switch: detection → u_safe applied (µs)", s.sw ? s.sw_us : undefined],
-             ["last switch: tick start → u_safe applied (µs)", s.sw ? s.sw_tick_us : undefined],
-             ["last switch: ticks from detection to u_safe", s.sw ? s.sw_ticks : undefined]];
-  $("counters").innerHTML = k.map(([l, v]) => `<div class="k"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`).join("");
-  $("since").textContent = `For scale: one control tick is ${fmtUs(P.period_s)} µs and the AI must answer within ${fmtUs(P.d_ai_s)} µs. ` +
-    `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
+  // the four counts, then the switch time, big and with its scale; blame by rule and platform
+  // faults go to one small line (they matter to an engineer, not to the story)
+  const card = (v, l, cls) => `<div class="k${cls ? " " + cls : ""}"><div class="v">${v ?? "-"}</div><div class="l">${l}</div></div>`;
+  const tick = fmtUs(P.period_s);
+  $("counters").innerHTML =
+    card(s.sw, "switches to ctrl_safe") + card(s.promo, "promotions") + card(s.rb, "rollbacks") + card(s.kick_n, "kicks (test disturbances)") +
+    card(s.sw ? `${s.sw_us} µs` : undefined, `last switch: problem detected → ctrl_safe's command applied` +
+         (s.sw ? `${s.sw_ticks === 0 ? ", in the same tick" : `, ${s.sw_ticks} ticks later`} (one tick = ${tick} µs)` : ` (one tick = ${tick} µs)`), "big") +
+    card(s.sw ? `${s.sw_tick_us} µs` : undefined, "last switch: tick start → ctrl_safe's command applied") +
+    // SUP-7 (absent in recordings made before it: shown as "-")
+    card(s.ai_p50_us === undefined ? undefined : `${s.ai_p50_us} / ${s.ai_p99_us}`, `AI round trip p50 / p99 (µs); deadline ${fmtUs(P.d_ai_s)} µs`);
+  $("rules").innerHTML = `Blamed on a model, by rule: (a) late reply or bad output <b>${s.ga ?? "-"}</b> · (b) its next step would leave the safe region <b>${s.gb ?? "-"}</b> · ` +
+    `(c) did not recover in the digital twin <b>${s.gc ?? "-"}</b> · platform faults (the supervisor woke up late, nobody blamed) <b>${s.pf ?? "-"}</b>`;
+  $("since").textContent = `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
   const p = 100 * (s.V ?? 0) / P.c_max;
   const col = p >= 85 ? css("--bad") : p >= 50 ? css("--warn") : css("--ai");
   $("epct").textContent = `${p.toFixed(0)} %`; $("epct").style.color = col;
@@ -283,7 +297,7 @@ function storySteps(evs, s) {
       else add(e.t, `${took(v)}: ${reasons(e.bits)}${e.rule ? ", GUILTY, rule (" + RULE[e.rule] + ")" : ""}`, css("--safe"));
       break;
     case EV.VERDICT: if (e.bits !== 1) add(e.t, `rule (c): ${v} ${VERDICT[e.bits] || e.bits}`, css("--mute")); break;
-    case EV.ROLLBACK: add(e.t, `ROLLBACK ${v}: ` + (e.rule === 3 ? "in the digital twin only ctrl_safe recovered" : e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual"), css("--bad")); break;
+    case EV.ROLLBACK: add(e.t, `ROLLBACK ${v}: ` + (e.rule === 3 ? "not its fault, but in the digital twin only ctrl_safe recovered" : e.rule ? `GUILTY, rule (${RULE[e.rule] || e.rule})` : "manual"), css("--bad")); break;
     case EV.RECOVER: add(e.t, `${v} back in command`, css("--ai")); break;
     case EV.HANG: case EV.HAM: case EV.LOST: start("incident", e.t); add(e.t, describe(e).title, css("--bad")); break;
     }
@@ -294,6 +308,50 @@ function storySteps(evs, s) {
     chain.push({t:null, pending:true, color:css("--mute"),
                 text:`tested on the digital twin: ${s.sh_n} run${s.sh_n === 1 ? "" : "s"} so far${s.sh_n ? ", " + Math.round(100 * s.sh_ok / s.sh_n) + " % stayed inside the safe region" : ""}`});
   return chain;
+}
+
+// ---------- stage: what is going on now, in plain words ----------
+// Picked from the mode and the latest events; the rollback by rule (c) says why in one
+// sentence, because that is the point of the twin: the push was not the model's fault,
+// but it could not recover from it and ctrl_safe could.
+function stageOf(s) {
+  const tNow = s.t_ns / 1e9, ev = t => events.filter(e => e.kind === "EV" && e.type === t).pop();
+  const lastKick = events.filter(e => e.kind === "KICK").pop();
+  const kickNear = t => lastKick && lastKick.t <= t + 0.1 && t - lastKick.t < 1.5;
+  const recent = (e, sec) => e && tNow - e.t >= -0.1 && tNow - e.t < sec;
+  const ver = e => (e.ver === "-" ? "" : e.ver);
+  const P95 = `${(100 * P.r_min).toFixed(0)} %`;
+  if (s.mode === 3) return {ti:"Emergency stop", su:"nobody commands the actuator", c:css("--bad")};
+  if (s.mode === 1) {
+    const rb = ev(EV.ROLLBACK), safe = ev(EV.SAFE);
+    if (recent(rb, 8)) {
+      const v = ver(rb), why = rb.rule === 3 ?
+        (kickNear(rb.t) ? `The kick wasn't ${v}'s fault, but in the digital twin ${v} couldn't recover from it and ctrl_safe could.` :
+                          `In the digital twin ${v} couldn't recover from that state and ctrl_safe could.`) :
+        rb.rule ? `${v} broke rule (${RULE[rb.rule] || rb.rule}) on probation.` : "Rolled back by hand.";
+      return {ti:`${v} rolled back`, su:`${why} ctrl_safe holds the pendulum until it settles; then ${s.act === "-" ? "nobody" : s.act} takes over.`, c:css("--bad")};
+    }
+    const us = s.sw ? ` in ${s.sw_us} µs` : "";
+    if (safe && safe.rule) return {ti:`ctrl_safe took over${us}`, su:`${ver(safe)}: ${reasons(safe.bits)}; guilty, rule (${RULE[safe.rule]})`, c:css("--safe")};
+    return {ti:`ctrl_safe took over${us}`, su:(lastKick && recent(lastKick, 2) ? "The kick pushed the pendulum out of the safe region. " : "The state left the safe region. ") +
+            "The digital twin now checks whether the model could have recovered.", c:css("--safe")};
+  }
+  if (lastKick && recent(lastKick, 0.6)) return {ti:`Kick: a ${Math.abs(lastKick.force).toFixed(0)} N push`, su:"a test disturbance hits the cart", c:css("--kick")};
+  const rec = ev(EV.RECOVER), rej = ev(EV.REJECT), pro = ev(EV.PROMOTE);
+  if (recent(rec, 5)) return {ti:`${ver(rec)} back in command`, su:`The pendulum settled (energy below ${(100 * P.c_in / P.c_max).toFixed(0)} % of the limit), so the AI took control back.`, c:css("--ai")};
+  if (recent(rej, 6)) return {ti:`${ver(rej)} rejected: it never commands`, su:rej.rule === 4 ?
+      `Only ${(100 * rej.val).toFixed(0)} % of its runs on the digital twin stayed inside the safe region; it needs ${P95}.` : describe(rej).detail, c:css("--bad")};
+  if (evaluating(s)) return {ti:`Testing ${s.sh} in shadow`, su:`It runs beside ${s.act} without commanding. Digital twin: ${s.sh_n} run${s.sh_n === 1 ? "" : "s"} so far, ` +
+      `${s.sh_n ? Math.round(100 * s.sh_ok / s.sh_n) : 0} % stayed inside the safe region (needs ${P95}).`, c:css("--ink")};
+  if (s.mode === 2) return recent(pro, 4) && s.sh === ver(pro) && s.sh_n ?
+      {ti:`${s.act} earned control: on probation`, su:`${Math.round(100 * s.sh_ok / s.sh_n)} % of its ${s.sh_n} twin runs stayed safe. For ${P.t_prob_s} s, any fault it causes rolls it back to ${s.sby}.`, c:css("--prob")} :
+      {ti:`${s.act} in command, on probation`, su:`For ${P.t_prob_s} s, any fault it causes rolls it back to ${s.sby === "-" ? "ctrl_safe" : s.sby}.`, c:css("--prob")};
+  return {ti:`AI ${s.act} in command`, su:"ctrl_safe computes a safe command every tick, ready to take over.", c:css("--ai")};
+}
+function renderStage(s) {
+  const st = stageOf(s), el = $("stage");
+  el.querySelector(".ti").textContent = st.ti; el.querySelector(".ti").style.color = st.c;
+  el.querySelector(".su").textContent = st.su;
 }
 
 function renderStory(s) {
@@ -369,7 +427,7 @@ function drawPlant() {
     for (const p of hist) if (!near || Math.abs(p.t - e.t) < Math.abs(near.t - e.t)) near = p;
     const kx = X(Math.max(-P.x_limit, Math.min(P.x_limit, near ? near.x : last.x)));
     // drawn above the pole's reach, with a dashed line down to the spot on the track
-    const dir = Math.sign(e.force) || 1, len = 30 + 3 * Math.abs(e.force), y = 46;
+    const dir = Math.sign(e.force) || 1, len = 30 + 3 * Math.abs(e.force), y = 34;
     const bx = kx - dir * 4, ax = bx - dir * len;
     g.globalAlpha = 0.8 * (1 - age / KICK_TRACE_S);
     g.strokeStyle = css("--kick"); g.fillStyle = css("--kick"); g.lineWidth = 2;
@@ -463,8 +521,8 @@ function drawChart() {
 function frame() {
   drawPlant(); drawChart();
   const age = (performance.now() - lastRx) / 1000;
-  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> of a run recorded on the QNX target` :
-    `<span class="badge" style="background:var(--ai)">LIVE</span> from the QNX target`;
+  const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--warn)">REPLAY</span> recording of a real run on QNX 8.0` :
+    `<span class="badge" style="background:var(--ai)">LIVE</span> from QNX 8.0`;
   $("src").innerHTML = last ? `${badge}<br>${age < 1 ? `supervisor tick ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : "no data";
   requestAnimationFrame(frame);
 }
