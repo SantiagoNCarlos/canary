@@ -124,7 +124,8 @@ class Model:
             if kn is not None:
                 if self.kick_n is not None and kn > self.kick_n:
                     back = (d.get("tick", 0) - d.get("kick_tick", 0)) * self.period
-                    self._add({"kind": "KICK", "t": t - max(back, 0.0), "force": d.get("kick_f", 0.0)})
+                    self._add({"kind": "KICK", "t": t - max(back, 0.0), "st": stick * self.period - max(back, 0.0),
+                               "force": d.get("kick_f", 0.0)})
                 self.kick_n = kn
             d["rx_t"] = time.time()
             d["run"], d["src"] = self.run, self.src
@@ -140,6 +141,7 @@ class Model:
             ev = {k: d.get(k) for k in ("ring", "idx", "tick", "type", "rule", "bits", "val", "ver")}
             ev["kind"] = "EV"
             ev["t"] = d.get("t_ns", 0) / 1e9 - max(back, 0.0)
+            ev["st"] = d.get("tick", 0) * self.period   # supervisor clock, exact (its tick)
             self._add(ev)
         STATS["events"] += 1
 

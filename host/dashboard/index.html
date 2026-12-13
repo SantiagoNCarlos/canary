@@ -26,8 +26,8 @@
   #story .st.pending { font-weight:500; font-style:italic; }
   #story .ar { color:var(--mute); margin:0 6px; font-weight:400; }
   #story.old { opacity:.55; }
-  .pills { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14px; color:var(--mute); margin:-2px 0 2px; }
-  .pill { font-weight:700; font-size:14px; padding:2px 10px; border-radius:12px; border:2px solid; }
+  .pills { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:var(--mute); margin:-2px 0 2px; }
+  .pill { font-weight:700; font-size:13px; padding:1px 8px; border-radius:12px; border:2px solid; }
   .badge { display:inline-block; font-weight:700; font-size:12px; padding:2px 8px; border-radius:6px; color:#fff; }
   main { display:grid; grid-template-columns: 1.55fr 1fr; gap:14px; padding:14px 20px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-width:0; }
@@ -80,7 +80,7 @@
 <div id="story"><span class="lab">What happened</span><span id="storyt" style="flex:1;min-width:0">waiting for events</span></div>
 <main>
   <section class="card"><h2>Plant: cart-pole <small>(simulated on QNX by plant_sim; the supervisor, the controllers and the models are real QNX processes)</small></h2>
-    <div class="pills">pole color = who commands:<span class="pill" data-m="0">AI</span><span class="pill" data-m="2">AI on probation</span><span class="pill" data-m="1">ctrl_safe (classic controller)</span></div>
+    <div class="pills">pole color:<span class="pill" data-m="0">trusted AI in service</span><span class="pill" data-m="2">new AI on probation</span><span class="pill" data-m="1">ctrl_safe = classic safety controller</span></div>
     <div id="stage"><div class="ti"></div><div class="su"></div></div>
     <canvas id="plant" data-h="290"></canvas>
     <div id="plantinfo"></div></section>
@@ -88,7 +88,7 @@
     <div id="rules"></div>
     <div class="note" id="since"></div>
     <div id="energy">
-      <div class="row"><span>Energy vs. safe limit <span class="note">V(x) / c_max</span></span><b id="epct">-</b></div>
+      <div class="row"><span title="V(x) / c_max">Distance to the edge of the safe region <span class="note">(100 % = at the edge)</span></span><b id="epct">-</b></div>
       <div class="bar"><div class="fill" id="efill"></div><div class="cin" id="ecin" title="the AI may take back control below this level"></div></div>
       <div class="note" id="enote"></div>
     </div></section>
@@ -125,12 +125,13 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 const modeColor = m => css((MODE[m] || ["", "--mute"])[1]);
 const $ = id => document.getElementById(id);
 
-let P = {x_limit:2.4, half_length:0.5, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
+let P = {x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95};
 const KICK_TRACE_S = 3;   // the kick's mark stays on the track this long (target time), fading out
 const STORY_OLD_S = 20;   // the story strip greys out when its last step is older than this
 fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
 
 const hist = [];     // {t, ua, us, uf, uap, uk, mode}
+const names = {trusted:null, fresh:null};   // for the pole-color legend
 let last = null, lastRx = 0, run = null, events = [];
 
 // ---------- events: describe and group ----------
@@ -176,7 +177,7 @@ function group(evs) {
     if (exc && e.t - exc.t > 3) exc = null;
     if (isExc) {
       if (exc && e.t - exc.t < 0.05) { exc.parts.push(e); if (e.type === EV.SAFE) exc.ver = e.ver; continue; }
-      exc = lastExc = {kind:"EXC", t:e.t, ver:e.type === EV.SAFE ? e.ver : null, parts:[e], verdict:null, rollback:null};
+      exc = lastExc = {kind:"EXC", t:e.t, st:supT(e), ver:e.type === EV.SAFE ? e.ver : null, parts:[e], verdict:null, rollback:null};
       items.push(exc); continue;
     }
     if (lastExc && e.kind === "EV" && e.type === EV.VERDICT && !lastExc.verdict && e.t - lastExc.t < 3 &&
@@ -184,29 +185,29 @@ function group(evs) {
     if (exc && e.kind === "EV" && e.type === EV.ROLLBACK && e.rule === 3 && (!exc.ver || exc.ver === e.ver)) {
       exc.rollback = e; exc = null; continue;
     }
-    items.push({kind:"ONE", t:e.t, ev:e});
+    items.push({kind:"ONE", t:e.t, st:supT(e), ev:e});
   }
   return items.map(render);
 }
 function render(it) {
-  if (it.kind === "ONE") { const d = describe(it.ev); return {t:it.t, mark:d.title, ...d, marks:[]}; }
+  if (it.kind === "ONE") { const d = describe(it.ev); return {t:it.t, st:it.st, mark:d.title, ...d, marks:[]}; }
   const exc = it.parts.find(p => p.type === EV.EXCURSION), safe = it.parts.find(p => p.type === EV.SAFE);
   const who = safe ? safe.ver : (it.verdict ? it.verdict.ver : "");
   if (it.rollback) {
     const v = it.rollback.ver;
-    return {t:it.t, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
+    return {t:it.t, st:it.st, color:css("--bad"), title:`ROLLBACK ${v} (rule c)`, mark:`SAFE → ROLLBACK ${v}`,
             detail:`leaving the safe region was not ${v}'s fault, but from that same state, in the digital twin, ${v} did not recover within 1 s and ctrl_safe did (rule c)`,
             marks:[{t:it.rollback.t, color:css("--bad")}]};
   }
   let detail = `ctrl_safe took over${who ? " from " + who : ""}; the digital twin decides who is to blame`;
   if (exc) detail += `; energy ${pct(exc.val)} of the limit`;
   if (it.verdict) detail += `; rule (c): ${it.verdict.ver} ${VERDICT[it.verdict.bits] || it.verdict.bits}`;
-  return {t:it.t, color:css("--safe"), title:"SAFE: the state left the safe region", mark:"SAFE (outside)", detail, marks:[]};
+  return {t:it.t, st:it.st, color:css("--safe"), title:"SAFE: the state left the safe region", mark:"SAFE (outside)", detail, marks:[]};
 }
 
 // ---------- state ----------
 function onState(s) {
-  if (run !== s.run) { hist.length = 0; run = s.run; }
+  if (run !== s.run) { hist.length = 0; run = s.run; names.trusted = names.fresh = null; }
   last = s; lastRx = performance.now(); events = s.events || [];
   const t = s.t_ns / 1e9;
   hist.push({t, x:s.x, ua:s.u_ai, us:s.u_shadow, uf:s.u_safe, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
@@ -232,8 +233,14 @@ function renderHeader(s) {
                 [`commanding <b style="color:${col}">${act}</b>${s.life === 2 ? " on probation" : ""}`];
   parts.push(`standby <b>${sby}</b>`, `shadow <b>${evaluating(s) ? s.sh : "none"}</b>${evaluating(s) ? " (evaluating)" : ""}`);
   $("who").innerHTML = parts.join('<span class="sep">|</span>');
+  // the names stick: the trusted model is the last one seen stable, the new one the last
+  // one seen on probation (it keeps its name after a rollback, as the legend of a color)
+  if (s.life === 1 && s.act !== "-") names.trusted = s.act;
+  if (s.life === 2 && s.act !== "-") { names.fresh = s.act; if (s.sby !== "-") names.trusted = s.sby; }
+  const label = {0:`${names.trusted ? names.trusted + " = " : ""}trusted AI in service`, 2:`${names.fresh ? names.fresh + " = " : ""}new AI on probation`, 1:"ctrl_safe = classic safety controller"};
   for (const p of document.querySelectorAll(".pill")) {
     const m = +p.dataset.m, c = modeColor(m), on = m === s.mode;
+    p.textContent = label[m];
     p.style.borderColor = c; p.style.background = on ? c : "transparent"; p.style.color = on ? "#fff" : c; p.style.opacity = on ? 1 : 0.45;
   }
 }
@@ -249,9 +256,9 @@ function renderCounters(s) {
          (s.sw ? `${s.sw_ticks === 0 ? ", in the same tick" : `, ${s.sw_ticks} ticks later`} (one tick = ${tick} µs)` : ` (one tick = ${tick} µs)`), "big") +
     card(s.sw ? `${s.sw_tick_us} µs` : undefined, "last switch: tick start → ctrl_safe's command applied") +
     // SUP-7 (absent in recordings made before it: shown as "-")
-    card(s.ai_p50_us === undefined ? undefined : `${s.ai_p50_us} / ${s.ai_p99_us}`, `AI round trip p50 / p99 (µs); deadline ${fmtUs(P.d_ai_s)} µs`);
+    card(s.ai_p50_us === undefined ? undefined : `${s.ai_p50_us} / ${s.ai_p99_us}`, `AI reply time, typical / worst of the last ones (µs); it must answer within ${fmtUs(P.d_ai_s)} µs`);
   $("rules").innerHTML = `Blamed on a model, by rule: (a) late reply or bad output <b>${s.ga ?? "-"}</b> · (b) its next step would leave the safe region <b>${s.gb ?? "-"}</b> · ` +
-    `(c) did not recover in the digital twin <b>${s.gc ?? "-"}</b> · platform faults (the supervisor woke up late, nobody blamed) <b>${s.pf ?? "-"}</b>`;
+    `(c) did not recover in the digital twin <b>${s.gc ?? "-"}</b> · late wake-ups of the virtual machine, never blamed on a model <b>${s.pf ?? "-"}</b>`;
   $("since").textContent = `Counted by the supervisor since it started ${fmtT(s.stick * P.period_s)} ago (same values as /dev/canary/status).`;
   const p = 100 * (s.V ?? 0) / P.c_max;
   const col = p >= 85 ? css("--bad") : p >= 50 ? css("--warn") : css("--ai");
@@ -259,7 +266,7 @@ function renderCounters(s) {
   $("efill").style.width = `${Math.min(100, Math.max(0, p))}%`; $("efill").style.background = col;
   $("ecin").style.left = `${100 * P.c_in / P.c_max}%`;
   $("enote").textContent = p > 100 ? "outside the safe region: ctrl_safe has authority" :
-    p >= 85 ? "close to the limit of the safe region" : `the line marks ${(100 * P.c_in / P.c_max).toFixed(0)} %: below it the AI may take back control`;
+    p >= 85 ? "close to the edge of the safe region" : `the line marks ${(100 * P.c_in / P.c_max).toFixed(0)} %: below it the AI may take back control`;
 }
 
 function fmtUs(sec) { return Math.round(sec * 1e6).toLocaleString("en-US"); }
@@ -272,11 +279,13 @@ function fmtUs(sec) { return Math.round(sec * 1e6).toLocaleString("en-US"); }
 function storySteps(evs, s) {
   let chain = [], kind = null, t0 = 0, kicked = false;   // kicked: after a kick, ctrl_safe first moves the cart back under the falling pole
   const start = (k, t) => { chain = []; kind = k; t0 = t; kicked = false; };
-  const add = (t, text, color, extra) => { if (!chain.some(c => c.text === text)) chain.push({t, text, color, ...extra}); };
+  let cur = null;   // the event being read, for its supervisor time
+  const add = (t, text, color, extra) => { if (!chain.some(c => c.text === text)) chain.push({t, st:cur ? supT(cur) : null, text, color, ...extra}); };
   const incident = t => { if (kind !== "incident" || t - t0 > 3) start("incident", t); };
   const life = t => { if (kind !== "life") start("life", t); };   // a verdict on a shadow after an incident in between
   const took = v => `ctrl_safe took control${v ? " from " + v : ""}${s.sw ? ` in ${s.sw_us} µs` : ""}`;
   for (const e of evs) {
+    cur = e;
     if (e.kind === "RESTART") { start("restart", e.t); add(e.t, "RESTART: " + e.why, css("--mute")); continue; }
     if (e.kind === "KICK") { start("incident", e.t); kicked = true; add(e.t, `KICK ${Math.abs(e.force).toFixed(0)} N pushes the cart ${e.force >= 0 ? "right" : "left"}`, css("--kick")); continue; }
     if (e.kind !== "EV") continue;
@@ -362,12 +371,13 @@ function renderStory(s) {
     const fresh = c.t !== null && tNow - c.t < 2 && i === shown.length - 1;
     return `<span class="st${c.pending ? " pending" : ""}" style="color:${c.color};${fresh ? `background:${c.color}22` : ""}">${c.text}</span>`;
   }).join(' <span class="ar">→</span> ');
-  $("storyt").innerHTML = `<span class="t">${supTime(steps[0].t).toFixed(1)} s</span> ${steps.length > 5 ? '… <span class="ar">→</span>' : ""}${html}`;
+  $("storyt").innerHTML = `<span class="t">${(steps[0].st ?? supTime(steps[0].t)).toFixed(1)} s</span> ${steps.length > 5 ? '… <span class="ar">→</span>' : ""}${html}`;
   el.classList.toggle("old", tNow - lastT > STORY_OLD_S && !steps[steps.length - 1].pending);
 }
 
 function fmtT(sec) { if (!isFinite(sec) || sec < 0) return "-"; const m = Math.floor(sec / 60); return m ? `${m} min ${Math.floor(sec % 60)} s` : `${sec.toFixed(1)} s`; }
 
+function supT(e) { return typeof e.st === "number" ? e.st : supTime(e.t); }   // an event's time on the supervisor clock
 function supTime(t) {   // target time -> seconds since the supervisor started
   return t - (last.t_ns / 1e9 - last.stick * P.period_s);
 }
@@ -375,7 +385,7 @@ function supTime(t) {   // target time -> seconds since the supervisor started
 function renderEvents() {
   const items = group(events).slice(-12).reverse();
   $("events").innerHTML = items.map(i =>
-    `<li style="border-left-color:${i.color}"><span class="t">${supTime(i.t).toFixed(1).padStart(6, " ")} s</span>` +
+    `<li style="border-left-color:${i.color}"><span class="t">${i.st.toFixed(1).padStart(6, " ")} s</span>` +
     `<span class="ti" style="color:${i.color}">${i.title}</span><div class="d">${i.detail}</div></li>`).join("");
 }
 
@@ -401,6 +411,26 @@ function drawPlant() {
   if (!last) return;
   const crashed = (last.pflags & 2) !== 0, col = crashed ? css("--mute") : modeColor(last.mode);
   const cx = X(Math.max(-P.x_limit, Math.min(P.x_limit, last.x))), cw = 0.5 * sx, ch = 26, top = yR - 8 - ch;
+  // where the latest kick hit: a dashed outline of the cart where it was, with the same
+  // arrow pushing it, fading out; drawn under the cart, so the cart passes over it
+  const tNow = last.t_ns / 1e9;
+  for (const e of events) {
+    const age = tNow - e.t;
+    if (e.kind !== "KICK" || age < 0 || age > KICK_TRACE_S || Math.abs(last.u_kick) > 0.01) continue;
+    let near = null;
+    for (const p of hist) if (!near || Math.abs(p.t - e.t) < Math.abs(near.t - e.t)) near = p;
+    const kx = X(Math.max(-P.x_limit, Math.min(P.x_limit, near ? near.x : last.x)));
+    const dir = Math.sign(e.force) || 1, len = 30 + 3 * Math.abs(e.force), y = top + ch / 2;
+    const bx = kx - dir * (cw / 2 + 6), ax = bx - dir * len;
+    g.globalAlpha = 0.85 * (1 - age / KICK_TRACE_S);
+    g.strokeStyle = css("--kick"); g.fillStyle = css("--kick"); g.lineWidth = 2;
+    g.setLineDash([5, 4]); g.beginPath(); g.roundRect(kx - cw / 2, top, cw, ch, 5); g.stroke(); g.setLineDash([]);
+    g.lineWidth = 5; g.beginPath(); g.moveTo(ax, y); g.lineTo(bx - dir * 8, y); g.stroke();
+    g.beginPath(); g.moveTo(bx, y); g.lineTo(bx - dir * 12, y - 9); g.lineTo(bx - dir * 12, y + 9); g.fill();
+    g.font = "bold 13px sans-serif"; g.textAlign = dir > 0 ? "right" : "left";
+    g.fillText(`KICK ${Math.abs(e.force).toFixed(0)} N hit the cart here`, ax - dir * 6, y + 5); g.textAlign = "left";
+    g.globalAlpha = 1;
+  }
   g.fillStyle = "#39424e"; g.beginPath(); g.roundRect(cx - cw / 2, top, cw, ch, 5); g.fill();
   g.fillStyle = "#1d232b";
   for (const k of [-0.3, 0.3]) { g.beginPath(); g.arc(cx + k * cw, yR - 2, 6, 0, 2 * Math.PI); g.fill(); }
@@ -415,27 +445,7 @@ function drawPlant() {
     g.strokeStyle = css("--kick"); g.fillStyle = css("--kick"); g.lineWidth = 5;
     g.beginPath(); g.moveTo(ax, y); g.lineTo(bx - dir * 8, y); g.stroke();
     g.beginPath(); g.moveTo(bx, y); g.lineTo(bx - dir * 12, y - 9); g.lineTo(bx - dir * 12, y + 9); g.fill();
-    g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(`KICK ${Math.abs(last.u_kick).toFixed(0)} N`, (ax + bx) / 2, y - 14); g.textAlign = "left";
-  }
-  // where the latest kicks hit: the same arrow, left on the track and fading out, so the
-  // cause can still be seen after the cart has moved on
-  const tNow = last.t_ns / 1e9;
-  for (const e of events) {
-    const age = tNow - e.t;
-    if (e.kind !== "KICK" || age < 0 || age > KICK_TRACE_S) continue;
-    let near = null;
-    for (const p of hist) if (!near || Math.abs(p.t - e.t) < Math.abs(near.t - e.t)) near = p;
-    const kx = X(Math.max(-P.x_limit, Math.min(P.x_limit, near ? near.x : last.x)));
-    // drawn above the pole's reach, with a dashed line down to the spot on the track
-    const dir = Math.sign(e.force) || 1, len = 30 + 3 * Math.abs(e.force), y = 34;
-    const bx = kx - dir * 4, ax = bx - dir * len;
-    g.globalAlpha = 0.8 * (1 - age / KICK_TRACE_S);
-    g.strokeStyle = css("--kick"); g.fillStyle = css("--kick"); g.lineWidth = 2;
-    g.setLineDash([4, 4]); g.beginPath(); g.moveTo(kx, y - 12); g.lineTo(kx, yR + 6); g.stroke(); g.setLineDash([]);
-    g.lineWidth = 5; g.beginPath(); g.moveTo(ax, y); g.lineTo(bx - dir * 8, y); g.stroke();
-    g.beginPath(); g.moveTo(bx, y); g.lineTo(bx - dir * 12, y - 9); g.lineTo(bx - dir * 12, y + 9); g.fill();
-    g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(`KICK ${Math.abs(e.force).toFixed(0)} N hit here`, (ax + bx) / 2, y - 16); g.textAlign = "left";
-    g.globalAlpha = 1;
+    g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(`KICK ${Math.abs(last.u_kick).toFixed(0)} N on the cart`, (ax + bx) / 2, y - 14); g.textAlign = "left";
   }
   // the force the commander applies, under the track: it says why the cart moves (after a
   // kick to the right, ctrl_safe pulls the cart left, back under the falling pole)
@@ -446,7 +456,13 @@ function drawPlant() {
     g.beginPath(); g.moveTo(cx, y); g.lineTo(cx + dir * (len - 10), y); g.stroke();
     g.beginPath(); g.moveTo(cx + dir * len, y); g.lineTo(cx + dir * (len - 14), y - 10); g.lineTo(cx + dir * (len - 14), y + 10); g.fill();
     g.font = "bold 14px sans-serif"; g.textAlign = dir > 0 ? "left" : "right";
-    g.fillText(`${who} ${Math.abs(ua).toFixed(0)} N`, cx + dir * (len + 6), y + 5); g.textAlign = "left";
+    // what the force is doing: at full force under ctrl_safe it catches the falling pole (moves
+    // the cart under it); later, a force against the cart's motion is braking while the cart
+    // still slides the other way
+    const against = typeof last.xd === "number" && Math.abs(last.xd) > 0.05 && Math.sign(last.xd) !== dir;
+    const why = last.mode === 1 && Math.abs(ua) >= 0.95 * (P.u_max || 10) ? ", catching the falling pole" :
+                against ? `, braking: the cart still slides ${dir > 0 ? "left" : "right"}` : "";
+    g.fillText(`${who} ${Math.abs(ua).toFixed(0)} N${why}`, cx + dir * (len + 6), y + 5); g.textAlign = "left";
   }
   if (crashed) { g.fillStyle = css("--bad"); g.font = "bold 22px sans-serif"; g.fillText("CRASHED", 12, 30); }
   const who = last.mode === 1 ? "ctrl_safe" : last.mode === 3 ? "nobody (ESTOP)" : `AI ${last.act}`;
