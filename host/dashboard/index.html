@@ -30,18 +30,23 @@
   #swtime.on { display:flex; }
   #swtime b { font-size:34px; font-weight:800; }
   #swtime span { font-size:15px; color:var(--ink); line-height:1.25; }
+  #swscale { display:flex; align-items:center; gap:8px; margin-top:5px; font-size:13.5px; color:var(--mute); }
+  #swscale .cyc { position:relative; width:150px; height:9px; border-radius:5px; background:#e6e8ec; overflow:hidden; }
+  #swscale .cyc i { position:absolute; left:0; top:0; bottom:0; background:var(--bak); }
   #others { display:flex; gap:22px; margin-top:10px; font-size:14.5px; color:var(--mute); }
   #others .ch { display:flex; align-items:center; gap:7px; }
   #others .ch i { width:11px; height:11px; border-radius:50%; flex:none; }
   #others .ch b { color:var(--ink); font-weight:700; }
   #others .ch small { font-size:12px; color:var(--faint); font-weight:700; }
-  #brand { display:flex; align-items:baseline; gap:14px; padding:18px 28px 0; }
+  #brand { display:flex; align-items:flex-start; gap:14px; padding:18px 28px 0; }
+  #brand b { line-height:1.1; } #brand > span { padding-top:5px; }
+  #driver, #swtime b, #swtime > span { white-space:nowrap; }
   #brand b { font-size:26px; font-weight:800; letter-spacing:-.01em; }
-  #brand span { font-size:16.5px; color:var(--mute); }
+  #brand > span { font-size:16.5px; color:var(--mute); }
   .plantrow { display:flex; gap:22px; align-items:flex-start; }
   #plant { flex:1 1 0; width:0; min-width:0; }
   #aside { flex:none; width:400px; }
-  #src { margin-left:auto; flex:none; max-width:460px; align-self:flex-start; text-align:right; font-size:13px; color:var(--mute); line-height:1.6; }
+  #src { margin-left:auto; flex:none; max-width:440px; font-size:12.5px; align-self:flex-start; text-align:right; font-size:13px; color:var(--mute); line-height:1.6; }
   #src .qnx { color:var(--ink); font-weight:600; }
   .badge { display:inline-block; font-weight:800; font-size:12px; letter-spacing:.04em; padding:2px 9px; border-radius:6px; color:#fff; }
   /* the plant and the timeline: no boxes, only air */
@@ -99,17 +104,16 @@
 </style>
 </head>
 <body>
-<div id="brand"><b>Canary</b><span>We swap the AI that drives a machine while it runs. If the new AI fails, a safe controller takes over in microseconds.</span></div>
+<div id="brand"><b>Canary</b><span>We swap the AI that drives a machine while it runs. If the new AI fails, a safe controller takes over in microseconds.</span><div id="src">no data</div></div>
 <header>
   <div>
     <div class="ask">Who's driving?</div>
     <div style="display:flex;align-items:center;gap:22px">
       <div id="driver">waiting for telemetry</div>
-      <div id="swtime"><b id="swus"></b><span>to take control,<br>from spotting the problem</span></div>
+      <div id="swtime"><b id="swus"></b><span>to take control, from spotting the problem<span id="swscale"><span class="cyc"><i id="swfill"></i></span><span id="swpct"></span></span></span></div>
     </div>
     <div id="others"></div>
   </div>
-  <div id="src">no data</div>
 </header>
 <section class="sec"><h2>The machine: a pendulum balanced on a cart</h2><div class="plantrow"><canvas id="plant" data-h="370"></canvas><canvas id="aside" data-h="370"></canvas></div></section>
 <section class="sec"><h2>Last 10 seconds: who drove, the controller's force (line) and the push (spike)</h2><canvas id="chart" data-h="170"></canvas></section>
@@ -159,7 +163,7 @@ const modeColor = m => chColor(MODE_CH[m] || "none");
 let P = {target:"QNX 8.0", src_note:null, x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95,
          w_eval_s:10, rollout_period_s:0.5, rollout_s:2};
 const KICK_AHEAD_S = 0.6;   // the push is drawn this long before it lands (the view runs this late: see the player)
-const KICK_TRACE_S = 1.6;   // and stays where it hit, fading, this long after
+const KICK_TRACE_S = 0.8;   // and stays where it hit, fading, this long after
 fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
 // rule (c) twin traces of a recording (twin_trace.py: the supervisor's twin rerun from the state in the black box)
 let TWIN = null;
@@ -231,6 +235,10 @@ function renderDriver(s) {
   // the switch time, next to the indicator, while the backup controller drives
   $("swtime").classList.toggle("on", k === "bak" && !!s.sw);
   $("swus").textContent = s.sw ? `${s.sw_us} µs` : "";
+  // against one control cycle (the system's period, from params.json): the bar is one cycle
+  const cyc = 1e6 * P.period_s, share = s.sw ? 100 * s.sw_us / cyc : 0;
+  $("swfill").style.width = `${Math.max(1.5, share)}%`;
+  $("swpct").textContent = s.sw ? `${share < 10 ? share.toFixed(1) : share.toFixed(0)} % of one ${+(P.period_s * 1e3).toFixed(1)} ms control cycle` : "";
   // the other two, and what they are doing
   const chip = (key, ver, what) => `<span class="ch"><i style="background:${chColor(key)}"></i><b>${CH[key].name}</b>${ver ? `<small>${ver}</small>` : ""}<span>${what}</span></span>`;
   const out = [], rb = latest(EV.ROLLBACK), rj = latest(EV.REJECT), tNow = s.t_ns / 1e9;
@@ -267,7 +275,7 @@ function captionOf(s) {
   const kick = events.filter(e => e.kind === "KICK").pop(), ahead = kickAhead(tNow);
   const rec = latest(EV.RECOVER), safe = latest(EV.SAFE), rej = latest(EV.REJECT), pro = latest(EV.PROMOTE), st = latest(EV.STABLE);
   const cands = [
-    ahead && {t:tNow, n:3, text:"We push the cart hard", c:css("--push")},
+    ahead && {t:tNow, n:3, text:"We push the cart hard", c:css("--push"), ahead:true},
     recent(kick, 0.6) && {t:kick.t, n:3, text:"We push the cart hard", c:css("--push")},
     recent(rec, 5) && {t:rec.t, n:6, text:"Current AI is back in control", c:css("--cur")},
     // back on an AI after a switch, before the RECOVER event reaches the page (it comes a state later)
@@ -285,7 +293,9 @@ function renderCaption(s) {
   $("captxt").textContent = c.text; $("captxt").style.color = c.c;
   n.textContent = c.n ? (c.fail ? "✕" : c.n) : ""; n.style.background = c.c; n.classList.toggle("none", !c.n);
   [...$("dots").children].forEach((d, i) => { d.className = !c.n ? "" : i + 1 < c.n ? "done" : i + 1 === c.n ? "now" : ""; });
-  $("caption").dataset.key = `${c.n || ""}|${c.text}`;
+  // for make_gif.py: the key of the line shown, and whether to hold it (the push is held when it lands)
+  $("caption").dataset.key = `${c.n || ""}|${c.text}${c.ahead ? "|ahead" : ""}`;
+  $("caption").dataset.hold = c.ahead ? "0" : "1";
 }
 function gifNote(txt) {   // make_gif.py: its notes go in the strip; "⏸" is drawn (fonts lack it)
   const n = $("gifnote"); n.textContent = "";
@@ -336,8 +346,8 @@ function arrow(g, x0, x1, y, width, head, color) {   // a horizontal arrow from 
 }
 // the push: a big arrow on the cart with its force written on it. Before it lands it is drawn
 // dashed, coming in; while it is applied it touches the cart; then it fades where it hit
-function drawPush(g, cx, cw, y, force, phase, alpha) {
-  const dir = Math.sign(force) || 1, len = 70 + 5 * Math.abs(force), gapx = phase === "ahead" ? 26 : 4;
+function drawPush(g, cx, cw, y, force, phase, alpha, gapx = 4) {
+  const dir = Math.sign(force) || 1, len = 70 + 5 * Math.abs(force);
   const tip = cx - dir * (cw / 2 + gapx), tail = tip - dir * len, col = css("--push");
   g.save(); g.globalAlpha = alpha;
   if (phase === "ahead") { g.setLineDash([10, 7]); }
@@ -363,7 +373,10 @@ function drawPlant() {
   const tNow = last.t_ns / 1e9;
   // the push that is coming, or where the last one hit (under the cart, which passes over it)
   const ahead = kickAhead(tNow), pushing = Math.abs(last.u_kick) > 0.01;
-  if (ahead && !pushing) drawPush(g, cx, cw, ym, ahead.force, "ahead", 0.45 + 0.55 * (1 - (ahead.t - tNow) / KICK_AHEAD_S));
+  if (ahead && !pushing) {   // it moves in toward the cart as the moment it lands comes closer
+    const left = Math.max(0, Math.min(1, (ahead.t - tNow) / KICK_AHEAD_S));
+    drawPush(g, cx, cw, ym, ahead.force, "ahead", 0.55 + 0.45 * (1 - left), 6 + 150 * left);
+  }
   const kick = events.filter(e => e.kind === "KICK").pop();
   if (kick && !pushing && tNow - kick.t >= 0 && tNow - kick.t < KICK_TRACE_S) {
     let near = null;
@@ -373,6 +386,7 @@ function drawPlant() {
     g.beginPath(); g.roundRect(kx - cw / 2, top, cw, ch, 6); g.stroke(); g.restore();
     drawPush(g, kx, cw, ym, kick.force, "after", 0.85 * (1 - (tNow - kick.t) / KICK_TRACE_S));
   }
+  drawGhost(g, X, yR, top, cw, ch, 2 * P.half_length * sx);
   // cart and pendulum, the pendulum in the color of who drives
   g.fillStyle = "#3a4452"; g.beginPath(); g.roundRect(cx - cw / 2, top, cw, ch, 6); g.fill();
   g.fillStyle = "#1b2330";
@@ -404,13 +418,45 @@ function drawPlant() {
 // The rule (c) evidence, while a model is rolled back by it: the twin rerun from the state the
 // supervisor judged, both controllers, V against the recovery line checked at the end (1 s).
 // Only with a trace from the recording (twin_trace.py); nothing is drawn without one.
-function twinFor() {
+function twinFor() {   // -> {tr, t0}: the trace, and the target time of the state it starts from
   if (!TWIN || !TWIN.traces || !TWIN.traces.length || !last || last.mode !== 1) return null;
   const tNow = last.t_ns / 1e9;
   const rb = events.filter(e => e.kind === "EV" && e.type === EV.ROLLBACK && e.rule === 3).pop();
   if (!rb || tNow - rb.t > 8 || tNow < rb.t - 0.1) return null;
   const exc = events.filter(e => e.kind === "EV" && e.type === EV.EXCURSION && e.ver === rb.ver && e.t <= rb.t + 0.05 && rb.t - e.t < 3).pop();
-  return exc ? TWIN.traces.find(tr => tr.tick === exc.tick && tr.ver === rb.ver) || null : null;
+  const tr = exc ? TWIN.traces.find(tr => tr.tick === exc.tick && tr.ver === rb.ver) : null;
+  return tr ? {tr, t0:exc.t} : null;
+}
+// The New AI's run in the twin, on the plant: from the state where the pendulum crossed the edge,
+// in step with the real run, a violet cart and pole where the twin puts them (the supervisor's
+// own twin, rerun by twin_trace.py; nothing is drawn without the trace). The twin runs 1 s; its
+// last pose stays a moment, fading
+const GHOST_FADE_S = 2.5;
+function drawGhost(g, X, yR, top, cw, ch, L) {
+  const tw = twinFor();
+  if (!tw) return;
+  const {tr, t0} = tw, el = last.t_ns / 1e9 - t0, n = tr.ai.x.length;
+  if (el < 0) return;
+  const k = Math.min(n - 1, Math.floor(el / tr.dt)), over = el - n * tr.dt;
+  const a = over > 0 ? 0.85 * (1 - over / GHOST_FADE_S) : 0.85;
+  if (a <= 0) return;
+  const gx = X(Math.max(-P.x_limit, Math.min(P.x_limit, tr.ai.x[k]))), th = tr.ai.theta[k], col = css("--new");
+  const px = gx + L * Math.sin(th), py = top - L * Math.cos(th);
+  g.save(); g.globalAlpha = a;
+  g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([6, 4]);
+  g.beginPath(); g.roundRect(gx - cw / 2, top, cw, ch, 6); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "rgba(124,58,237,.10)"; g.beginPath(); g.roundRect(gx - cw / 2, top, cw, ch, 6); g.fill();
+  g.globalAlpha = a * 0.9; g.lineWidth = 8; g.lineCap = "round";
+  g.beginPath(); g.moveTo(gx, top); g.lineTo(px, py); g.stroke();
+  g.fillStyle = col; g.beginPath(); g.arc(px, py, 11, 0, 2 * Math.PI); g.fill();
+  // the label once the two have parted (until then the ghost sits under the real pendulum), on the
+  // side away from the real cart, at the height of the ghost's cart
+  if (Math.abs(th - last.th) < 0.17 && Math.abs(tr.ai.x[k] - last.x) < 0.4) { g.restore(); return; }
+  const side = gx <= X(last.x) ? -1 : 1, lx = gx + side * (cw / 2 + 12);
+  g.globalAlpha = a; g.font = `800 15px ${FONT}`; g.textAlign = side < 0 ? "right" : "left";
+  g.fillText("New AI, in the simulator,", lx, top - 6);
+  g.fillText(k < n - 1 ? "from the same moment" : "✕ the pendulum falls", lx, top + 13);
+  g.restore();
 }
 function wrap(g, text, x, y, maxw, lh) {   // draws text in lines no wider than maxw; returns the y after it
   let line = "";
@@ -440,9 +486,9 @@ function drawAside() {
   g.textAlign = "center"; g.fillStyle = out ? css("--bad") : css("--mute"); g.fillText("edge of the safe zone", xe, by + bh + 17); g.textAlign = "left";
   if (out) { g.fillStyle = css("--bad"); g.font = `800 15px ${FONT}`;
     g.fillText(last.mode === 1 ? "Past the edge: the Backup controller drives" : "Past the edge: the supervisor switches", 0, by + bh + 42); }
-  const cy = 112, tr = twinFor();
-  if (tr) drawTwin(g, 0, cy, w, h - cy, tr);
-  else if (evaluating(last)) drawSim(g, 0, cy, w, h - cy, last);
+  const cy = 112, tw = twinFor(), sv = simVerdict(last);
+  if (tw) drawTwin(g, 0, cy, w, h - cy, tw.tr);
+  else if (evaluating(last) || sv) drawSim(g, 0, cy, w, h - cy, last, sv);
   else drawAbout(g, 0, cy, w, h - cy);
 }
 function card(g, bx, by, bw, bh) { g.fillStyle = "#f7f8fa"; g.beginPath(); g.roundRect(bx, by, bw, bh, 14); g.fill(); }
@@ -498,24 +544,38 @@ function drawTwin(g, bx, by, bw, bh, tr) {
   say(tr.lqr, css("--bak"), "Backup controller", py1 + 58);
 }
 
-// Step 1, in the drawing: the New AI's runs in the simulator (the digital twin) so far, one
-// square each, out of those the evaluation window holds, and how many of them it needs
-function drawSim(g, bx, by, bw, bh, s) {
-  const slots = Math.max(s.sh_n, Math.round(P.w_eval_s / P.rollout_period_s)), need = Math.ceil(P.r_min * slots - 1e-9);
+// Step 1, in the drawing: the New AI's runs in the simulator (the digital twin), one square each
+// as it completes (a run takes 2 s, so the last ones of the window never count), then the verdict:
+// PASS when it is promoted, FAIL when it is rejected
+function simVerdict(s) {   // the shadow's promotion or rejection, for 4 s after it
+  const tNow = s.t_ns / 1e9, pro = latest(EV.PROMOTE), rej = latest(EV.REJECT);
+  const e = [pro, rej].filter(e => e && verOf(e) === s.sh && tNow - e.t >= -0.1 && tNow - e.t < 4).sort((a, b) => b.t - a.t)[0];
+  return e && s.sh_n && tNow - e.t < 2.5 ? {pass:e.type === EV.PROMOTE} : null;
+}
+function drawSim(g, bx, by, bw, bh, s, sv) {
   const per = 10, sq = 26, gap = 8, x0 = bx + 18;
   card(g, bx, by, bw, bh);
-  g.fillStyle = css("--new"); g.font = `800 16px ${FONT}`; g.fillText("New AI in the simulator, not driving yet", bx + 18, by + 28);
+  g.fillStyle = css("--new"); g.font = `800 16px ${FONT}`;
+  g.fillText(sv ? "New AI's test in the simulator" : "New AI in the simulator, not driving yet", bx + 18, by + 28);
   g.font = `14px ${FONT}`; g.fillStyle = css("--mute");
-  const y0 = wrap(g, `${slots} short practice runs, each from a slightly changed copy of the real situation. To pass, ${need} of the ${slots} must stay safe.`, bx + 18, by + 52, bw - 36, 19) + 4;
-  for (let i = 0; i < slots; i++) {
-    const x = x0 + (i % per) * (sq + gap), y = y0 + Math.floor(i / per) * (sq + gap), done = i < s.sh_n, ok = i < s.sh_ok;
-    g.fillStyle = !done ? "#fff" : ok ? css("--new") : css("--bad"); g.strokeStyle = "#d3d7dd"; g.lineWidth = 1.5;
-    g.beginPath(); g.roundRect(x, y, sq, sq, 6); g.fill(); if (!done) g.stroke();
-    if (done) { g.fillStyle = "#fff"; g.font = `800 14px ${FONT}`; g.textAlign = "center"; g.fillText(ok ? "✓" : "✕", x + sq / 2, y + 18); g.textAlign = "left"; }
+  const y0 = wrap(g, `Short practice runs for ${P.w_eval_s} s, each from a slightly changed copy of the real situation. To pass, at least ${(100 * P.r_min).toFixed(0)} % must stay safe.`, bx + 18, by + 52, bw - 36, 19) + 4;
+  for (let i = 0; i < s.sh_n; i++) {
+    const x = x0 + (i % per) * (sq + gap), y = y0 + Math.floor(i / per) * (sq + gap), ok = i < s.sh_ok;
+    g.fillStyle = ok ? css("--new") : css("--bad"); g.beginPath(); g.roundRect(x, y, sq, sq, 6); g.fill();
+    g.fillStyle = "#fff"; g.font = `800 14px ${FONT}`; g.textAlign = "center"; g.fillText(ok ? "✓" : "✕", x + sq / 2, y + 18); g.textAlign = "left";
   }
-  const yt = y0 + Math.ceil(slots / per) * (sq + gap) + 18;
-  g.font = `800 15px ${FONT}`; g.fillStyle = css("--ink");
-  g.fillText(`${s.sh_ok} of ${s.sh_n} stayed safe so far`, x0, yt);
+  const yt = y0 + 2 * (sq + gap) + 14;
+  if (sv) {   // the verdict, big
+    const col = sv.pass ? css("--new") : css("--bad"), t = sv.pass ? "✓ PASS" : "✕ FAIL";
+    g.font = `800 22px ${FONT}`; const tw = g.measureText(t).width + 28;
+    g.fillStyle = col; g.beginPath(); g.roundRect(x0, yt - 8, tw, 38, 10); g.fill();
+    g.fillStyle = "#fff"; g.fillText(t, x0 + 14, yt + 19);
+    g.fillStyle = css("--ink"); g.font = `700 15px ${FONT}`;
+    g.fillText(`${s.sh_ok} of ${s.sh_n} stayed safe${sv.pass ? ": it takes control" : ": it never drives"}`, x0 + tw + 12, yt + 17);
+  } else {
+    g.font = `800 15px ${FONT}`; g.fillStyle = css("--ink");
+    g.fillText(`${s.sh_ok} of ${s.sh_n} stayed safe so far`, x0, yt + 12);
+  }
 }
 
 // which step of the story an event is, for the marks on the timeline
@@ -585,9 +645,9 @@ function drawChart() {
   g.restore();
   for (const e of events) {
     if (e.kind !== "KICK" || e.t < tEnd - 10 || e.t > tEnd) continue;
-    const x = X(e.t), right = x > w - R - 110;
-    g.fillStyle = css("--push"); g.font = `800 13px ${FONT}`; g.textAlign = right ? "right" : "left";
-    g.fillText(`${Math.abs(e.force).toFixed(0)} N push`, right ? x - 8 : x + 10, Y(e.force) + (e.force >= 0 ? 12 : -4)); g.textAlign = "left";
+    const x = X(e.t), left = x > L + 110;   // on the spike's left: the steps that follow it are on its right
+    g.fillStyle = css("--push"); g.font = `800 13px ${FONT}`; g.textAlign = left ? "right" : "left";
+    g.fillText(`${Math.abs(e.force).toFixed(0)} N push`, left ? x - 8 : x + 10, Y(e.force) + (e.force >= 0 ? 12 : -4)); g.textAlign = "left";
   }
   // the steps of the story where they happened: a numbered dot over a thin line, the dots side
   // by side when the steps are close (the push, the switch and the rollback come within 0.15 s)
