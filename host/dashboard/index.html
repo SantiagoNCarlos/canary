@@ -99,12 +99,13 @@
   .pz { display:inline-block; width:10px; height:12px; border-left:3.5px solid currentColor; border-right:3.5px solid currentColor; margin-right:4px; vertical-align:-1px; }
   body.gif #player { display:none; }
   body.gif #gifnote.on { display:flex; }
-  #summary { display:none; position:fixed; left:50%; top:46%; transform:translate(-50%, -50%); z-index:20; width:780px;
-             background:#fff; border-radius:22px; padding:34px 40px; box-shadow:0 0 0 4000px rgba(20,30,45,.22), 0 20px 60px rgba(20,30,45,.28); text-align:center; }
+  #summary { display:none; position:fixed; transform:translateY(-50%); z-index:20; width:640px; box-sizing:border-box;
+             background:#fff; border:2px solid var(--ink); border-radius:18px; padding:28px 32px; text-align:center; }
   #summary.on { display:block; }
   #summary b { display:block; font-size:36px; font-weight:800; letter-spacing:-.01em; color:var(--ink); }
   #summary b em { font-style:normal; color:var(--bak); }
-  #summary span { display:block; margin-top:12px; font-size:19px; color:var(--mute); line-height:1.45; }
+  #summary .nw { font-style:normal; white-space:nowrap; }
+  #summary span { display:block; margin-top:12px; font-size:18px; color:var(--mute); line-height:1.45; }
   @media (max-width: 1000px) { header { flex-wrap:wrap; } #driver { min-width:0; font-size:26px; } #dgrid { grid-template-columns:1fr; } #dots { display:none; }
                               .plantrow { flex-direction:column; } #plant, #aside { width:100%; flex:none; } }
 </style>
@@ -237,6 +238,7 @@ function onState(s) {
 }
 
 // ---------- who's driving ----------
+let recheck = null;   // the New AI on probation when the Backup controller took over, until its re-check ends
 function renderDriver(s) {
   const k = driverOf(s), ch = CH[k], el = $("driver");
   const ver = k === "cur" || k === "new" ? s.act : "";
@@ -254,10 +256,12 @@ function renderDriver(s) {
   // the other two, and what they are doing
   const chip = (key, ver, what) => `<span class="ch"><i style="background:${chColor(key)}"></i><b>${CH[key].name}</b>${ver ? `<small>${ver}</small>` : ""}<span>${what}</span></span>`;
   const out = [], rb = latest(EV.ROLLBACK), rj = latest(EV.REJECT), tNow = s.t_ns / 1e9;
+  if (k === "bak" && s.life === 2 && s.act !== "-") recheck = s.act;
+  else if (k !== "bak" || (rb && rb.ver === recheck && tNow - rb.t >= -0.1)) recheck = null;
   if (k !== "cur" && names.cur) out.push(chip("cur", names.cur, k === "bak" && s.act === names.cur ? "drives next" : "on standby"));
   if (k !== "new") {
     if (evaluating(s)) out.push(chip("new", s.sh, "in the simulator, not driving"));
-    else if (k === "bak" && s.life === 2) out.push(chip("new", s.act, "waiting for its check"));
+    else if (recheck) out.push(chip("new", recheck, "waiting for the re-check"));
     else if (rb && rb.ver === names.fresh && tNow - rb.t < 30) out.push(chip("new", rb.ver, "removed"));
     else if (rj && tNow - rj.t < 10) out.push(chip("new", verOf(rj), "rejected, never drove"));
   }
@@ -315,7 +319,10 @@ function gifSummary(on) {   // make_gif.py, on the last frame: what the run show
   const el = $("summary"); el.classList.toggle("on", !!on);
   if (!on || !last) return;
   el.innerHTML = `<b>Bad update caught in <em>${last.sw_us} µs</em></b>` +
-    `<span>${everFell ? "The pendulum fell." : "The pendulum never fell."} The New AI was removed by the simulator re-check,<br>and the Current AI drives again. Canary on QNX 8.0.</span>`;
+    `<span>${everFell ? "The pendulum fell." : "The pendulum never fell."} The New AI was removed by the simulator <i class="nw">re-check</i>, and the Current AI drives again. Canary on QNX 8.0.</span>`;
+  // over the right side of the machine's row (the gauge and the side card), clear of the pendulum
+  const r = document.querySelector(".plantrow").getBoundingClientRect();
+  el.style.right = `${Math.round(innerWidth - r.right)}px`; el.style.top = `${Math.round(r.top + r.height / 2)}px`;
 }
 function gifNote(txt) {   // make_gif.py: its notes go in the strip; "⏸" is drawn (fonts lack it)
   const n = $("gifnote"); n.textContent = "";
@@ -569,16 +576,6 @@ function drawChart() {
   for (const s of segs) { const x0 = Math.max(L, X(s.t0)), x1 = X(s.t1), nm = CH[MODE_CH[s.mode] || "none"].name;
     if (x1 - x0 > g.measureText(nm).width + 12) g.fillText(nm, x0 + 6, bottom + 6 + 12); }
   g.restore();
-  // who drives now, at the end of the band, when its stretch is still too short for its name: it
-  // changes in the same frame as "Who's driving?" and the caption
-  const ls = segs[segs.length - 1];
-  if (ls) {
-    const nm = CH[MODE_CH[ls.mode] || "none"].name, tw = g.measureText(nm).width + 14, x1 = X(ls.t1);
-    if (x1 - Math.max(L, X(ls.t0)) <= tw - 2) {
-      g.fillStyle = modeColor(ls.mode); g.beginPath(); g.roundRect(x1 - tw, bottom + 4, tw, band + 4, 5); g.fill();
-      g.fillStyle = "#fff"; g.fillText(nm, x1 - tw + 7, bottom + 6 + 12);
-    }
-  }
   // scale: zero and the two limits
   g.font = `11.5px ${FONT}`; g.lineWidth = 1;
   for (const u of [-lim, 0, lim]) {
@@ -622,6 +619,20 @@ function drawChart() {
     g.beginPath(); g.moveTo(m.x, top + 10); g.lineTo(m.x0, top + 22); g.lineTo(m.x0, bottom + 6); g.stroke(); g.globalAlpha = 1;
     g.fillStyle = m.c; g.beginPath(); g.arc(m.x, top - 2, 12, 0, 2 * Math.PI); g.fill();
     g.fillStyle = "#fff"; g.font = `800 13.5px ${FONT}`; g.textAlign = "center"; g.fillText(String(m.n), m.x, top + 3); g.textAlign = "left";
+  }
+  // who drives now, when its stretch at the end of the band is still too short for its name: a tab
+  // just above the band, pointing down at where the stretch starts (under its step's mark), so it
+  // covers no other band; it changes in the same frame as "Who's driving?" and the caption
+  const ls = segs[segs.length - 1];
+  if (ls) {
+    g.font = `700 11.5px ${FONT}`;
+    const nm = CH[MODE_CH[ls.mode] || "none"].name, tw = g.measureText(nm).width + 14, x0 = Math.max(L, X(ls.t0)), x1 = X(ls.t1);
+    if (x1 - x0 <= tw - 2) {
+      const th = 17, ty = bottom + 6 - th - 5, tx = Math.min(x0 - 10, x1 - tw), px = Math.max(tx + 8, Math.min(x0, x1 - 2));
+      g.fillStyle = modeColor(ls.mode); g.beginPath(); g.roundRect(tx, ty, tw, th, 5); g.fill();
+      g.beginPath(); g.moveTo(px - 5, ty + th); g.lineTo(px + 5, ty + th); g.lineTo(px, bottom + 6); g.closePath(); g.fill();
+      g.fillStyle = "#fff"; g.fillText(nm, tx + 7, ty + 12.5);
+    }
   }
 }
 
