@@ -9,6 +9,10 @@ does. A verified LQR controller, `ctrl_safe`, is computed alongside the AI in ev
 takes over whenever the AI cannot be trusted. Everything runs as separate QNX 8.0 processes, and
 the demo plant is a simulated inverted pendulum on a cart.
 
+The dashboard and the README's demo use plainer names for the same roles: the active model is the
+**Current AI**, a model in shadow or on probation is the **New AI**, and `ctrl_safe` is the
+**Backup controller**.
+
 This document explains how Canary works and why it is built this way. Requirement IDs from
 [REQUIREMENTS.md](REQUIREMENTS.md) appear in parentheses where they help to find the matching evidence. The measurements
 are collected in [RESULTS.md](RESULTS.md), and the build steps in [BUILD.md](BUILD.md).
