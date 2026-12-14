@@ -1,48 +1,67 @@
 # Canary
 
-**Live, safe updates for the AI that drives a machine, on QNX 8.0.**
+**Update the AI that drives a machine while the machine keeps running, safely. Built on QNX 8.0.**
 
-Canary lets a machine swap the neural network that controls it while it keeps running,
-without ever handing control to a model that hasn't earned it.
-
-In the demo, the machine is a simulated inverted pendulum on a cart, balanced every 10 ms.
+Learned controllers keep getting better, but stopping a machine to retest and recertify it for
+every new model does not scale. Canary makes the update itself safe. A new model has to earn control
+in a digital twin, drives on probation, and is replaced by a verified controller within the same
+10 ms cycle in which it puts the machine at risk. The safety core never changes when the model does.
 
 ![The Canary dashboard replaying a demo recorded on QNX 8.0 under QEMU/KVM](docs/media/dashboard_demo.gif)
 
-The dashboard is replaying a run recorded on QNX 8.0, at the speed of the run. Three characters
-keep one color everywhere: the **Current AI** (model v2, teal), the **New AI** (model v4, violet)
-and the **Backup controller** (orange), the verified controller, `ctrl_safe`, which has no AI in it.
-The box at the top says who is driving. The strip at the bottom tells the story in six numbered
-steps (the table below says what each one means). The bar beside the cart shows how close the
-pendulum is to the edge of its safe region, from the run's own data. The GIF holds every new step
-on a frame marked "paused to read" for as long as it takes to read, and plays the push (10×) and
-the second after the rollback (2.5×) in slow motion, marked, and says when the speed is back to
-normal: the holds and the slow motion are for
-reading, the switch itself took 112 µs, about 1 % of one 10 ms control cycle. The same strip, one
-note at a time, says when the GIF skips a wait and for how long, and a closing card sums up the run
-before the GIF starts again. Model v4 is faulty on purpose: it was trained for the wrong pendulum length, so the rollback
-you see is Canary doing its job. Without Canary, the same model and the same push drop the pendulum
-in 5 runs out of 5. The recording starts with another model, v3, that fails the simulator test and
-never drives; the GIF starts after it.
+<sub>A run recorded on QNX 8.0 under QEMU/KVM, replayed by Canary's dashboard. The cart-pole is
+simulated; the supervisor, the controllers and the AI models are real QNX processes. The GIF pauses
+on each new step so you can read it, slows down around the push, and skips the waits in between;
+the switch itself took 112 µs.</sub>
 
-| Step in the bottom strip | What it means |
+## At a glance
+
+| Number | What it measures |
 | --- | --- |
-| 1 · New AI tested in a simulator | v4 runs beside the Current AI and sees the real state every 10 ms cycle, but drives nothing. Every 0.5 s the supervisor also runs it for 2 s on the digital twin (the simulator), from a slightly perturbed copy of the state; after 10 s, at least 95 % of the runs that finished must have stayed inside the safe region. The card beside the cart shows each finished run (19 in the demo). |
-| 2 · New AI passes and takes control | The card says PASS (19 of 19). v4 is promoted and drives the cart, on probation: for 20 s, any fault it causes rolls it back. The Current AI stays loaded, on standby. |
-| 3 · We push the cart hard | A 16 N test disturbance, sent by writing to `/dev/canary/kick`. It is not the model's doing. The arrow shows up before the push lands: the dashboard shows the run 0.6 s late, so it knows what is coming. |
-| 4 · Past the edge: Backup controller takes over | The bar beside the cart crosses the edge: the state left the safe region, so the Backup controller drives from this same 10 ms cycle. The 112 µs next to "Who's driving?" is the time from detecting the problem to its command being applied. No model is blamed yet: the push was not v4's fault. |
-| 5 · New AI fails the re-check: removed | Rule (c): the digital twin replayed 1 s from the state where the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brought it back, so v4 is removed and v2 becomes the model to return to. The card beside the cart plays v4's run in that twin as a small violet cart-pole, in step with the real one: when the twin's second ends, its pole is at 40° and falling, while the real pendulum, under the Backup controller, comes back. |
-| 6 · Current AI is back in control | The pendulum has stayed near upright for a full second, so the Backup controller hands control back to v2. |
-
-Lines without a number cover the rest: "Current AI is driving", "New AI fails the simulator: it
-never drives" (what happens to v3) and "Emergency stop: nobody drives". The numbers that are not
-part of the drawing (switch counts, the AI's reply times, blame by rule, platform faults) are under
-**Details**, closed by default.
+| **112 µs** | from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (about 1 % of it) |
+| **0 falls in 32 runs** | a faulty model on probation was caught and rolled back in all 32 runs of the latest regression; without Canary, the same model and the same push drop the pendulum in 5 runs out of 5 |
+| **0 control cycles lost** | while a hung model is starved by higher-priority load, in the full system (218 were lost before the fix described in [What I found in the QNX kernel](#what-i-found-in-the-qnx-kernel)) |
+| **about 0.1 s** | until a hung model is running again, killed and restarted through the QNX High Availability Manager 10 to 11 cycles after it hung |
+| **2 kernel behaviors** | found while building Canary, each reproduced in a small standalone program, and both handled in the design |
 
 Canary was built for the QNX Global Hackathon 2026 (Robotics & Medical). It runs entirely on QNX
 SDP 8.0 under QEMU, and no hardware is needed.
 
-## What it does
+## The demo in six steps
+
+The machine is a simulated inverted pendulum on a cart, balanced every 10 ms. Three characters keep
+one color everywhere:
+
+| On the dashboard | In the code and the rest of the docs |
+| --- | --- |
+| **Current AI** (teal) | the active model, v2, a good one |
+| **New AI** (violet) | the candidate model, v4. It is faulty on purpose: it was trained for the wrong pendulum length, so the rollback you see is Canary doing its job |
+| **Backup controller** (orange) | the verified controller, `ctrl_safe`, a classical LQR controller with no AI in it |
+
+| Step | What happens |
+| --- | --- |
+| 1 · New AI tested in a simulator | v4 runs in shadow beside the Current AI. It sees the real state every 10 ms but drives nothing. Every 0.5 s the supervisor also runs it for 2 s in the digital twin, from a slightly perturbed copy of the state. After 10 s, at least 95 % of the finished runs must have stayed inside the safe region. |
+| 2 · New AI passes and takes control | 19 runs of 19 stayed safe, so v4 is promoted and drives, on probation: for 20 s, any fault it causes rolls it back. The Current AI stays loaded on standby. |
+| 3 · We push the cart hard | A 16 N test push, sent by writing to `/dev/canary/kick`. It is not the model's doing. The dashboard shows the run 0.6 s late, so the arrow appears before the push lands. |
+| 4 · Past the edge: Backup controller takes over | The state leaves the safe region, and the Backup controller drives from that same 10 ms cycle, 112 µs after the problem was spotted. No model is blamed yet: the push was not v4's fault. |
+| 5 · New AI fails the re-check: removed | The digital twin replays 1 s from the moment the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brings it back, so v4 is removed. |
+| 6 · Current AI is back in control | Once the pendulum has stayed near upright for a full second, the Backup controller hands control back to v2. |
+
+Three moments, up close:
+
+<p align="center"><img src="docs/media/demo_step4_switch.png" width="760" alt="Step 4: the Backup controller drives; 112 µs to take control, 1.1 % of one 10 ms control cycle"></p>
+
+| Step 2: the simulator gate | Step 5: the re-check |
+| --- | --- |
+| <img src="docs/media/demo_step2_simulator_gate.png" width="300" alt="The New AI's test in the simulator: 19 of 19 runs stayed safe, PASS"> | <img src="docs/media/demo_step5_recheck.png" width="520" alt="Left, the real cart-pole recovering under the Backup controller; right, the New AI's replay in the twin, at 40 degrees and falling"> |
+| 19 short runs in the digital twin, all of them safe: the New AI earns control. | The real pendulum (left) recovers under the Backup controller. In the twin, the New AI would have let it fall: 40° and falling after 1 s. |
+
+The dashboard also has lines without a number: "Current AI is driving", "New AI fails the simulator:
+it never drives" (the recording starts with model v3, which fails step 1 and never drives; the GIF
+starts after it) and "Emergency stop: nobody drives". Switch counts, the AI's reply times, blame by
+rule and platform faults are under **Details**, closed by default.
+
+## How it works
 
 Picture a machine whose motion controller is a neural network. Your team trains a better
 version and wants to ship it. Today that usually means stopping the machine, retesting it, and
@@ -87,8 +106,8 @@ doesn't return an error page: it drops the pendulum.
 ## Why it matters
 
 Robots, cobots and medical devices are starting to run learned controllers, and the models
-behind them keep improving. Certifying such a machine once is no longer the hard part; the hard
-part is to keep improving its AI without redoing the safety case every time the model changes.
+behind them keep improving. Certifying such a machine once is hard enough; redoing the safety
+case every time its model changes is not practical.
 QNX and Intel describe the answer, in
 [Building Safer Intelligent Robots](https://www.automate.org/ai/webinars/building-safer-intelligent-robots-with-qnx-and-intel),
 as isolating AI, control and safety from each other, so that the AI can be updated with minimal
@@ -100,9 +119,9 @@ is one untrusted, isolated process that has to earn control.
 
 Canary needs an operating system that can keep a misbehaving process away from the safety path,
 put a hard deadline on every question it asks that process, always run the safety path first,
-and bring a dead process back without a human. In QNX 8.0 each of these is native to the OS,
-either in the microkernel or in a standard QNX service such as HAM, rather than a library on top, and that is what lets the safety core stay small
-and the same whatever the model is. Each row below names where the mechanism lives in the code;
+and bring a dead process back without a human. In QNX 8.0 each of these is native to the OS, in
+the microkernel or in a standard QNX service such as HAM, not a library on top. That is what lets
+the safety core stay small, and the same whatever the model is. Each row below names where the mechanism lives in the code;
 [BUILD.md](docs/BUILD.md#see-each-qnx-feature-at-work) gives a command or test that shows each one
 at work.
 
@@ -141,7 +160,11 @@ at work.
 
 ## What I found in the QNX kernel
 
-**A hung server takes its client's priority with it.** By default, a QNX server thread runs at
+Building Canary turned up two kernel behaviors that matter to anyone who supervises an untrusted
+process on QNX. The [codelab](codelab/supervise-untrusted-process-qnx.md) reproduces both with
+small programs on a plain QNX image, then fixes them the way Canary does.
+
+**1. A hung server takes its client's priority with it.** By default, a QNX server thread runs at
 the priority of the client it is serving, which normally prevents priority inversion. For an
 untrusted server it is a trap: when the model hung while serving the supervisor at priority 55,
 it kept spinning at 55, above the verified controller at 50, and the whole control loop stopped
@@ -149,7 +172,7 @@ for the 3 s of the hang, not just for a few missed deadlines. Creating the model
 `_NTO_CHF_FIXED_PRIORITY` keeps the model at its own priority of 20
 ([evidence](docs/evidence/2026-12-02_qnx3_priority_inheritance.md)).
 
-**A `TimerTimeout()` deadline does not hold against a server thread that cannot run.**
+**2. A `TimerTimeout()` deadline does not hold against a server thread that cannot run.**
 The fix above exposed a second problem, which I reproduced in a small program with no Canary
 code (`target/tools/tmo_minimal.c`). The deadline holds while the request is still queued, and
 it holds once the server thread has run. It does not hold when the request itself wakes a
@@ -160,7 +183,9 @@ specific to fixed priority: in the first finding the supervisor's 2 ms deadline 
 controller did not fire either, because its message had woken the controller's thread, at an
 inherited 55, on a CPU the hung model held at 55. I did not find this case in the
 QNX 8.0 documentation, whose `TimerTimeout()` page only names servers that use
-`_NTO_CHF_UNBLOCK`. The fix was a design change: the 10 ms loop never sends to a model. A caller
+`_NTO_CHF_UNBLOCK`.
+
+The fix was a design change: the 10 ms loop never sends to a model. A caller
 thread sends for it, and the loop waits on its own channel with a receive deadline that no
 untrusted thread can hold up ([root cause](docs/evidence/2026-12-02_tmo_root_cause.md),
 [the fix](docs/evidence/2026-12-02_sup2_ai_caller.md)). The fixed-priority channel is therefore
@@ -193,7 +218,15 @@ QEMU's software emulation are in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Quick start
 
-You need QNX SDP 8.0 with the HAM package and a Linux x86_64 host with KVM, QEMU, tmux and
+**Just want to watch it?** The recorded demo plays in the dashboard with nothing but Python 3, no
+QNX needed:
+
+```sh
+python3 host/dashboard/dashboard.py --replay docs/evidence/2026-12-13_demo_kvm.log
+# then open http://localhost:8080
+```
+
+**To run it for real**, you need QNX SDP 8.0 with the HAM package and a Linux x86_64 host with KVM, QEMU, tmux and
 Python 3. Add the `qnx-kvm` ssh alias shown in [docs/BUILD.md](docs/BUILD.md), then:
 
 ```sh
@@ -212,20 +245,15 @@ python3 host/dashboard/dashboard.py    # then open http://localhost:8080
 The full guide in [docs/BUILD.md](docs/BUILD.md) covers each step, the dashboard on another
 machine, driving the system by hand through `/dev/canary`, macOS with QEMU TCG, and the tests.
 
-## Learn more
+## Where to go next
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how Canary works and why, from the priority map
-  to the checks, the model lifecycle, the isolation layers and the black box.
-- [docs/BUILD.md](docs/BUILD.md): the complete build and run guide.
-- [docs/RESULTS.md](docs/RESULTS.md): every measurement, with links to the raw runs.
-- [docs/QUALITY.md](docs/QUALITY.md): the code review, static analysis, MISRA C, real-time rules,
-  and the findings I deferred.
-- [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/supervise-untrusted-process-qnx.md):
-  a one-hour codelab that builds the core of Canary's supervisor from scratch, in QEMU, and
-  walks through the two kernel findings.
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): every requirement, its acceptance criterion and
-  status, with links to its commit and evidence.
-- [docs/evidence/](docs/evidence/): the raw evidence behind every claim, one file per experiment.
+| If you want to… | Read |
+| --- | --- |
+| see the evidence behind every number | [docs/RESULTS.md](docs/RESULTS.md), with links to the raw runs in [docs/evidence/](docs/evidence/), one file per experiment |
+| understand how it works and why | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the priority map, one 10 ms tick, the checks and blame, the model lifecycle, isolation, availability and the black box |
+| run it yourself | [docs/BUILD.md](docs/BUILD.md): from a clean clone to the demo, the dashboard, driving it by hand, and a command that shows each QNX feature at work |
+| learn the technique on your own QEMU | [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/supervise-untrusted-process-qnx.md), a one-hour codelab that builds the core of Canary's supervisor from scratch and walks through the two kernel findings |
+| judge the engineering | [docs/QUALITY.md](docs/QUALITY.md) (code review, static analysis, MISRA C, real-time rules, deferred findings) and [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (every requirement, its acceptance criterion and status, with its commit and evidence) |
 
 ## License
 
