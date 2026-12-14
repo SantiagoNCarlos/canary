@@ -4,8 +4,9 @@
 
 Learned controllers keep getting better, but stopping a machine to retest and recertify it for
 every new model does not scale. Canary makes the update itself safe. A new model has to earn control
-in a digital twin, drives on probation, and is replaced by a verified controller within the same
-10 ms cycle in which it puts the machine at risk. The safety core never changes when the model does.
+in a digital twin and then drives on probation. The moment the machine leaves its safe region, a
+simple controller with no AI in it takes over, in that same 10 ms cycle; a model found at fault is
+then removed, in the demo 50 ms later. The safety core never changes when the model does.
 
 ![The Canary dashboard replaying a demo recorded on QNX 8.0 under QEMU/KVM](docs/media/dashboard_demo.gif)
 
@@ -20,7 +21,7 @@ the switch itself took 112 µs.</sub>
 | --- | --- |
 | **112 µs** | from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (about 1 % of it) |
 | **0 falls in 32 runs** | a faulty model on probation was caught and rolled back in all 32 runs of the latest regression; without Canary, the same model and the same push drop the pendulum in 5 runs out of 5 |
-| **0 control cycles lost** | while a hung model is starved by higher-priority load, after the fix for [the second QNX pitfall](#two-qnx-pitfalls-and-how-canary-handles-them); before it, 402 were lost in the controlled test and 218 in the full system ([details](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)) |
+| **0 control cycles lost** | when a hung model is starved of CPU, against 402 before the fix for [the second QNX pitfall](#two-qnx-pitfalls-and-how-canary-handles-them) ([details](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)) |
 | **about 0.1 s** | until a hung model is restarted by the QNX High Availability Manager (10 to 11 cycles after it hung). It drives again about 1.2 s after the hang, once it has given 1 s of valid outputs |
 | **2 QNX pitfalls** | for anyone who supervises an untrusted process, hit while building Canary and handled in its design; I did not find the second one in the QNX 8.0 documentation |
 
@@ -42,9 +43,9 @@ one color everywhere:
 | --- | --- |
 | 1 · New AI tested in a simulator | v4 runs in shadow beside the Current AI. It sees the real state every 10 ms but drives nothing. Every 0.5 s the supervisor also runs it for 2 s in the digital twin, from a slightly perturbed copy of the state. After 10 s, at least 95 % of the finished runs must have stayed inside the safe region. |
 | 2 · New AI passes and takes control | 19 runs of 19 stayed safe, so v4 is promoted and drives, on probation: for 20 s, any fault it causes rolls it back. The Current AI stays loaded on standby. |
-| 3 · We push the cart hard | A 16 N test push, sent by writing to `/dev/canary/kick`. It is not the model's doing. The dashboard shows the run 0.6 s late, so the arrow appears before the push lands. |
+| 3 · We push the cart hard | A 16 N test push, sent by writing to `/dev/canary/kick`. It is not the model's doing. |
 | 4 · Past the edge: Backup controller takes over | The state leaves the safe region, and the Backup controller drives from that same 10 ms cycle, 112 µs after the problem was spotted. No model is blamed yet: the push was not v4's fault. |
-| 5 · New AI fails the re-check: removed | The digital twin replays 1 s from the moment the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brings it back, so v4 is removed. |
+| 5 · New AI fails the re-check: removed | The digital twin replays 1 s from the moment the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brings it back, so v4 is removed, 50 ms after the switch. |
 | 6 · Current AI is back in control | Once the pendulum has stayed near upright for a full second, the Backup controller hands control back to v2. |
 
 Three moments, up close:
@@ -55,11 +56,6 @@ Three moments, up close:
 | --- | --- |
 | <img src="docs/media/demo_step2_simulator_gate.png" width="300" alt="The New AI's test in the simulator: 19 of 19 runs stayed safe, PASS"> | <img src="docs/media/demo_step5_recheck.png" width="520" alt="Left, the real cart-pole recovering under the Backup controller; right, the New AI's replay in the twin, at 40 degrees and falling"> |
 | 19 short runs in the digital twin, all of them safe: the New AI earns control. | The real pendulum (left) recovers under the Backup controller. In the twin, the New AI would have let it fall: 40° and falling after 1 s. |
-
-The dashboard also has lines without a number: "Current AI is driving", "New AI fails the simulator:
-it never drives" (the recording starts with model v3, which fails step 1 and never drives; the GIF
-starts after it) and "Emergency stop: nobody drives". Switch counts, the AI's reply times, blame by
-rule and platform faults are under **Details**, closed by default.
 
 ## How it works
 
