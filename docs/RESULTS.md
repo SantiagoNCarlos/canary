@@ -21,6 +21,7 @@ In short:
 ## Contents
 
 - [With and without Canary](#with-and-without-canary)
+- [How hard a push Canary can absorb](#how-hard-a-push-canary-can-absorb)
 - [Timing at rest and during a hang](#timing-at-rest-and-during-a-hang)
 - [The priority-inheritance trap and the deadline fix](#the-priority-inheritance-trap-and-the-deadline-fix)
 - [KVM against TCG](#kvm-against-tcg)
@@ -41,6 +42,22 @@ probation, and the pendulum fell in none of them. The digital-twin verdict caugh
 the one-step check in 1. Which of the two
 fires first depends on where the push lands inside the 10 ms cycle;
 [ARCHITECTURE.md](ARCHITECTURE.md#the-checks-authority-and-blame) explains why both are correct.
+
+## How hard a push Canary can absorb
+
+This one is a simulation on the host, with the same dynamics as `common/cartpole.c`, not a run on
+QNX. I swept the push from 0 to 40 N, for 100 ms, and recorded the pendulum's peak angle for each
+controller ([evidence](evidence/2026-11-23_ai4_kick_sweep.md)):
+
+![Peak pendulum angle against push force for the verified controller, v2, v4, and v4 under Canary](evidence/2026-11-23_kick_sweep.png)
+
+- The verified controller, and the good model v2, recover from pushes up to 24.25 N.
+- v4 alone drops the pendulum from 10.75 N.
+- v4 under Canary survives up to 21 N. v4 keeps commanding for the first cycles of the push, until
+  the state leaves the safe region, and above 21 N those cycles are enough to drop the pendulum
+  even after the verified controller takes over.
+- The demo's 16 N sits in the middle of that 10.75–21 N window, with about 5 N of margin on each
+  side.
 
 ## Timing at rest and during a hang
 
@@ -77,11 +94,20 @@ took, up to the actuator's acknowledgment of the safe command. In the demo recor
 the switch took 112 µs from detection to the safe command being applied, 328 µs from the start of
 the cycle, and 0 cycles ([status](evidence/2026-12-13_demo_kvm.status.txt)); in the one recorded on
 2026-12-11 it took 117 µs and 240 µs ([status](evidence/2026-12-11_demo_kvm.status.txt)). The
-dashboard shows these counters live. The 2026-12-13 run also counts 2 platform faults, two late
-wake-ups of which the worst was 7.3 ms (its one period overrun, 17.3 ms); as with any platform
-fault, the verified controller commanded those cycles and no model was blamed. Its plant counts 14
-cycles without a fresh command, all of them before the supervisor's first one: the plant counts
-every cycle before its first command as stale, and it ran 3,642 cycles for 3,628 commands.
+dashboard shows these counters live. That run's other counters (2 late wake-ups, counted as
+platform faults, and 14 plant cycles before the supervisor's first command) are explained in the
+notes below.
+
+<details>
+<summary>Notes on the 2026-12-13 status file</summary>
+
+The run counts 2 platform faults, two late wake-ups of which the worst was 7.3 ms (its one period
+overrun, 17.3 ms). As with any platform fault, the verified controller commanded those cycles and no
+model was blamed. Its plant counts 14 cycles without a fresh command, all of them before the
+supervisor's first one: the plant counts every cycle before its first command as stale, and it ran
+3,642 cycles for 3,628 commands.
+
+</details>
 
 ## The priority-inheritance trap and the deadline fix
 

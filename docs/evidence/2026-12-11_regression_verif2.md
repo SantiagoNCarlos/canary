@@ -20,7 +20,10 @@ Raw files: [`runs_2026-12-11_regression/`](runs_2026-12-11_regression/).
 | `make demo` | PASS, black box dump verified ([output](runs_2026-12-11_regression/verif2e_make_demo.txt)) |
 
 Across the 32 runs where v4 was on probation (smoke and batches), v4 was rolled back in all 32: by
-rule (c) in 31 and by rule (b) in 1. The good model was never blamed (`v1_blamed=0` in all 32).
+rule (c) in 31 and by rule (b) in 1. The good model was never blamed: in every `rec_demo` run the
+only rollback was v4's and the guilty counters add up to that one verdict, and every `test_sup56`
+run pushes v2 during its own shadow and probation and checks that it is found not guilty and never
+rolled back. `v1_blamed=0` in all 32.
 
 Platform faults in the `test_sup56` batch: 163, of which 110 are in run 20. Runs 1 to 19 had 0 to 5
 each (53 in all, the same rate as the batches of 2026-12-03). Run 20 had a burst of 109 wakes at least
