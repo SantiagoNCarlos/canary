@@ -38,7 +38,9 @@ but it cannot recover from a hard push. I gave it the same 16 N, 100 ms push in 
 
 ![Pole angle after the same 16 N push, without and with Canary](media/fig_with_without.png)
 
-<sub>One recorded run of each (2026-12-02 without Canary, 2026-12-13 with it). Data:
+<sub>One recorded run of each (2026-12-02 without Canary, 2026-12-13 with it). The strip below
+shows who drives with Canary: v4, then the Backup controller (`ctrl_safe`), then v2 after the
+rollback. Data:
 `docs/evidence/2026-12-02_nocanary_demo.log`, `docs/evidence/2026-12-13_demo_kvm.log`. Script:
 `host/docs_figures.py`.</sub>
 
@@ -59,16 +61,18 @@ This one is a simulation on the host, with the same dynamics as `common/cartpole
 QNX. I swept the push from 0 to 40 N, for 100 ms, and recorded the pendulum's peak angle for each
 controller ([evidence](evidence/2026-11-23_ai4_kick_sweep.md)):
 
-![Peak pole angle against push force: v4 alone falls from 10.75 N, v4 under Canary survives up to 21 N, the verified controller and v2 up to 24.25 N](media/fig_push_sweep.png)
+![Peak pole angle against push force, with an X at each controller's first failing push: v4 alone fails from 10.75 N, v4 under Canary survives up to 21 N, the verified controller (the dashboard's Backup controller) and v2 up to 24.25 N](media/fig_push_sweep.png)
 
-<sub>Data: `docs/evidence/2026-11-23_kick_sweep.csv`, from `host/train/kick_sweep.py`.
-Script: `host/docs_figures.py`.</sub>
+<sub>A run fails if the pole falls or the cart reaches the end of its track (±2.4 m); the ✕ marks
+the first failing push and the line is faded after it. Data: `docs/evidence/2026-11-23_kick_sweep.csv`,
+from `host/train/kick_sweep.py`. Script: `host/docs_figures.py`.</sub>
 
 - The verified controller, and the good model v2, recover from pushes up to 24.25 N.
 - v4 alone drops the pendulum from 10.75 N.
 - v4 under Canary survives up to 21 N. v4 keeps commanding for the first cycles of the push, until
-  the state leaves the safe region, and above 21 N those cycles are enough to drop the pendulum
-  even after the verified controller takes over.
+  the state leaves the safe region. Above 21 N those cycles leave the verified controller too
+  little room: up to 23.5 N the pole stays well short of falling, but the cart runs into the end
+  of the track.
 - The demo's 16 N sits in the middle of that 10.75–21 N window, with about 5 N of margin on each
   side.
 

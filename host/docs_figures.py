@@ -71,8 +71,10 @@ def with_without():
     # with Canary
     pts = [(t, math.degrees(s["th"])) for t, s in yes if lo <= t <= hi]
     ax.plot([t for t, _ in pts], [a for _, a in pts], color=INK, lw=2.4)
-    peak = max((a for _, a in pts), key=abs)
-    ax.text(1.75, 14, f"With Canary: at most {abs(peak):.0f}°, then back upright", color=INK, fontweight="bold")
+    t_pk, peak = max(pts, key=lambda p: abs(p[1]))
+    ax.annotate(f"With Canary: at most {abs(peak):.0f}°, then back upright", (t_pk, peak), xytext=(0.75, -19),
+                textcoords="data", va="center", color=INK, fontweight="bold",
+                arrowprops=dict(arrowstyle="-", color=INK, lw=0.8))
     ax.axvspan(0, 0.1, color=INK, alpha=0.10, lw=0)
     ax.text(0.05, 94, "16 N push", ha="center", va="bottom", color=INK, fontsize=10)
     ax.set_ylim(-25, 100)
@@ -122,16 +124,25 @@ def push_sweep():
     lines = [("ctrl_safe", BAK, "-", "Backup controller"), ("v2", CUR, ":", "Current AI (v2)"),
              ("v4", NEW, "--", "v4 alone"), ("canary", INK, "-", "v4 under Canary")]
     for key, c, ls, label in lines:
-        ax.plot(F, series(key), color=c, ls=ls, lw=2.2 if key != "v2" else 2.6)
+        th = [min(a, 97.0) for a in series(key)]
+        fail = next((i for i, r in enumerate(rows) if r[col[f"{key}_diverges"]] > 0.5), len(rows))
+        lw = 2.2 if key != "v2" else 2.6
+        # solid while it survives, faded after its first failing push, an X at that push
+        ax.plot(F[:fail], th[:fail], color=c, ls=ls, lw=lw)
+        if fail < len(rows):
+            ax.plot(F[fail - 1:], th[fail - 1:], color=c, ls=ls, lw=lw, alpha=0.22)
+            ax.plot([F[fail]], [th[fail]], marker="X", ms=10, color=c, mec="white", mew=0.8, zorder=5)
     ax.annotate("v4 alone falls from 10.75 N", (10.75, 88), xytext=(-8, 0), textcoords="offset points",
                 ha="right", color=NEW, fontweight="bold")
-    ax.text(11.2, 40, "v4 under Canary: up to 21 N", color=INK, fontweight="bold")
+    ax.text(16.6, 40, "v4 under Canary:\nup to 21 N", color=INK, fontweight="bold")
     ax.annotate("Backup controller and v2: up to 24.25 N", (24.6, 20), xytext=(8, 0), textcoords="offset points",
                 color=BAK, fontweight="bold")
     ax.axvline(16.0, color=INK, lw=1, ls="-.")
     ax.text(16.25, 4, "demo push 16 N", color=INK, fontsize=10)
     ax.axhline(90, color="#9ca3af", lw=0.9)
     ax.text(39.8, 91.5, "fallen", ha="right", color=MUTE, fontsize=9)
+    ax.text(39.8, 72, "✕ first push it fails:\npole falls or cart hits the\nend of the track (±2.4 m)",
+            ha="right", va="top", color=MUTE, fontsize=9)
     ax.set_xlim(0, 40)
     ax.set_ylim(0, 100)
     ax.set_xlabel("push force for 100 ms, from upright (N)")
