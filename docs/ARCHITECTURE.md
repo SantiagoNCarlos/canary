@@ -50,20 +50,48 @@ it needs, and it cannot regain privileges.
 
 ## Processes and priorities
 
+```mermaid
+flowchart TB
+    subgraph models["Untrusted models: unprivileged, priority 20, confined by secpol"]
+        direction LR
+        cur["ctrl_ai · active model"]
+        new["ctrl_ai · model in shadow"]
+    end
+    subgraph core["Trusted safety core: never changes when the model does"]
+        direction LR
+        safe["ctrl_safe (50)<br/>verified LQR, no AI"]
+        sup["supervisor<br/>10 ms loop 55 · AI callers 54 · eval 25"]
+        act["actuator_drv (58)<br/>the only path to the actuator"]
+        plant["plant_sim (60)<br/>the simulated cart-pole"]
+        mm["model_mgr (30)<br/>/dev/canary, spawns models"]
+        bb["blackbox (40)<br/>hash-chained flight recorder"]
+    end
+    sup -- "u? 3 ms deadline" --> cur
+    sup -. "shadow and twin runs" .-> new
+    sup -- "u_safe? 2 ms deadline" --> safe
+    sup -- "the chosen force" --> act
+    act --> plant
+    plant -- "state" --> sup
+    sup --> bb
+    mm -- "spawn, kill" --> models
+    ham(["QNX HAM: restarts a dead model or supervisor"]) -.-> models
+    classDef safe fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#1b2330
+    classDef cur fill:#f0fdfa,stroke:#0d9488,stroke-width:2px,color:#1b2330
+    classDef new fill:#f5f3ff,stroke:#7c3aed,stroke-width:2px,color:#1b2330
+    classDef core fill:#ffffff,stroke:#1b2330,color:#1b2330
+    classDef ext fill:#f3f4f6,stroke:#9ca3af,color:#1b2330
+    class safe safe
+    class cur cur
+    class new new
+    class sup,act,plant,mm,bb core
+    class ham ext
+    style core fill:#fafafa,stroke:#1b2330,color:#1b2330
+    style models fill:#faf5ff,stroke:#7c3aed,stroke-dasharray:5 5,color:#1b2330
 ```
-           shared memory (state)              shared memory (metrics, events)
- plant_sim ─────────────────────► supervisor ──────────────────► telemetry ── UDP ──► dashboard
- (60, simulated world)            main 55, AI callers 54, eval 25   (10)                (host)
-     ▲                              │  │  │
-     │ u_applied                    │  │  └── via eval thread: u = ? (twin, live shadow) ──► ctrl_ai <shadow> (20)
- actuator_drv ◄── MsgSend: u ───────┘  ├───── via caller thread: u = ? ──────────────────► ctrl_ai <active> (20)
- (58, the only path to the actuator)   └───── MsgSend: u = ? ─────────────────────────────► ctrl_safe (50, LQR)
-                                       ▲
-     shell: echo ... > /dev/canary/*   │ lifecycle commands (deploy, rollback)
-                  model_mgr (30) ──────┘   spawns ctrl_ai instances; serves /dev/canary
-                  ham (QNX High Availability Manager): restarts a ctrl_ai or the supervisor that dies (watched by pid)
-                  blackbox (40): saves the supervisor's hash-chained ring to /data
-```
+
+<sub>Arrows are messages, except "state", which the supervisor reads from shared memory. Not drawn:
+`telemetry` (10) reads the supervisor's metrics and sends them over UDP to the dashboard on the
+host.</sub>
 
 ### The priority map, and why
 
@@ -90,6 +118,33 @@ control path. `sshd` runs at 10, so a test that holds every CPU with a load abov
 out the shell; that is why every test load has a watchdog at 45 that kills it.
 
 ## One 10 ms tick
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant T as Timer
+    participant S as Supervisor loop (55)
+    participant Safe as ctrl_safe (50)
+    participant C as AI caller thread (54)
+    participant M as Model, ctrl_ai (20)
+    participant A as actuator_drv
+    T->>S: periodic pulse, every 10 ms
+    S->>S: read the plant state (shared memory)
+    S->>Safe: MsgSend, 2 ms deadline
+    Safe-->>S: u_safe
+    S->>C: pulse: ask the model
+    C->>M: MsgSend
+    alt the model answers in time
+        M-->>C: u_ai
+        C-->>S: u_ai, on the loop's own channel
+        S->>S: check u_ai against the rules, pick who commands
+    else the model hangs
+        Note over S,C: the loop's receive deadline (3 ms after the pulse) expires,<br/>and no untrusted thread can hold it up
+        S->>S: u_safe commands this tick
+    end
+    S->>A: MsgSend the chosen force, 2 ms deadline
+    S->>S: black box record, metrics, wake the eval thread
+```
 
 1. **Wake up.** A periodic timer pulse wakes the main thread. The timer runs on an absolute
    schedule, so the thread can measure how late it woke against the timer's own phase (see V1
@@ -230,6 +285,12 @@ arrives about 4 ticks later, and `ctrl_safe` is already in command by then. With
 kick and v4 in command, the LQR recovers in simulation and v4 does not, so v4 is found guilty and
 rolled back.
 
+![Pole angle in the digital twin over 1 s: v4 ends at 40 degrees and falling, the LQR at 6 degrees and recovering](media/fig_recheck.png)
+
+<sub>Rule (c) in the recorded demo: the two twin runs from the state where the pendulum left E.
+Data: `docs/evidence/2026-12-13_demo_kvm.twin.json` (rerun of the supervisor's twin code on the
+black box state). Script: `host/docs_figures.py`.</sub>
+
 Which of rules (b) and (c) catches v4 depends on timing, and both are correct. The tick is 10 ms
 long, and the kick can start anywhere inside it. If a tick samples the state while it is still
 inside E but close enough to the edge that v4's force would push it out, rule (b) catches v4
@@ -240,14 +301,17 @@ in 1 ([evidence](evidence/2026-12-11_regression_verif2.md)).
 
 ## Model states
 
-```
- deploy ──► SHADOW ──(10 s window passed)──► PROBATION ──(20 s, nothing blamed)──► STABLE
-              │                                  │                                   │
-        (blamed failure, or                (blamed failure)                  (a newer model is
-         twin rollouts < 95 %)                   ▼                            promoted: it becomes
-              ▼                          ROLLBACK: the previous               the hot standby)
-          REJECTED                       model is active again
-                                         (or ctrl_safe if there is none)
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Rolled back: the previous model is active again (or ctrl_safe, if there is none)" as RolledBack
+    state "Hot standby" as Standby
+    [*] --> Shadow: deploy
+    Shadow --> Rejected: blamed failure, or twin runs below 95 %
+    Shadow --> Probation: 10 s window passed
+    Probation --> Stable: 20 s, nothing blamed
+    Probation --> RolledBack: blamed failure
+    Stable --> Standby: a newer model is promoted
 ```
 
 **Deploy** starts with `echo .../v4.cnry > /dev/canary/deploy`. `model_mgr` checks the file's
