@@ -26,6 +26,13 @@ the switch itself took 112 µs.</sub>
 | **about 0.1 s** | until a hung model is restarted by the QNX High Availability Manager (10 to 11 cycles after it hung). It drives again about 1.2 s after the hang, once it has given 1 s of valid outputs |
 | **2 QNX pitfalls** | for anyone who supervises an untrusted process, hit while building Canary and handled in its design; I did not find the second one in the QNX 8.0 documentation |
 
+![Pole angle after the same 16 N push: without Canary v4 drops the pendulum in 1.36 s; with Canary it peaks at 15 degrees and comes back upright](docs/media/fig_with_without.png)
+
+<sub>One recorded run of each, on QNX 8.0 under QEMU/KVM, with the same model v4 and the same 16 N,
+100 ms push: without Canary (2026-12-02) and with it (2026-12-13, the run in the GIF). Across all
+runs: 5 falls of 5 without, 0 of 32 with. Data: `docs/evidence/2026-12-02_nocanary_demo.log`,
+`docs/evidence/2026-12-13_demo_kvm.log`. Script: `host/docs_figures.py`.</sub>
+
 Canary was built for the QNX Global Hackathon 2026 (Robotics & Medical). It runs entirely on QNX
 SDP 8.0 under QEMU, and no hardware is needed.
 
@@ -100,6 +107,47 @@ The safe fallback itself is the classic Simplex pattern: a trusted, simple contr
 untrusted, capable one. What Canary adds is the model's lifecycle around it (shadow, the twin's
 gate, probation and rollback), blame that tells a faulty model from a disturbance, and the
 isolation and deadline handling that QNX makes native.
+
+The processes, and what each one trusts:
+
+```mermaid
+flowchart TB
+    subgraph models["Untrusted models: unprivileged, priority 20, confined by secpol"]
+        direction LR
+        cur["ctrl_ai · active model"]
+        new["ctrl_ai · model in shadow"]
+    end
+    subgraph core["Trusted safety core: never changes when the model does"]
+        direction LR
+        safe["ctrl_safe (50)<br/>verified LQR, no AI"]
+        sup["supervisor<br/>10 ms loop 55 · AI callers 54 · eval 25"]
+        act["actuator_drv (58)<br/>the only path to the actuator"]
+        plant["plant_sim (60)<br/>the simulated cart-pole"]
+        mm["model_mgr (30)<br/>/dev/canary, spawns models"]
+        bb["blackbox (40)<br/>hash-chained flight recorder"]
+    end
+    sup -- "u? 3 ms deadline" --> cur
+    sup -. "shadow and twin runs" .-> new
+    sup -- "u_safe? 2 ms deadline" --> safe
+    sup -- "the chosen force" --> act
+    act --> plant
+    plant -- "state" --> sup
+    sup --> bb
+    mm -- "spawn, kill" --> models
+    ham(["QNX HAM: restarts a dead model or supervisor"]) -.-> models
+    classDef safe fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#1b2330
+    classDef cur fill:#f0fdfa,stroke:#0d9488,stroke-width:2px,color:#1b2330
+    classDef new fill:#f5f3ff,stroke:#7c3aed,stroke-width:2px,color:#1b2330
+    classDef core fill:#ffffff,stroke:#1b2330,color:#1b2330
+    classDef ext fill:#f3f4f6,stroke:#9ca3af,color:#1b2330
+    class safe safe
+    class cur cur
+    class new new
+    class sup,act,plant,mm,bb core
+    class ham ext
+    style core fill:#fafafa,stroke:#1b2330,color:#1b2330
+    style models fill:#faf5ff,stroke:#7c3aed,stroke-dasharray:5 5,color:#1b2330
+```
 
 The name comes from canary releases in web services, where a new version gets a small share of
 traffic before it gets all of it. Canary does the same for physical AI, where a bad release
@@ -243,13 +291,14 @@ QEMU's software emulation are in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Quick start
 
-**Just want to watch it?** The recorded demo plays in the dashboard with nothing but Python 3, no
-QNX needed:
-
-```sh
-python3 host/dashboard/dashboard.py --replay docs/evidence/2026-12-13_demo_kvm.log
-# then open http://localhost:8080
-```
+> [!TIP]
+> **Just want to watch it?** The recorded demo plays in the dashboard with nothing but Python 3,
+> no QNX needed:
+>
+> ```sh
+> python3 host/dashboard/dashboard.py --replay docs/evidence/2026-12-13_demo_kvm.log
+> # then open http://localhost:8080
+> ```
 
 **To run it for real**, you need QNX SDP 8.0 with the HAM package and a Linux x86_64 host with KVM, QEMU, tmux and
 Python 3. Add the `qnx-kvm` ssh alias shown in [docs/BUILD.md](docs/BUILD.md), then:
