@@ -158,8 +158,7 @@ Four recordings are in the repository, and each plays back with `--replay`:
 ### Rendering the GIFs
 
 `host/dashboard/make_gif.py` renders the GIFs in `docs/media/` from a recorded log at the speed of
-the run: `dashboard_demo.gif`, the README's, and `dashboard_rescue.gif`, a shorter loop that starts
-at the promotion. It needs Playwright and Pillow; the dashboard does not.
+the run (`dashboard_demo.gif` is the README's). It needs Playwright and Pillow; the dashboard does not.
 
 - It holds each new step of the story, at its exact tick, for as long as it takes to read (at
   least 2 s), on a frame marked "paused to read".
