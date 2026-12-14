@@ -27,7 +27,7 @@ image itself is described in [image/README.md](../image/README.md).
 
 ## From scratch on a Linux host with KVM
 
-We followed these steps from a clean clone on 2026-12-02. In that run QEMU ran on a second Linux
+I followed these steps from a clean clone on 2026-12-02. In that run QEMU ran on a second Linux
 machine; the single-host layout below differs only in the `SRC` path
 ([reproducibility evidence](evidence/2026-12-02_repro_from_scratch.md)).
 
@@ -78,52 +78,98 @@ bounded by a timeout.
 
 ## The dashboard
 
-Run `python3 host/dashboard/dashboard.py` and open http://localhost:8080. The dashboard listens
-for telemetry on UDP port 5555 and uses only the Python standard library. It shows three
-characters, each with one color everywhere: the Current AI (the model last seen stable), the New
-AI (the one under test or on probation) and the Backup controller (`ctrl_safe`, no AI). Who is
-named which comes from the model's role, not from its version; the version is shown small next to
-the name. The box at the top says who is driving, and while the Backup controller drives it shows
-the last switch time next to it, with its share of one control cycle (the period in
-`params.json`). Below are the cart-pole, with the pole in the color of the driver,
-the driver's force as an arrow and a push as a bigger arrow with its force on it; beside it, a bar
-showing how close the pendulum is to the edge of the safe region (V / c_max, red past the edge) and
-a card for the moment; and the last 10 s: who drove, as a colored band, the controller's force, the
-push as a spike of its own, and a numbered mark where each step's line first showed (so the band,
-the mark and the line change in the same frame). A strip fixed at the
-bottom tells the story in six numbered steps (the README's table says what each one means). Everything else (counters, switch timings, the AI's reply times, blame
-by rule, platform faults, the distance to the edge of the safe region, the event list) is under
-Details, closed by default. The header names the project and the platform ("Real QNX processes on
-QNX 8.0"; `--target-label "QNX 8.0 in a virtual machine (QEMU/KVM)"` adds where), and in replay it says at what speed the
-recording plays (`--speed`, 1× is real time).
+```sh
+python3 host/dashboard/dashboard.py        # live: listens for the target's telemetry on UDP port 5555
+python3 host/dashboard/dashboard.py --replay docs/evidence/2026-12-13_demo_kvm.log   # a recorded run, no target needed
+```
+
+Then open http://localhost:8080. The dashboard uses only the Python standard library.
+
+### What it shows
+
+- **Three characters, one color each:** the Current AI (the model last seen stable), the New AI
+  (the one under test or on probation) and the Backup controller (`ctrl_safe`, no AI). Who is
+  named which comes from the model's role, not from its version; the version is shown small next
+  to the name.
+- **Who's driving:** the box at the top. While the Backup controller drives, it shows the last
+  switch time next to it, with its share of one control cycle (the period in `params.json`).
+- **The machine:** the cart-pole, with the pole in the color of the driver, the driver's force as
+  an arrow and a push as a bigger arrow with its force on it.
+- **How close to losing the pendulum:** a bar beside the cart, V / c_max, red past the edge of the
+  safe region.
+- **A card for the moment**, beside the cart (see [below](#the-card-beside-the-cart)).
+- **The last 10 s:** who drove, as a colored band; the controller's force; the push as a spike of
+  its own; and a numbered mark where each step's line first showed, so the band, the mark and the
+  line change in the same frame.
+- **The story:** a strip fixed at the bottom tells it in six numbered steps (the README's table
+  says what each one means).
+- **Details**, closed by default: counters, switch timings, the AI's reply times, blame by rule,
+  platform faults, the distance to the edge of the safe region and the event list.
+- **The header** names the project and the platform ("Real QNX processes on QNX 8.0";
+  `--target-label "QNX 8.0 in a virtual machine (QEMU/KVM)"` adds where). In replay it says at what
+  speed the recording plays (`--speed`, 1× is real time).
+
+### The player
+
 The page shows every state 0.6 s after it arrives, so it knows a push before it lands and draws it
-coming. The bottom strip also has the player. **Real time** shows the states at the speed of the
-run. **Step by step** stops the view at each step of the story (a shadow deployment, a rejection
-or promotion, a push about to land, a switch, a rollback, a recovery) until you press Play (or the
-space bar). The run itself never waits: the page keeps receiving, Play goes on from the paused
-state at the speed of the run, the strip says how far behind live (or the replay) the view is,
-and Go live catches up. Every time and counter on screen is the one measured on the target for
-the state being shown, so neither the delay nor a pause changes them. The choice is remembered in
-the browser.
-While a New AI is tested, the card beside the cart shows its runs on the digital twin, one square
-for each finished run, and PASS or FAIL when it is promoted or rejected. When a model is rolled
-back by rule (c), the card beside the cart plays the model's run in the digital twin that decided
-it, from the state where the pendulum crossed the edge, as a small violet cart-pole in step with
-the real run; the twin runs 1 s, as the supervisor's check does, and the card says where its pole
-is when it stops. The card needs the twin's trajectories, which the telemetry does not carry:
-`host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json` takes the exact state
-from a black box dump (`/data/canary/blackbox/*_ROLLBACK_*.bin` on the target), reruns the
-supervisor's twin code on it (`build/host/test_rules --twin`, from `make test`), checks the result
-against the supervisor's verdict, and writes the traces next to the recording, where
-`--replay` finds them (`--twin` names another file). Without a trace file the card is not drawn.
-`host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
-holding each new step of the story, at its exact tick, for as long as it takes to read (at least
-2 s), on a frame marked "paused to read"; skipped stretches are noted in the same strip, one note at
-a time, and the last frame carries a closing card with the run's switch time.
-It hands the page the recording's pushes first, so they are drawn coming as on the live page, and
-`--slow FROM:TO:FACTOR` plays a stretch slower, marked "slow motion" (the frames after it, up to the
-next hold, are marked "normal speed"); the push is held when it lands,
-not while it is coming (it needs Playwright and Pillow; the dashboard does not).
+coming. The bottom strip also has the player:
+
+- **Real time** shows the states at the speed of the run.
+- **Step by step** stops the view at each step of the story (a shadow deployment, a rejection or
+  promotion, a push about to land, a switch, a rollback, a recovery) until you press Play (or the
+  space bar).
+
+The run itself never waits. The page keeps receiving, Play goes on from the paused state at the
+speed of the run, the strip says how far behind live (or the replay) the view is, and Go live
+catches up. Every time and counter on screen is the one measured on the target for the state being
+shown, so neither the delay nor a pause changes them. The choice is remembered in the browser.
+
+### The card beside the cart
+
+While a New AI is tested, the card shows its runs on the digital twin, one square for each finished
+run, and PASS or FAIL when it is promoted or rejected.
+
+When a model is rolled back by rule (c), the card plays the model's run in the digital twin that
+decided it, from the state where the pendulum crossed the edge, as a small violet cart-pole in step
+with the real run. The twin runs 1 s, as the supervisor's check does, and the card says where its
+pole is when it stops. The card needs the twin's trajectories, which the telemetry does not carry:
+
+```sh
+host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json
+```
+
+takes the exact state from a black box dump (`/data/canary/blackbox/*_ROLLBACK_*.bin` on the
+target), reruns the supervisor's twin code on it (`build/host/test_rules --twin`, from `make test`),
+checks the result against the supervisor's verdict, and writes the traces next to the recording,
+where `--replay` finds them (`--twin` names another file). Without a trace file the card is not
+drawn.
+
+### Recorded runs
+
+Four recordings are in the repository, and each plays back with `--replay`:
+
+| Recording | What it is |
+| --- | --- |
+| `docs/evidence/2026-12-13_demo_kvm.log` | the demo with Canary, recorded with the current code: rule (c) catches v4. The GIFs in `docs/media/` come from it, and its twin trace is `2026-12-13_demo_kvm.twin.json` |
+| `docs/evidence/2026-12-11_demo_kvm.log` | the same demo two days earlier, without a twin trace |
+| `docs/evidence/2026-12-02_host1_demo_kvm.log` | an earlier demo run, in which rule (b) caught v4 |
+| `docs/evidence/2026-12-02_nocanary_demo.log` | the same model and push without Canary |
+
+### Rendering the GIFs
+
+`host/dashboard/make_gif.py` renders the GIFs in `docs/media/` from a recorded log at the speed of
+the run. It needs Playwright and Pillow; the dashboard does not.
+
+- It holds each new step of the story, at its exact tick, for as long as it takes to read (at
+  least 2 s), on a frame marked "paused to read".
+- Skipped stretches are noted in the same strip, one note at a time.
+- `--slow FROM:TO:FACTOR` plays a stretch slower, marked "slow motion"; the frames after it, up to
+  the next hold, are marked "normal speed".
+- It hands the page the recording's pushes first, so they are drawn coming, as on the live page.
+  The push is held when it lands, not while it is coming.
+- The last frame carries a closing card with the run's switch time.
+
+### The dashboard on another machine
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
 `10.0.2.2`, is the machine running QEMU. If the dashboard runs on another machine, put its
@@ -146,16 +192,8 @@ ssh -o BatchMode=yes qnx-kvm 'kill $(cat /data/canary/log/live_tel.pid); slay -f
 ```
 
 The default telemetry instance keeps running meanwhile. The second one doubles the network load
-on the target ([measured](evidence/2026-11-25_v1_trace.md)), so we never use it during
+on the target ([measured](evidence/2026-11-25_v1_trace.md)), so I never use it during
 measurements.
-
-Recorded runs play back with `--replay`. Four recordings are in the repository:
-`docs/evidence/2026-12-13_demo_kvm.log` is the demo with Canary, recorded with the current code
-(the README's GIFs come from it; rule (c) catches v4, and its twin trace is
-`2026-12-13_demo_kvm.twin.json`); `docs/evidence/2026-12-11_demo_kvm.log` is the same demo two days
-earlier, without a twin trace;
-`docs/evidence/2026-12-02_host1_demo_kvm.log` is an earlier demo run in which rule (b) caught v4;
-and `docs/evidence/2026-12-02_nocanary_demo.log` is the same model and push without Canary.
 
 ## Driving it by hand
 
