@@ -19,9 +19,9 @@ the switch itself took 112 µs.</sub>
 
 | Number | What it measures |
 | --- | --- |
-| **112 µs** | from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (about 1 % of it) |
+| **112 µs** | in the recorded demo (117 µs in an earlier one), from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (1.1 % of it). A hung model is caught by its 3 ms deadline instead, and the safe command still lands in the same cycle |
 | **0 falls in 32 runs** | a faulty model on probation was caught and rolled back in all 32 runs of the latest regression; without Canary, the same model and the same push drop the pendulum in 5 runs out of 5 |
-| **0 control cycles lost** | when a hung model is starved of CPU, against 402 before the fix for [the second QNX pitfall](#two-qnx-pitfalls-and-how-canary-handles-them) ([details](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)) |
+| **0 control cycles lost** | when a hung model is starved of CPU, against 402 in the same controlled test before the fix for [the second QNX pitfall](#two-qnx-pitfalls-and-how-canary-handles-them) ([details](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)) |
 | **about 0.1 s** | until a hung model is restarted by the QNX High Availability Manager (10 to 11 cycles after it hung). It drives again about 1.2 s after the hang, once it has given 1 s of valid outputs |
 | **2 QNX pitfalls** | for anyone who supervises an untrusted process, hit while building Canary and handled in its design; I did not find the second one in the QNX 8.0 documentation |
 
@@ -45,7 +45,7 @@ one color everywhere:
 | 2 · New AI passes and takes control | 19 runs of 19 stayed safe, so v4 is promoted and drives, on probation: for 20 s, any fault it causes rolls it back. The Current AI stays loaded on standby. |
 | 3 · We push the cart hard | A 16 N test push, sent by writing to `/dev/canary/kick`. It is not the model's doing. |
 | 4 · Past the edge: Backup controller takes over | The state leaves the safe region, and the Backup controller drives from that same 10 ms cycle, 112 µs after the problem was spotted. No model is blamed yet: the push was not v4's fault. |
-| 5 · New AI fails the re-check: removed | The digital twin replays 1 s from the moment the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brings it back, so v4 is removed, 50 ms after the switch. |
+| 5 · New AI fails the re-check: removed | The digital twin replays 1 s from the moment the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brings it back, so v4 is removed, 50 ms after the switch: a model is judged on whether it could have recovered from the push, not on the push itself. |
 | 6 · Current AI is back in control | Once the pendulum has stayed near upright for a full second, the Backup controller hands control back to v2. |
 
 Three moments, up close:
@@ -94,6 +94,11 @@ one that was merely hit by one: if something shoves the machine, the verified co
 over, but a good model isn't blamed for it. To decide, Canary checks one step ahead whether the
 model's command would have left the safe region where the verified controller's would not, and
 it replays the excursion in the digital twin with both controllers.
+
+The safe fallback itself is the classic Simplex pattern: a trusted, simple controller beside an
+untrusted, capable one. What Canary adds is the model's lifecycle around it (shadow, the twin's
+gate, probation and rollback), blame that tells a faulty model from a disturbance, and the
+isolation and deadline handling that QNX makes native.
 
 The name comes from canary releases in web services, where a new version gets a small share of
 traffic before it gets all of it. Canary does the same for physical AI, where a bad release
@@ -159,7 +164,7 @@ at work.
 Building Canary ran into two kernel behaviors that matter to anyone who supervises an untrusted
 process on QNX. The first is QNX's documented default, which only becomes a trap when the server is
 untrusted; I did not find the second in the QNX 8.0 documentation. The
-[codelab](codelab/supervise-untrusted-process-qnx.md) reproduces both with small programs on a
+[codelab](codelab/README.md) reproduces both with small programs on a
 plain QNX image, then fixes them the way Canary does.
 
 **1. A hung server takes its client's priority with it.** By default, a QNX server thread runs at
@@ -192,7 +197,7 @@ The same model and the same push, with and without Canary:
 | Setup | Runs | Outcome |
 | --- | --- | --- |
 | model v4 drives the actuator directly | 5 | the pendulum falls in 5 of 5 runs, about 1.3 s after the push |
-| model v4 on probation under Canary, recorded demo | 10 | v4 is rolled back in 10 of 10 runs, the pendulum never falls, and v2, the good model, is never blamed |
+| model v4 on probation under Canary, the demo sequence (`rec_demo`) run 10 times | 10 | v4 is rolled back in 10 of 10 runs, the pendulum never falls, and v2, the good model, is never blamed |
 | the same, across the whole latest regression (these 10 included) | 32 | rolled back in 32 of 32, the pendulum never falls, v2 never blamed |
 
 The key timings, on QNX 8.0 under QEMU/KVM with 2 virtual CPUs on a modest laptop CPU, so read
@@ -200,7 +205,7 @@ them as margins against the deadlines rather than as hardware figures:
 
 | Measurement | Value |
 | --- | --- |
-| supervisor → model round trip at rest, p50 / p99 (deadline 3 ms) | 34 / 207 µs |
+| supervisor → model round trip at rest, median / 99th percentile (deadline 3 ms) | 34 / 207 µs |
 | hung model: cycles until the verified controller commands | 0, the same cycle, in 10 of 10 hangs |
 | switch in the recorded demo: from detection to the safe command applied | 112 µs, the same cycle |
 | hung model killed, then restarted by HAM | 9 and 10–11 cycles after the hang |
@@ -216,17 +221,22 @@ QEMU's software emulation are in [docs/RESULTS.md](docs/RESULTS.md).
 - **No hardware yet.** Every number comes from QNX 8.0 in QEMU, so read the timings as margins
   against the deadlines, not as hardware figures. The `hw` platform profile (200 µs) still has to
   be validated on a real machine.
-- **The security policy runs in open mode.** It costs an occasional late cycle near a process start
-  (the supervisor counts it as a platform fault and blames no model). The production path, a
+- **The security policy runs in open mode.** The QNX security policy (secpol) confines the model,
+  but in open mode the system is still learning the rest of the policy by watching the kernel
+  trace. That costs an occasional late cycle near a process start, which the supervisor counts as a
+  platform fault (a cycle the platform itself made late) and blames on no model. The production path, a
   secure-mode image with a complete policy, is not built.
 - **A stuck supervisor is not covered.** HAM restarts a supervisor that dies, but not one that is
   alive and stuck. On a real machine, that is the job of an actuator controller with its own
   watchdog, which is not built.
 - **A hostile model could game its tests.** A model can tell the twin's requests from real ones, so
-  it could behave only while it is being evaluated (a deferred review finding). The per-cycle
+  it could behave only while it is being evaluated (finding R6 of the code review, deferred; see
+  [QUALITY.md](docs/QUALITY.md#deferred-review-findings)). The per-cycle
   checks still judge every command it sends while it drives.
-- **The one-step check uses an exact plant model.** Here the plant and the supervisor's twin share
-  the same code; a real plant would need a margin sized to the measured prediction error.
+- **The twin is a perfect copy of this plant.** The simulated plant and the supervisor's digital
+  twin share the same dynamics code, so the shadow tests, the re-check and the one-step check all
+  judge against an exact model. A real machine needs a twin with a measured error bound, and
+  margins sized to it.
 
 [ARCHITECTURE.md](docs/ARCHITECTURE.md#known-limits) has the details of each.
 
@@ -266,7 +276,7 @@ machine, driving the system by hand through `/dev/canary`, macOS with QEMU TCG, 
 | see the evidence behind every number | [docs/RESULTS.md](docs/RESULTS.md), with links to the raw runs in [docs/evidence/](docs/evidence/), one file per experiment |
 | understand how it works and why | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the priority map, one 10 ms tick, the checks and blame, the model lifecycle, isolation, availability and the black box |
 | run it yourself | [docs/BUILD.md](docs/BUILD.md): from a clean clone to the demo, the dashboard, driving it by hand, and a command that shows each QNX feature at work |
-| learn the technique on your own QEMU | [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/supervise-untrusted-process-qnx.md), a one-hour codelab that builds the core of Canary's supervisor from scratch and walks through the two kernel findings |
+| learn the technique on your own QEMU | [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/README.md), a one-hour codelab that builds the core of Canary's supervisor from scratch and walks through the two kernel findings |
 | judge the engineering | [docs/QUALITY.md](docs/QUALITY.md) (code review, static analysis, MISRA C, real-time rules, deferred findings) and [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (every requirement, its acceptance criterion and status, with its commit and evidence) |
 
 ## License

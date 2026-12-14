@@ -150,14 +150,14 @@ Four recordings are in the repository, and each plays back with `--replay`:
 
 | Recording | What it is |
 | --- | --- |
-| `docs/evidence/2026-12-13_demo_kvm.log` | the demo with Canary, recorded with the current code: rule (c) catches v4. The GIFs in `docs/media/` come from it, and its twin trace is `2026-12-13_demo_kvm.twin.json` |
+| `docs/evidence/2026-12-13_demo_kvm.log` | the demo with Canary, recorded with the current code: rule (c) catches v4. The GIF in `docs/media/` comes from it, and its twin trace is `2026-12-13_demo_kvm.twin.json` |
 | `docs/evidence/2026-12-11_demo_kvm.log` | the same demo two days earlier, without a twin trace |
 | `docs/evidence/2026-12-02_host1_demo_kvm.log` | an earlier demo run, in which rule (b) caught v4 |
 | `docs/evidence/2026-12-02_nocanary_demo.log` | the same model and push without Canary |
 
-### Rendering the GIFs
+### Rendering the GIF
 
-`host/dashboard/make_gif.py` renders the GIFs in `docs/media/` from a recorded log at the speed of
+`host/dashboard/make_gif.py` renders the GIF in `docs/media/` from a recorded log at the speed of
 the run (`dashboard_demo.gif` is the README's). It needs Playwright and Pillow; the dashboard does not.
 
 - It holds each new step of the story, at its exact tick, for as long as it takes to read (at

@@ -373,8 +373,8 @@ something above the server must be able to kill it.
 ### Reading a switch in the kernel trace
 
 `target/scripts/trace_hang.sh` records a kernel trace (QNX-1) with `tracelogger` while the active model
-hangs. In the System Profiler, or in my text and PNG extraction (`host/trace/kev_switch.py`), the
-tick of the timeout reads like this:
+hangs. In my text and PNG extraction (`host/trace/kev_switch.py`), the tick of the timeout reads
+like this:
 
 | µs from the tick pulse | Supervisor |
 | --- | --- |
@@ -393,7 +393,8 @@ it times out the same way. The supervisor, `ctrl_safe`, the actuator and the pla
 
 This trace was recorded before the caller threads existed, so the `MsgSend` to the model is made
 by the main thread. Today the caller thread makes it while the main thread waits on its own
-channel, and the timeline of the tick is the same.
+channel. The tick's sequence is the same (safe answer first, the model's deadline, then the safe
+command), but this trace has not been recorded again with the current code.
 
 The `.kev` file (decompress it with `xz -d`, then open it in the QNX Toolkit for VS Code or in
 Momentics), the call-by-call text and the PNG are in `docs/evidence/qnx1_trace/`

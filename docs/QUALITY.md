@@ -76,7 +76,7 @@ and reports it in `/dev/canary/status`.
 ## Tests and reproducible deploys
 
 `make test` runs the host unit tests for the cart-pole dynamics, the supervisor's rules, CRC,
-SHA-256 and the model file format. On the target, 16 test scripts (`target/scripts/test_*.sh`, listed in
+SHA-256 and the model file format. On the target, 15 test scripts (`target/scripts/test_*.sh`, listed in
 [BUILD.md](BUILD.md#tests)) and the full demo check, `canary_demo.sh`, exercise the running system.
 Not every requirement has a test of its own: [REQUIREMENTS.md](REQUIREMENTS.md) links each one to its
 evidence, a test, a recorded run or the code. `scripts/regression.sh` runs the whole target regression: one smoke
@@ -113,7 +113,7 @@ controller do not depend on them. The IDs refer to the
 | The supervisor's own reconnection is counted as a timeout of the model (R18) | It only inflates counters; no output of the model is applied. |
 | The size of a shared memory object is not checked when it is mapped (R19) | Partly fixed with `O_NOFOLLOW` and checked spawn attributes; the start order guarantees the size. |
 
-Two more came from the final independent review of the code (December 11), both about the
+Two more came from the final clean-context review of the code (December 11), both about the
 loop's calls on its own channels in `ai_call()` (`target/supervisor/ai_call.c`), and both are
 fixed, with the full regression run again afterwards:
 
