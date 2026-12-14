@@ -10,9 +10,10 @@ Nothing is drawn over the dashboard: every note goes in the page's caption strip
 fixed at the bottom. Each time the caption changes (a step of the story: the New AI
 tested, promoted, the push, the rescue, the Current AI back), that frame, at its exact tick,
 is held as long as the caption takes to read (at least --freeze seconds) and
-marked "frozen frame": the hold is for reading, the run itself is not slowed
+marked "paused to read": the hold is for reading, the run itself is not slowed
 down. The first frame after skipped time says how much was skipped, and the last
-one that the GIF starts again. The pushes of the whole log are handed to the
+one, with a closing card over the page, that the GIF starts again. The strip
+carries one note at a time. The pushes of the whole log are handed to the
 page first, as the live page knows them from its fixed delay, so a push is drawn
 coming before it lands. --slow FROM:TO:FACTOR plays a stretch FACTOR times slower,
 about one frame per 1/fps on screen (at least a telemetry state, 20 ms), marked "slow motion" in
@@ -78,7 +79,7 @@ def main():
     params["target"] = args.target_label
     twin_path = Path(args.twin) if args.twin else Path(args.log).with_suffix(".twin.json")
     twin = json.loads(twin_path.read_text()) if twin_path.exists() else {"traces": []}
-    params["src_note"] = "recorded run · real speed (1×) unless the strip says otherwise"
+    params["src_note"] = "recorded run"
     period = params["period_s"]
     model = dash.Model("replay", period)
     lines = [ln.strip() for ln in open(args.log) if ln.startswith(("CNRY1", "CNRY2", "CNRY3", "CNRYE"))]
@@ -128,14 +129,14 @@ def main():
             return cap, hold
 
         def shot(note=""):
-            page.evaluate("n => { gifNote(n); drawPlant(); drawChart(); }", note)
+            page.evaluate("n => { gifNote(n); drawPlant(); drawAside(); drawChart(); }", note)
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             img = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
             if args.crop:
                 img = img.crop((0, 0, img.width, min(args.crop, img.height)))
             return img.resize((args.width, round(args.width * img.height / img.width)), Image.LANCZOS)
 
-        FROZEN = "\u23f8 frozen frame"
+        FROZEN = "\u23f8 paused to read"
         SETTLE = 0.035  # a caption that changes again within this (target time) is not held: the event behind a
                         # change of state reaches the page a state or two after it (PROMOTE after the mode)
         shown, skipped, pend, lastshot = None, None, None, -1e9   # caption of the last frame saved; the skip note; the hold waiting
@@ -166,7 +167,7 @@ def main():
                 if args.freeze > 0 and (cap != shown or skipped) and hold:
                     # a new caption (or the first frame after a skip): this exact state, held to be read,
                     # unless the caption changes again within SETTLE; the skip note stays on the one held
-                    note = " \u00b7 ".join(n for n in (skipped, FROZEN) if n)
+                    note = skipped or FROZEN   # one note at a time
                     if not pend or cap != pend[1]:
                         pend = (shot(note), cap, ts)
                     shown, nxt = cap, ts + (slow_step(ts) if slow_at(ts) else step)
@@ -174,7 +175,7 @@ def main():
                     f = slow_at(ts)
                     lastshot = ts
                     if f:
-                        save(shot(" \u00b7 ".join(n for n in (skipped, f"slow motion {f:g}\u00d7") if n)), round(1000 * slow_step(ts) * f), f"{ts:07.2f}_slow")
+                        save(shot(skipped or f"slow motion {f:g}\u00d7"), round(1000 * slow_step(ts) * f), f"{ts:07.2f}_slow")
                         shown, nxt = cap, ts + slow_step(ts) - 1e-6
                     else:   # a frame after skipped time that is not held still says how much was skipped
                         save(shot(skipped or ""), round(1000 * step), f"{ts:07.2f}")
@@ -185,11 +186,13 @@ def main():
                 wi += 1
                 if wi < len(windows):
                     na = windows[wi][0]
-                    skipped, nxt = f"\u25b6\u25b6 {na - b:.1f} s later ({b:.1f} \u2192 {na:.1f} s)", na
+                    gap = na - b
+                    skipped, nxt = f"\u25b6\u25b6 skipped {gap:.0f} s" if gap >= 1.5 else f"\u25b6\u25b6 skipped {gap:.1f} s", na
         flush()
-        # the last frame stays --hold seconds, saying that the GIF starts again
+        # the last frame stays --hold seconds, with the closing card, saying that the GIF starts again
         frames.pop()
-        save(shot(f"{FROZEN} \u00b7 \u21bb then the GIF starts again"), round(1000 * max(args.hold, args.freeze)), "end")
+        page.evaluate("gifSummary(true)")
+        save(shot("\u21bb the GIF starts again"), round(1000 * max(args.hold, args.freeze)), "end")
         browser.close()
 
     imgs = [f for f, _ in frames]
