@@ -89,7 +89,8 @@ the last switch time next to it, with its share of one control cycle (the period
 the driver's force as an arrow and a push as a bigger arrow with its force on it; beside it, a bar
 showing how close the pendulum is to the edge of the safe region (V / c_max, red past the edge) and
 a card for the moment; and the last 10 s: who drove, as a colored band, the controller's force, the
-push as a spike of its own, and the steps of the story where they happened. A strip fixed at the
+push as a spike of its own, and a numbered mark where each step's line first showed (so the band,
+the mark and the line change in the same frame). A strip fixed at the
 bottom tells the story in six numbered steps (the README's table says what each one means). Everything else (counters, switch timings, the AI's reply times, blame
 by rule, platform faults, the distance to the edge of the safe region, the event list) is under
 Details, closed by default. The header names the project and the platform ("Real QNX processes on
@@ -106,18 +107,19 @@ the state being shown, so neither the delay nor a pause changes them. The choice
 the browser.
 While a New AI is tested, the card beside the cart shows its runs on the digital twin, one square
 for each finished run, and PASS or FAIL when it is promoted or rejected. When a model is rolled
-back by rule (c), the model's twin run is also drawn on the track as a violet ghost cart and pole,
-in step with the real run, and the card beside the cart shows the digital twin's run that
-decided it: the model and the verified controller from the same state, over 1 s, with the recovery
-line. The chart needs the twin's trajectories, which the telemetry does not carry:
+back by rule (c), the card beside the cart plays the model's run in the digital twin that decided
+it, from the state where the pendulum crossed the edge, as a small violet cart-pole in step with
+the real run; the twin runs 1 s, as the supervisor's check does, and the card says where its pole
+is when it stops. The card needs the twin's trajectories, which the telemetry does not carry:
 `host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json` takes the exact state
 from a black box dump (`/data/canary/blackbox/*_ROLLBACK_*.bin` on the target), reruns the
 supervisor's twin code on it (`build/host/test_rules --twin`, from `make test`), checks the result
 against the supervisor's verdict, and writes the traces next to the recording, where
-`--replay` finds them (`--twin` names another file). Without a trace file no chart is drawn.
+`--replay` finds them (`--twin` names another file). Without a trace file the card is not drawn.
 `host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
 holding each new step of the story, at its exact tick, for as long as it takes to read (at least
-2 s), on a frame marked "frozen frame"; skipped stretches and the loop are noted in the same strip.
+2 s), on a frame marked "paused to read"; skipped stretches are noted in the same strip, one note at
+a time, and the last frame carries a closing card with the run's switch time.
 It hands the page the recording's pushes first, so they are drawn coming as on the live page, and
 `--slow FROM:TO:FACTOR` plays a stretch slower, marked "slow motion"; the push is held when it lands,
 not while it is coming (it needs Playwright and Pillow; the dashboard does not).

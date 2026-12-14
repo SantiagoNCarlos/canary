@@ -15,10 +15,11 @@ and the **Backup controller** (orange), the verified controller, `ctrl_safe`, wh
 The box at the top says who is driving. The strip at the bottom tells the story in six numbered
 steps (the table below says what each one means). The bar beside the cart shows how close the
 pendulum is to the edge of its safe region, from the run's own data. The GIF holds every new step
-on a frame marked "frozen frame" for as long as it takes to read, and plays the push (10×) and the
-second after the rollback (2.5×) in slow motion, marked: the holds and the slow motion are for
-reading, the switch itself took 112 µs, about 1 % of one 10 ms control cycle. The
-same strip says when the GIF skips a wait, and for how long, and when it is about to loop. Model v4 is faulty on purpose: it was trained for the wrong pendulum length, so the rollback
+on a frame marked "paused to read" for as long as it takes to read, and plays the push (10×) and
+the second after the rollback (2.5×) in slow motion, marked: the holds and the slow motion are for
+reading, the switch itself took 112 µs, about 1 % of one 10 ms control cycle. The same strip, one
+note at a time, says when the GIF skips a wait and for how long, and a closing card sums up the run
+before the GIF starts again. Model v4 is faulty on purpose: it was trained for the wrong pendulum length, so the rollback
 you see is Canary doing its job. Without Canary, the same model and the same push drop the pendulum
 in 5 runs out of 5. The recording starts with another model, v3, that fails the simulator test and
 never drives; the GIF starts after it.
@@ -29,7 +30,7 @@ never drives; the GIF starts after it.
 | 2 · New AI passes and takes control | The card says PASS (19 of 19). v4 is promoted and drives the cart, on probation: for 20 s, any fault it causes rolls it back. The Current AI stays loaded, on standby. |
 | 3 · We push the cart hard | A 16 N test disturbance, sent by writing to `/dev/canary/kick`. It is not the model's doing. The arrow shows up before the push lands: the dashboard shows the run 0.6 s late, so it knows what is coming. |
 | 4 · Past the edge: Backup controller takes over | The bar beside the cart crosses the edge: the state left the safe region, so the Backup controller drives from this same 10 ms cycle. The 112 µs next to "Who's driving?" is the time from detecting the problem to its command being applied. No model is blamed yet: the push was not v4's fault. |
-| 5 · New AI fails the re-check: removed | Rule (c): the digital twin replayed 1 s from the state where the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brought it back (the chart beside the cart is that run), so v4 is removed and v2 becomes the model to return to. The violet ghost on the track is v4's run in that same twin, in step with the real one: within the second, its pole falls past 39°, while the real pendulum, under the Backup controller, comes back. |
+| 5 · New AI fails the re-check: removed | Rule (c): the digital twin replayed 1 s from the state where the pendulum left the safe region, once with v4 and once with the Backup controller. Only the Backup controller brought it back, so v4 is removed and v2 becomes the model to return to. The card beside the cart plays v4's run in that twin as a small violet cart-pole, in step with the real one: when the twin's second ends, its pole is at 40° and falling, while the real pendulum, under the Backup controller, comes back. |
 | 6 · Current AI is back in control | The pendulum has stayed near upright for a full second, so the Backup controller hands control back to v2. |
 
 Lines without a number cover the rest: "Current AI is driving", "New AI fails the simulator: it
