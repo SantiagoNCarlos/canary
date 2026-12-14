@@ -46,4 +46,4 @@ Every second `blackbox` publishes the newest record's seq and hash:
 **Limits.**
 
 - The slog2 copy of the anchors lives on the target and disappears when `blackbox` exits. `make bbfetch` must therefore run while the system is up.
-- An attacker with root on the target could also rewrite slog2. The copy that really counts is the one sent off the target over UDP, which needs the Mac listener (TEL-1 is still on the human's side).
+- An attacker with root on the target could also rewrite slog2. The copy that really counts is the one sent off the target over UDP, which needs the Mac listener (TEL-1 was still open at the time).

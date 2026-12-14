@@ -6,7 +6,7 @@ The first criterion was "`procmgr_ability()` makes `open_actuator` end in `EACCE
 No ability guards connecting to a channel and sending it a message, so that criterion cannot
 be met. `PROCMGR_AID_CONNECTION` covers only pulses; see `2026-12-02_iso3_secpol.md`.
 
-The new criterion, set by the human on 02/12:
+The new criterion, set on 02/12:
 - Each server checks its client with what the kernel says about it, and refuses everything
   else.
 - `open_actuator` must end DENIED on the current image, without secpol.

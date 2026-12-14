@@ -95,7 +95,7 @@ Platform: QNX 8.0 x86_64 on QEMU/KVM, 2 vCPUs, platform profile `kvm`. Raw outpu
   low-priority server only holds while nothing between the two priorities starves that
   server's CPUs.
 
-Possible fixes (a decision for the human, not implemented):
+Possible fixes (still to decide, not implemented):
 
 - the supervisor never REPLY-blocks on the AI: request by pulse, reply through shared memory
   plus a pulse, and the supervisor waits on its own channel with the deadline;
