@@ -86,12 +86,16 @@ def main():
     vw, vh = (int(v) for v in args.viewport.split("x"))
     step = 1.0 / args.fps
     frames = []   # (image, milliseconds)
+    kinds = []    # (target time, "hold" | "slow" | "normal", PNG path or None), one per frame
 
-    def save(img, ms, name):
+    def save(img, ms, name, ts=0.0, kind="normal"):
         frames.append((img, ms))
+        png = None
         if args.frames_dir:
             Path(args.frames_dir).mkdir(parents=True, exist_ok=True)
-            img.save(f"{args.frames_dir}/f_{len(frames):03d}_{name}.png")
+            png = Path(f"{args.frames_dir}/f_{len(frames):03d}_{name}.png")
+            img.save(png)
+        kinds.append((ts, kind, png))
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -139,15 +143,26 @@ def main():
         FROZEN = "\u23f8 paused to read"
         SETTLE = 0.035  # a caption that changes again within this (target time) is not held: the event behind a
                         # change of state reaches the page a state or two after it (PROMOTE after the mode)
+        NORMAL = "\u25b6 normal speed"
         shown, skipped, pend, lastshot = None, None, None, -1e9   # caption of the last frame saved; the skip note; the hold waiting
+        after_slow = False   # the frames after a slow stretch say that the speed is back to normal, up to the next hold
         li, wi, nxt = 0, 0, windows[0][0]
 
         def flush():
             nonlocal pend, skipped
+            nonlocal after_slow
             if pend:
                 img, cap, ts = pend
-                save(img, round(1000 * read_s(cap, args.freeze)), f"{ts:07.2f}_hold")
-                pend, skipped = None, None
+                # a lone frame just before this hold, right after another one (the state moved a step
+                # before the event that changes the caption): it would show for one frame without the
+                # note, between two held ones
+                if len(kinds) >= 2 and kinds[-1][1] == "normal" and kinds[-2][1] == "hold" and ts - kinds[-1][0] <= 0.05:
+                    frames.pop()
+                    _, _, png = kinds.pop()
+                    if png:
+                        png.unlink()
+                save(img, round(1000 * read_s(cap, args.freeze)), f"{ts:07.2f}_hold", ts, "hold")
+                pend, skipped, after_slow = None, None, False
 
         while li < len(lines) and wi < len(windows):
             d = dash.parse(lines[li])
@@ -175,14 +190,15 @@ def main():
                     f = slow_at(ts)
                     lastshot = ts
                     if f:
-                        save(shot(skipped or f"slow motion {f:g}\u00d7"), round(1000 * slow_step(ts) * f), f"{ts:07.2f}_slow")
-                        shown, nxt = cap, ts + slow_step(ts) - 1e-6
+                        save(shot(skipped or f"slow motion {f:g}\u00d7"), round(1000 * slow_step(ts) * f), f"{ts:07.2f}_slow", ts, "slow")
+                        shown, nxt, after_slow = cap, ts + slow_step(ts) - 1e-6, True
                     else:   # a frame after skipped time that is not held still says how much was skipped
-                        save(shot(skipped or ""), round(1000 * step), f"{ts:07.2f}")
+                        save(shot(skipped or (NORMAL if after_slow else "")), round(1000 * step), f"{ts:07.2f}", ts)
                         shown, nxt = cap, nxt + step
                     skipped = None
             if ts > b + 1e-9:
                 flush()
+                after_slow = False
                 wi += 1
                 if wi < len(windows):
                     na = windows[wi][0]
@@ -191,6 +207,7 @@ def main():
         flush()
         # the last frame stays --hold seconds, with the closing card, saying that the GIF starts again
         frames.pop()
+        kinds.pop()
         page.evaluate("gifSummary(true)")
         save(shot("\u21bb the GIF starts again"), round(1000 * max(args.hold, args.freeze)), "end")
         browser.close()
