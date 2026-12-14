@@ -1,10 +1,12 @@
 # Canary results
 
-Every number here was measured on QNX 8.0 x86_64 under QEMU/KVM, with 2 virtual CPUs on an
-Intel i3-4010U laptop CPU, unless a section says otherwise. That is a virtual machine on a modest
-CPU, so read the values as relative magnitudes and as margins against the deadlines, not as
-figures for real hardware. Each section links to the evidence file with the raw runs and the
-exact commands.
+> [!NOTE]
+> Every number here was measured on QNX 8.0 x86_64 under QEMU/KVM, with 2 virtual CPUs on an
+> Intel i3-4010U laptop CPU, unless a section says otherwise. That is a virtual machine on a modest
+> CPU, so read the values as relative magnitudes and as margins against the deadlines, not as
+> figures for real hardware.
+
+Each section links to the evidence file with the raw runs and the exact commands.
 
 In short:
 
