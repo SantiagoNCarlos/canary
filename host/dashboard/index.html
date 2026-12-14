@@ -472,7 +472,7 @@ function drawAside() {
   g.fillStyle = out ? css("--bad") : css("--ink"); g.fillRect(xe - 1.5, by - 7, 3, bh + 14);
   g.font = `600 12.5px ${FONT}`; g.fillStyle = css("--mute");
   g.fillText("safe", 0, by + bh + 17);
-  g.textAlign = "center"; g.fillStyle = out ? css("--bad") : css("--mute"); g.fillText("edge of the safe zone", xe, by + bh + 17); g.textAlign = "left";
+  g.textAlign = "center"; g.fillStyle = out ? css("--bad") : css("--mute"); g.fillText("edge of the safe region", xe, by + bh + 17); g.textAlign = "left";
   if (out) { g.fillStyle = css("--bad"); g.font = `800 15px ${FONT}`;
     g.fillText(last.mode === 1 ? "Past the edge: the Backup controller drives" : "Past the edge: the supervisor switches", 0, by + bh + 42); }
   const cy = 112, tw = twinFor(), sv = simVerdict(last);
@@ -530,7 +530,7 @@ function drawSim(g, bx, by, bw, bh, s, sv) {
   g.fillStyle = css("--new"); g.font = `800 16px ${FONT}`;
   g.fillText(sv ? "New AI's test in the simulator" : "New AI in the simulator, not driving yet", bx + 18, by + 28);
   g.font = `14px ${FONT}`; g.fillStyle = css("--mute");
-  const y0 = wrap(g, `Short practice runs for ${P.w_eval_s} s, each from a slightly changed copy of the real situation. To pass, at least ${(100 * P.r_min).toFixed(0)} % must stay safe.`, bx + 18, by + 52, bw - 36, 19) + 4;
+  const y0 = wrap(g, `Practice runs of ${+P.rollout_s.toFixed(1)} s, one every ${+P.rollout_period_s.toFixed(1)} s for ${P.w_eval_s} s, each from a slightly changed copy of the real situation. To pass, at least ${(100 * P.r_min).toFixed(0)} % must stay safe.`, bx + 18, by + 52, bw - 36, 19) + 4;
   for (let i = 0; i < s.sh_n; i++) {
     const x = x0 + (i % per) * (sq + gap), y = y0 + Math.floor(i / per) * (sq + gap), ok = i < s.sh_ok;
     g.fillStyle = ok ? css("--new") : css("--bad"); g.beginPath(); g.roundRect(x, y, sq, sq, 6); g.fill();
