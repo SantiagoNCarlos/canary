@@ -8,6 +8,8 @@ while building Canary: the priority inheritance trap and a `TimerTimeout()` dead
 hold against a worker that cannot run. Finally, they fix both the way Canary does. The code has
 nothing from Canary and runs on a plain QNX 8.0 image built with `mkqnximage`.
 
+**Read it online:** <https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/>
+
 ## Files
 
 | Path | What |
@@ -39,8 +41,7 @@ claat export -f html -o docs codelab/supervise-untrusted-process-qnx.md
 ```
 
 This writes `docs/supervise-untrusted-process-qnx/`, which GitHub Pages serves from the `docs`
-folder of `main`, at <https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/>
-once the repository is public.
+folder of `main`, at <https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/>.
 Run it again after every change to the codelab, and commit the result. To look at it locally,
 run `python3 -m http.server -d docs` and open
 <http://localhost:8000/supervise-untrusted-process-qnx/>.

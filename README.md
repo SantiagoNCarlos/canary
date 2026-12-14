@@ -219,7 +219,7 @@ at work.
 Building Canary ran into two kernel behaviors that matter to anyone who supervises an untrusted
 process on QNX. The first is QNX's documented default, which only becomes a trap when the server is
 untrusted; I did not find the second in the QNX 8.0 documentation. The
-[codelab](codelab/README.md) reproduces both with small programs on a
+[codelab](https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/) reproduces both with small programs on a
 plain QNX image, then fixes them the way Canary does.
 
 **1. A hung server takes its client's priority with it.** By default, a QNX server thread runs at
@@ -332,7 +332,7 @@ machine, driving the system by hand through `/dev/canary`, macOS with QEMU TCG, 
 | see the evidence behind every number | [docs/RESULTS.md](docs/RESULTS.md), with links to the raw runs in [docs/evidence/](docs/evidence/), one file per experiment |
 | understand how it works and why | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the priority map, one 10 ms tick, the checks and blame, the model lifecycle, isolation, availability and the black box |
 | run it yourself | [docs/BUILD.md](docs/BUILD.md): from a clean clone to the demo, the dashboard, driving it by hand, and a command that shows each QNX feature at work |
-| learn the technique on your own QEMU | [Supervising an Untrusted Process with Deadlines on QNX 8.0](codelab/README.md), a one-hour codelab that builds the core of Canary's supervisor from scratch and walks through the two kernel findings |
+| learn the technique on your own QEMU | [Supervising an Untrusted Process with Deadlines on QNX 8.0](https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/) ([source](codelab/README.md)), a one-hour codelab that builds the core of Canary's supervisor from scratch and walks through the two kernel findings |
 | judge the engineering | [docs/QUALITY.md](docs/QUALITY.md) (code review, static analysis, MISRA C, real-time rules, deferred findings) and [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (every requirement, its acceptance criterion and status, with its commit and evidence) |
 
 ## License

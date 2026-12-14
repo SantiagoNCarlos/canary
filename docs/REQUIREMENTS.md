@@ -217,7 +217,8 @@ Status links open the commit on GitHub. Evidence links point to files under
 | --- | --- | --- | --- | --- | --- |
 | DOC-1 | README: pitch, demo, architecture, build and run, where QNX is used | P0 | Someone outside the team can reproduce it | Done, [`47e1966`][DOC-1] | [README](../README.md), [BUILD.md](BUILD.md) |
 | DOC-2 | Architecture document: design, decisions and why QNX | P1 | Linked from the README | Done, [`3375593`][DOC-2] | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| DOC-3 | Codelab: supervising an untrusted process with deadlines on QNX 8.0, self-contained | P1 | Someone new to QNX finishes it in QEMU in under an hour; it is published | Open: written and validated on KVM and TCG, publication pending | [codelab](../codelab/supervise-untrusted-process-qnx.md) |
+| DOC-3 | Codelab: supervising an untrusted process with deadlines on QNX 8.0, self-contained | P1 | Someone new to QNX finishes it in QEMU in under an hour; it is published | Done, [`157d6b8`][DOC-3]: followed from scratch on KVM and TCG; on GitHub Pages since 2026-12-14 | [online](https://santiagoncarlos.github.io/canary/supervise-untrusted-process-qnx/), [source](../codelab/supervise-untrusted-process-qnx.md) |
 
 [DOC-1]: https://github.com/SantiagoNCarlos/canary/commit/47e1966
 [DOC-2]: https://github.com/SantiagoNCarlos/canary/commit/3375593
+[DOC-3]: https://github.com/SantiagoNCarlos/canary/commit/157d6b8
