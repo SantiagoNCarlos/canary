@@ -29,7 +29,11 @@
     
       <google-codelab-step label="Overview" duration="2">
         <p>Many machines now have a part they cannot fully trust: a learned controller, a third-party plugin, or any process complex enough to hang. The usual answer is a supervisor that asks that process for a result on a fixed schedule and uses a safe value whenever the answer does not arrive in time. QNX makes this look easy, because its message passing lets you put a kernel deadline on any request. In this codelab you will build such a supervisor, break it in two ways that surprise most people, and fix it.</p>
+<h2 is-upgraded>What you&#39;ll build</h2>
+<p class="image-container"><img alt="The supervisor, at priority 18 on CPU 0, sends the untrusted worker, at priority 10 on CPU 1, a request with a 20 ms deadline every 100 ms. When the worker hangs, the supervisor applies a safe command in the same period, until the worker is back." src="img/32ac8de54f9ed9a5.png"></p>
 <p>You will write three small C programs and run them on QNX 8.0 in QEMU. The <strong>worker</strong> is the untrusted process: it answers each request with a command, and it hangs when you tell it to. The <strong>supervisor</strong> asks the worker for a command every 100 ms. The <strong>busy</strong> program is a CPU load you can start at any priority. All the timings are long on purpose, 100 ms periods and 20 ms deadlines, so that every effect is just as visible in a software-emulated QEMU as on real hardware.</p>
+<aside class="special"><p><strong>Two surprises on the way.</strong> In step 6, a hung worker borrows the supervisor&#39;s priority and starves everything else on its CPU. In step 7, a request with a 20 ms deadline holds the supervisor for almost 3 seconds. By the end of step 8 you will have fixed both.</p>
+</aside>
 <h2 class="checklist" is-upgraded>What you&#39;ll learn</h2>
 <ul class="checklist">
 <li>How QNX message passing works: <code>name_attach()</code>, <code>MsgReceive()</code>, <code>MsgReply()</code>, <code>name_open()</code> and <code>MsgSend()</code>.</li>
@@ -102,7 +106,8 @@ cd ~/qnx-supervisor/image
 <pre><code>Startup complete
 QNX noname 8.0.0 ... x86pc x86_64
 </code></pre>
-<p>To quit QEMU later, press <strong>ctrl-a</strong>, then <strong>x</strong>.</p>
+<aside class="special"><p>To quit QEMU later, press <strong>ctrl-a</strong>, then <strong>x</strong>.</p>
+</aside>
 <p>In a second terminal, add an ssh alias for the guest to <code>~/.ssh/config</code>. Every image you build gets new host keys, so the alias does not record them:</p>
 <pre><code>Host qnxvm
   HostName 127.0.0.1
@@ -436,7 +441,10 @@ supervisor: priority 18, CPU 0, period 100 ms
 <p>Now make the worker hang. In a second terminal (terminal 2), send it <code>SIGUSR1</code> with <code>slay</code>, the QNX tool that signals processes by name:</p>
 <pre><code language="language-bash" class="language-bash">ssh qnxvm slay -s SIGUSR1 worker
 </code></pre>
-<p>Terminal 1 prints <code>worker: hanging on request ...</code> and then nothing at all. The supervisor is stuck inside <code>MsgSend()</code>, waiting for a reply that never comes. A real supervisor would have stopped commanding the machine. Release the worker:</p>
+<p>Terminal 1 prints <code>worker: hanging on request ...</code> and then nothing at all. The supervisor is stuck inside <code>MsgSend()</code>, waiting for a reply that never comes.</p>
+<aside class="warning"><p><strong>This is the problem the rest of the codelab solves. </strong><code>MsgSend()</code> waits for as long as the server takes. A supervisor in this state has stopped commanding the machine.</p>
+</aside>
+<p>Release the worker:</p>
 <pre><code language="language-bash" class="language-bash">ssh qnxvm slay -s SIGUSR2 worker
 </code></pre>
 <p>The worker replies, and the supervisor reports a single call that took several seconds. Stop the supervisor with <strong>ctrl-c</strong>, and stop the worker with <code>slay worker</code>.</p>
@@ -572,6 +580,7 @@ pidin -p worker
 ./busy -t 3
 </code></pre>
 <p>This time the hung worker stays at <code>10f</code>, and <code>busy</code> gets the CPU, about 100 % every second. Release the worker with <code>slay -s SIGUSR2 worker</code>. From here on, always start the worker with <code>-f</code>.</p>
+<p class="image-container"><img alt="CPU 1 while the worker hangs on a request. With the default channel, the worker runs at the supervisor&amp;rsquo;s 18, above busy at 15, and busy gets 0 % of the CPU. With _NTO_CHF_FIXED_PRIORITY, the worker stays at 10, below busy, and busy gets about 100 %." src="img/ba29048ee5bd47d9.png"></p>
 
 
       </google-codelab-step>
@@ -592,14 +601,18 @@ pidin -p worker
 <p>The supervisor is REPLY-blocked on the worker (the Blocked column shows the worker&#39;s process ID): its request was delivered and it is waiting for the answer. The worker is READY: it has the request and would run if it could, but <code>busy</code> holds CPU 1. In terminal 1 the supervisor stops printing, and when the load ends it reports one call that took about as long as the load ran, with a 20 ms deadline:</p>
 <pre><code>   44  late    1.3 ms  call  2899.8 ms  SAFE   +0.00  (Connection timed out)
 </code></pre>
+<p class="image-container"><img alt="Timeline of step 7: the supervisor is REPLY-blocked in MsgSend() for 2899.8 ms, although its deadline was 20 ms, because busy holds CPU 1 and the worker, READY with the request, cannot run." src="img/7239018d326050dc.png"></p>
 <p>The deadline expired after 20 ms, but the kernel only released the supervisor once the worker could run again. I measured where the deadline holds and where it does not. It holds while the request is still queued (the worker busy elsewhere, the supervisor SEND-blocked), and it holds once the worker has run with the request, as in step 4. It does not hold when the request itself woke a worker that was waiting in <code>MsgReceive()</code> and that worker then cannot run. The behavior is consistent with the message copy being finished by the receiving thread itself, which the timeout has to wait for. The QNX 8.0 documentation does not describe this case, so treat it as observed behavior of QNX 8.0, and check it on your own system.</p>
-<p>The lesson is general: <strong>a deadline on a call to an untrusted process is only as good as that process&#39;s ability to run.</strong> Without the fixed priority, the hung worker starves everything else; with it, a busy CPU can hold the supervisor. The next step removes the dependency altogether.</p>
+<aside class="warning"><p><strong>A deadline on a call to an untrusted process is only as good as that process&#39;s ability to run.</strong> Without the fixed priority, the hung worker starves everything else; with it, a busy CPU can hold the supervisor.</p>
+</aside>
+<p>The next step removes the dependency altogether.</p>
 
 
       </google-codelab-step>
     
       <google-codelab-step label="The fix: never wait on the worker" duration="8">
         <p>The supervisor&#39;s main loop must never block in a call that depends on the worker. Instead, a <strong>helper thread</strong> makes the <code>MsgSend()</code> on the loop&#39;s behalf, and the loop waits for the helper on a channel of its own, with a deadline. No untrusted thread takes part in that wait, so the deadline holds whatever the worker does. If the helper is still stuck on an earlier request, the loop does not send another one; it applies the safe command and moves on.</p>
+<p class="image-container"><img alt="The main loop, at priority 18, sends the helper thread, at 17, a pulse to make the call; the helper calls MsgSend() on the worker, at 10, and sends a pulse back when the call returns. The loop waits on its own channel for 20 ms at most, then applies SAFE. If the worker never answers, only the helper is stuck." src="img/1d4c09b8efe81e9d.png"></p>
 <p>The loop and the helper talk with <strong>pulses</strong>: small, non-blocking messages that <code>MsgSendPulse()</code> queues on a channel and <code>MsgReceivePulse()</code> receives. To wait with a deadline, the loop arms <code>TimerTimeout()</code> with <code>_NTO_TIMEOUT_RECEIVE</code>, the state of a thread waiting in <code>MsgReceive()</code>. <code>TIMER_ABSTIME</code> makes the deadline an absolute time, so a pulse left over from an earlier, abandoned request does not extend it.</p>
 <p>Before you change anything, keep the current binary so that you can compare the two versions:</p>
 <pre><code language="language-bash" class="language-bash">ssh qnxvm cp /tmp/supervisor /tmp/supervisor-step5
@@ -690,7 +703,9 @@ static int ask_worker(const request_t *req, reply_t *rep)
     
       <google-codelab-step label="Wrap-up" duration="2">
         <p>You built a supervisor that commands in every period whatever the worker does. You used QNX message passing with <code>name_attach()</code>, <code>MsgSend()</code> and <code>MsgReply()</code>; put kernel deadlines on requests with <code>TimerTimeout()</code>; fell back to a safe command in the same period; kept an untrusted server at its own priority with <code>_NTO_CHF_FIXED_PRIORITY</code>; and made the supervisor&#39;s loop independent of the worker with a helper thread, pulses and a deadline on its own channel.</p>
-<p>These are the mechanisms at the core of <a href="https://github.com/SantiagoNCarlos/canary" target="_blank">Canary</a>, a runtime supervisor for QNX 8.0 that lets a machine update the AI model that controls it while it keeps running. Its supervisor asks an untrusted neural network for a command every 10 ms through caller threads like the helper here, its model processes create their channels with <code>_NTO_CHF_FIXED_PRIORITY</code>, and a verified controller&#39;s command is applied in the same 10 ms whenever the model is late. Its <a href="https://github.com/SantiagoNCarlos/canary/blob/main/docs/ARCHITECTURE.md#deadlines-against-an-untrusted-server" target="_blank">architecture document</a> tells how each of the problems in this codelab showed up there.</p>
+<p>These are the mechanisms at the core of <a href="https://github.com/SantiagoNCarlos/canary" target="_blank">Canary</a>, a runtime supervisor for QNX 8.0 that lets a machine update the AI model that controls it while it keeps running. Its supervisor asks an untrusted neural network for a command every 10 ms through caller threads like the helper here, its model processes create their channels with <code>_NTO_CHF_FIXED_PRIORITY</code>, and a verified controller&#39;s command is applied in the same 10 ms whenever the model is late. Here it is keeping a simulated pendulum upright while a faulty model is caught and rolled back:</p>
+<p class="image-container"><img alt="Canary&amp;rsquo;s dashboard: a new AI model fails after a push, a verified controller takes over within the same 10 ms cycle, and the model is rolled back." src="img/39afd03da3fc7f4.gif"></p>
+<p>Its <a href="https://github.com/SantiagoNCarlos/canary/blob/main/docs/ARCHITECTURE.md#deadlines-against-an-untrusted-server" target="_blank">architecture document</a> tells how each of the problems in this codelab showed up there.</p>
 <p>The complete code of every step is in <a href="https://github.com/SantiagoNCarlos/canary/tree/main/codelab/code" target="_blank"><code>codelab/code</code></a>.</p>
 <h2 is-upgraded>Further reading</h2>
 <ul>

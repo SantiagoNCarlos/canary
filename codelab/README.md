@@ -19,6 +19,7 @@ nothing from Canary and runs on a plain QNX 8.0 image built with `mkqnximage`.
 | `build.py` | puts the code from `code/` into the text (`build.py --check` tells whether it is up to date) |
 | `code/` | the final programs (`worker.c`, `supervisor.c`, `busy.c`, `common.h`), `run-qemu.sh` and a `Makefile` |
 | `code/solutions/step3`, `step4`, `step5` | `supervisor.c` as it stands at the end of those steps |
+| `img/` | the figures; `figures.py` draws the four diagrams (`host/.venv/bin/python codelab/figures.py`), and `canary-demo.gif` is a copy of `docs/media/dashboard_demo.gif`, because `claat` only takes images from inside `codelab/` |
 
 Every code block in the codelab comes from `code/`, so the text always shows the code that was
 built and tested. After changing the code or the text, run `codelab/build.py`.

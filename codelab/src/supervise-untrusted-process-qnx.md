@@ -22,12 +22,22 @@ arrive in time. QNX makes this look easy, because its message passing lets you p
 deadline on any request. In this codelab you will build such a supervisor, break it in two ways
 that surprise most people, and fix it.
 
+### What you'll build
+
+![The supervisor, at priority 18 on CPU 0, sends the untrusted worker, at priority 10 on CPU 1, a request with a 20 ms deadline every 100 ms. When the worker hangs, the supervisor applies a safe command in the same period, until the worker is back.](img/hero.png)
+
 You will write three small C programs and run them on QNX 8.0 in QEMU. The **worker** is the
 untrusted process: it answers each request with a command, and it hangs when you tell it to. The
 **supervisor** asks the worker for a command every 100 ms. The **busy** program is a CPU load you
 can start at any priority. All the timings are long on purpose, 100 ms periods and 20 ms
 deadlines, so that every effect is just as visible in a software-emulated QEMU as on real
 hardware.
+
+> aside positive
+>
+> **Two surprises on the way.** In step 6, a hung worker borrows the supervisor's priority and
+> starves everything else on its CPU. In step 7, a request with a 20 ms deadline holds the
+> supervisor for almost 3 seconds. By the end of step 8 you will have fixed both.
 
 ### What you'll learn
 
@@ -114,7 +124,9 @@ Startup complete
 QNX noname 8.0.0 ... x86pc x86_64
 ```
 
-To quit QEMU later, press **ctrl-a**, then **x**.
+> aside positive
+>
+> To quit QEMU later, press **ctrl-a**, then **x**.
 
 In a second terminal, add an ssh alias for the guest to `~/.ssh/config`. Every image you build
 gets new host keys, so the alias does not record them:
@@ -226,8 +238,14 @@ ssh qnxvm slay -s SIGUSR1 worker
 ```
 
 Terminal 1 prints `worker: hanging on request ...` and then nothing at all. The supervisor is
-stuck inside `MsgSend()`, waiting for a reply that never comes. A real supervisor would have
-stopped commanding the machine. Release the worker:
+stuck inside `MsgSend()`, waiting for a reply that never comes.
+
+> aside negative
+>
+> **This is the problem the rest of the codelab solves.** `MsgSend()` waits for as long as the
+> server takes. A supervisor in this state has stopped commanding the machine.
+
+Release the worker:
 
 ```bash
 ssh qnxvm slay -s SIGUSR2 worker
@@ -394,6 +412,8 @@ This time the hung worker stays at `10f`, and `busy` gets the CPU, about 100 % e
 Release the worker with `slay -s SIGUSR2 worker`. From here on, always start the worker with
 `-f`.
 
+![CPU 1 while the worker hangs on a request. With the default channel, the worker runs at the supervisor's 18, above busy at 15, and busy gets 0 % of the CPU. With _NTO_CHF_FIXED_PRIORITY, the worker stays at 10, below busy, and busy gets about 100 %.](img/priority-trap.png)
+
 ## When the deadline does not hold
 Duration: 7:00
 
@@ -428,6 +448,8 @@ about as long as the load ran, with a 20 ms deadline:
    44  late    1.3 ms  call  2899.8 ms  SAFE   +0.00  (Connection timed out)
 ```
 
+![Timeline of step 7: the supervisor is REPLY-blocked in MsgSend() for 2899.8 ms, although its deadline was 20 ms, because busy holds CPU 1 and the worker, READY with the request, cannot run.](img/deadline-stall.png)
+
 The deadline expired after 20 ms, but the kernel only released the supervisor once the worker
 could run again. I measured where the deadline holds and where it does not. It holds while the
 request is still queued (the worker busy elsewhere, the supervisor SEND-blocked), and it holds
@@ -437,9 +459,13 @@ is consistent with the message copy being finished by the receiving thread itsel
 timeout has to wait for. The QNX 8.0 documentation does not describe this case, so treat it as
 observed behavior of QNX 8.0, and check it on your own system.
 
-The lesson is general: **a deadline on a call to an untrusted process is only as good as that
-process's ability to run.** Without the fixed priority, the hung worker starves everything else;
-with it, a busy CPU can hold the supervisor. The next step removes the dependency altogether.
+> aside negative
+>
+> **A deadline on a call to an untrusted process is only as good as that process's ability to
+> run.** Without the fixed priority, the hung worker starves everything else; with it, a busy CPU
+> can hold the supervisor.
+
+The next step removes the dependency altogether.
 
 ## The fix: never wait on the worker
 Duration: 8:00
@@ -449,6 +475,8 @@ The supervisor's main loop must never block in a call that depends on the worker
 on a channel of its own, with a deadline. No untrusted thread takes part in that wait, so the
 deadline holds whatever the worker does. If the helper is still stuck on an earlier request, the
 loop does not send another one; it applies the safe command and moves on.
+
+![The main loop, at priority 18, sends the helper thread, at 17, a pulse to make the call; the helper calls MsgSend() on the worker, at 10, and sends a pulse back when the call returns. The loop waits on its own channel for 20 ms at most, then applies SAFE. If the worker never answers, only the helper is stuck.](img/helper-thread.png)
 
 The loop and the helper talk with **pulses**: small, non-blocking messages that `MsgSendPulse()`
 queues on a channel and `MsgReceivePulse()` receives. To wait with a deadline, the loop arms
@@ -530,7 +558,12 @@ runtime supervisor for QNX 8.0 that lets a machine update the AI model that cont
 keeps running. Its supervisor asks an untrusted neural network for a command every 10 ms through
 caller threads like the helper here, its model processes create their channels with
 `_NTO_CHF_FIXED_PRIORITY`, and a verified controller's command is applied in the same 10 ms
-whenever the model is late. Its [architecture document](https://github.com/SantiagoNCarlos/canary/blob/main/docs/ARCHITECTURE.md#deadlines-against-an-untrusted-server)
+whenever the model is late. Here it is keeping a simulated pendulum upright while a faulty
+model is caught and rolled back:
+
+![Canary's dashboard: a new AI model fails after a push, a verified controller takes over within the same 10 ms cycle, and the model is rolled back.](img/canary-demo.gif)
+
+Its [architecture document](https://github.com/SantiagoNCarlos/canary/blob/main/docs/ARCHITECTURE.md#deadlines-against-an-untrusted-server)
 tells how each of the problems in this codelab showed up there.
 
 The complete code of every step is in
