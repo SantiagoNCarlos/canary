@@ -192,11 +192,11 @@ Status links open the commit on GitHub. Evidence links point to files under
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | TEL-1 | `telemetry`: UDP at 50 Hz with state, mode, versions and metrics | P0 | A listener on the host receives the data | Done, [`fba59d2`][TEL-1] | [recorded telemetry](evidence/2026-11-25_telemetry_demo.log) |
-| HOST-1 | Dashboard: cart-pole animation, mode timeline, the forces, shadow score and counters | P0 | A 10 s clip is clear with no explanation | Done, [`5992ead`][HOST-1] | [demo GIF](media/dashboard_demo.gif), [counters](evidence/dashboard/2026-12-02_sup7_counters.png) |
+| HOST-1 | Dashboard: cart-pole animation, mode timeline, the forces, shadow score and counters | P0 | A 10 s clip is clear with no explanation | Done, [`a2fdeaf`][HOST-1] | [demo GIF](media/dashboard_demo.gif), [counters](evidence/dashboard/2026-12-02_sup7_counters.png) |
 | HOST-2 | "Without Canary" mode: the bad model wired straight to the actuator, the plant falls | P1 | A flag or script reproduces it | Done, [`5472181`][HOST-2] | [without Canary](evidence/2026-12-02_host2_nocanary.md) |
 
 [TEL-1]: https://github.com/SantiagoNCarlos/canary/commit/fba59d2
-[HOST-1]: https://github.com/SantiagoNCarlos/canary/commit/5992ead
+[HOST-1]: https://github.com/SantiagoNCarlos/canary/commit/a2fdeaf
 [HOST-2]: https://github.com/SantiagoNCarlos/canary/commit/5472181
 
 ## Tests and measurements

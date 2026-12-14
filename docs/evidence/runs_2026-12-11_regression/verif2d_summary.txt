@@ -1,4 +1,4 @@
-== 2026-12-11 19:52:31 regression verif2d on qnx-kvm (f876bb3)
+== 2026-12-11 19:52:31 regression verif2d on qnx-kvm (e18dd29)
 deploy verified: 55 files on qnx-kvm:/data/canary match the local build (SHA-256)
 -- 1. smoke: one run of every test
 sup56_batch.sh x1: 1/1 PASS

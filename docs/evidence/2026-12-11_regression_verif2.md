@@ -4,7 +4,7 @@ Build: branch `verif2`, the code changes MM-4 (`43a97c7`), SUP-2 (`8f88fb1`) and
 test fixes below. Target: QNX 8.0 under QEMU/KVM, 2 vCPUs, platform profile `kvm` (2699 µs).
 Raw files: [`runs_2026-12-11_regression/`](runs_2026-12-11_regression/).
 
-## Result (`6db5d41`, label `verif2e`)
+## Result (`e02189b`, label `verif2e`)
 
 `NONBLOCK="test_tmo_starved" scripts/regression.sh verif2e 20 10`
 ([summary](runs_2026-12-11_regression/verif2e_summary.txt)):
@@ -41,7 +41,7 @@ The batch policy stops at the first failure. Each stop was analysed before the n
 2. **`verif2b`: `test_iso1` failed 2 checks** ([output](runs_2026-12-11_regression/verif2b_test_iso1_pidin_empty.txt)).
    `pidin -p ctrl_ai` came back empty right after the v4 deploy, so the test ran `pidin -p` with no
    pid. model_mgr's log shows that v4 was spawned and raised to 20, and the deploy write returns only
-   after that. The test now retries the lookup and falls back to model_mgr's log (`f876bb3`).
+   after that. The test now retries the lookup and falls back to model_mgr's log (`e18dd29`).
 3. **`verif2c`: `test_sup56` run 5 failed** ([output](runs_2026-12-11_regression/verif2c_sup56_run5_shadow_v1.txt),
    [stats](runs_2026-12-11_regression/verif2c_sup56_run5_stat.txt)). The new shadow v2 was rejected by V1
    at its third live check (tick 1998). All the other failed checks of that run follow from that
@@ -61,7 +61,7 @@ The batch policy stops at the first failure. Each stop was analysed before the n
    came back empty, this time right after HAM restarted v2. The supervisor was back on v2 two seconds
    later (a check that passed). Outside the tests, more than 900 lookups in a row never came back
    empty: at rest, during a HAM restart and during a deploy. Every lookup in the test now retries for up to 2 s and prints
-   `pidin`'s stderr when it had to (`6db5d41`). In `verif2e` no lookup needed a retry.
+   `pidin`'s stderr when it had to (`e02189b`). In `verif2e` no lookup needed a retry.
 
 ## `test_tmo_starved`: not caused by this round
 
@@ -75,5 +75,5 @@ The overruns were the same with and without the changes:
 | before this round (`backup/pre-verif2`, `635f071`) | 17.4 ms, 1; 15.6 ms, 1; the third run hung the guest |
 | 2026-12-03 (`after_qa2`) | 10.3 ms, 0 |
 
-So the regression ran it last, with `NONBLOCK` (`aca2c2d`): its result is recorded, and a failure does
+So the regression ran it last, with `NONBLOCK` (`c256d23`): its result is recorded, and a failure does
 not stop the regression. By default `NONBLOCK` is empty and every test blocks.
