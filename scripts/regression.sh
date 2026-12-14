@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/regression.sh <label> [sup56_runs=20] [rec_demo_runs=10]: the full
-# target regression, following the batch policy (CONTRIBUTING.md rules 11-13).
+# target regression, following the batch policy in scripts/qnx_env.sh.
 #   0. make deploy (stop and pidin check before, SHA-256 check after);
 #      any failure stops here.
 #   1. smoke: one run of every test (test_sup56 and rec_demo through their

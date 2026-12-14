@@ -40,7 +40,7 @@ require_target() {
 # Process names managed by canary_start.sh / canary_stop.sh.
 CANARY_PROCS="plant_sim actuator_drv ctrl_safe supervisor canary_direct telemetry model_mgr blackbox ctrl_ai ham"
 
-# Batch policy (CONTRIBUTING.md, rule 11):
+# Batch policy:
 #   - run 1 of a batch is its smoke run: if it fails, the batch stops there,
 #     on any target;
 #   - after it, the batch stops at the MAX_FAIL-th failure: 1 on KVM (the

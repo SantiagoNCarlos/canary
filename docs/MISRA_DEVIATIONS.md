@@ -250,7 +250,7 @@ means the 10 ms control loop of the supervisor.
 - **Where:** one include per program: `snprintf` for names and the status text, and `fprintf` for
   start-up errors before slog2 is registered.
 - **Justification:**
-  - CONTRIBUTING.md rule 4 bans `printf` in the loop, and the loop uses only slog2.
+  - The project's real-time rules ban `printf` in the loop, and the loop uses only slog2.
   - `snprintf` into a fixed buffer is bounded.
   - Stdio output happens only at start-up, in tools, or in the status text.
 - **Risk:** low.

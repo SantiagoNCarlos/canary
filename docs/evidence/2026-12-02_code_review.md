@@ -115,7 +115,7 @@ and never reached the plant (`u_kick=+0.00`).
 - There is no host version: glibc's `strtol()` does not set `EINVAL` on empty input, so the bug does
   not exist off the target.
 
-**Process changes** (CONTRIBUTING.md rules 11–13, `3a08d9b`, `6810848`):
+**Process changes** (the project's batch rules, `3a08d9b`, `6810848`):
 - every fix to target code gets a `test_sup56` on KVM before its commit;
 - batches start with a smoke run and stop at the first failure on KVM;
 - `make deploy` stops and checks the target before copying, and verifies every file's SHA-256 after
