@@ -85,13 +85,14 @@ AI (the one under test or on probation) and the Backup controller (`ctrl_safe`, 
 named which comes from the model's role, not from its version; the version is shown small next to
 the name. The box at the top says who is driving, and while the Backup controller drives it shows
 the last switch time next to it. Below are the cart-pole, with the pole in the color of the driver,
-the driver's force as an arrow and a push as a bigger arrow with its force on it, and the last
-10 s: who drove, as a colored band, the force on the cart, and the steps of the story where they
-happened. A strip fixed at the bottom tells the story in five numbered steps (the README's table
-says what each one means). Everything else (counters, switch timings, the AI's reply times, blame
+the driver's force as an arrow and a push as a bigger arrow with its force on it; beside it, a bar
+showing how close the pendulum is to the edge of the safe region (V / c_max, red past the edge) and
+a card for the moment; and the last 10 s: who drove, as a colored band, the controller's force, the
+push as a spike of its own, and the steps of the story where they happened. A strip fixed at the
+bottom tells the story in six numbered steps (the README's table says what each one means). Everything else (counters, switch timings, the AI's reply times, blame
 by rule, platform faults, the distance to the edge of the safe region, the event list) is under
-Details, closed by default. The header names the platform ("supervisor running on QNX 8.0";
-`--target-label "QNX 8.0 (QEMU/KVM)"` adds where), and in replay it says at what speed the
+Details, closed by default. The header names the project and the platform ("Real QNX processes on
+QNX 8.0"; `--target-label "QNX 8.0 in a virtual machine (QEMU/KVM)"` adds where), and in replay it says at what speed the
 recording plays (`--speed`, 1× is real time).
 The page shows every state 0.6 s after it arrives, so it knows a push before it lands and draws it
 coming. The bottom strip also has the player. **Real time** shows the states at the speed of the
@@ -102,8 +103,8 @@ state at the speed of the run, the strip says how far behind live (or the replay
 and Go live catches up. Every time and counter on screen is the one measured on the target for
 the state being shown, so neither the delay nor a pause changes them. The choice is remembered in
 the browser.
-While a New AI is tested, a card above the cart counts its runs on the digital twin, one square
-each, against the share it needs. When a model is rolled back by rule (c), a chart above the cart shows the digital twin's run that
+While a New AI is tested, the card beside the cart counts its runs on the digital twin, one square
+each, against how many it needs. When a model is rolled back by rule (c), the card beside the cart shows the digital twin's run that
 decided it: the model and the verified controller from the same state, over 1 s, with the recovery
 line. The chart needs the twin's trajectories, which the telemetry does not carry:
 `host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json` takes the exact state
@@ -114,8 +115,9 @@ against the supervisor's verdict, and writes the traces next to the recording, w
 `host/dashboard/make_gif.py` renders the README's GIFs from a recorded log at the speed of the run,
 holding each new step of the story, at its exact tick, for as long as it takes to read (at least
 2 s), on a frame marked "frozen frame"; skipped stretches and the loop are noted in the same strip.
-It hands the page the recording's pushes first, so they are drawn coming as on the live page (it
-needs Playwright and Pillow; the dashboard does not).
+It hands the page the recording's pushes first, so they are drawn coming as on the live page, and
+`--slow FROM:TO:FACTOR` plays a stretch slower, one frame per telemetry state, marked "slow motion"
+(it needs Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
 `10.0.2.2`, is the machine running QEMU. If the dashboard runs on another machine, put its
