@@ -19,7 +19,8 @@ the switch itself took 112 µs.</sub>
 
 | Number | What it measures |
 | --- | --- |
-| **112 µs** | in the recorded demo (117 µs in an earlier one), from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (1.1 % of it). A hung model is caught by its 3 ms deadline instead, and the safe command still lands in the same cycle |
+| **112 µs** | in the recorded demo, from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (1.1 % of it) |
+| **same cycle** | when a model hangs instead: its 3 ms deadline catches it, and the safe command still lands in that cycle, in 10 of 10 hangs |
 | **0 falls in 32 runs** | a faulty model on probation was caught and rolled back in all 32 runs of the latest regression; without Canary, the same model and the same push drop the pendulum in 5 runs out of 5 |
 | **0 control cycles lost** | when a hung model is starved of CPU, against 402 in the same controlled test before the fix for [the second QNX pitfall](#two-qnx-pitfalls-and-how-canary-handles-them) ([details](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)) |
 | **about 0.1 s** | until a hung model is restarted by the QNX High Availability Manager (10 to 11 cycles after it hung). It drives again about 1.2 s after the hang, once it has given 1 s of valid outputs |

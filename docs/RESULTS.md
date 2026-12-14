@@ -16,7 +16,9 @@ In short:
 - **Wide margins at rest.** The supervisor → model round trip is 207 µs at p99 against a 3 ms
   deadline, and the black box costs 0.13 % of the 10 ms period.
 - **KVM is the reference.** QEMU's software emulation works, but its jitter makes the supervisor
-  occasionally blame a good model; the error is conservative and never puts the machine at risk.
+  occasionally blame a good model. On KVM that is rare but not zero (1 false rejection in 32
+  lifecycle runs of the 2026-12-11 regression). The error is conservative and never puts the
+  machine at risk.
 
 ## Contents
 
@@ -127,7 +129,10 @@ for it.
 
 In the full system, with the real model, nothing pinned and one load per virtual CPU, the
 original design lost 218 cycles with 2 s loads, and the current one lost 0 in two runs with
-longer, 3 s loads. The fixed-priority flag
+longer, 3 s loads. Losing no cycle does not mean no stretch: in the 2026-12-11 regression the same
+starved-hang test once stretched a period to 20.2 ms (2 overruns) without losing a command, so it
+now runs last and does not stop the regression
+([evidence](evidence/2026-12-11_regression_verif2.md)). The fixed-priority flag
 is still needed after the fix: without it, a hung model spins at its caller thread's priority of
 54 and takes a whole CPU away from everything below it.
 
@@ -163,6 +168,8 @@ under QEMU/KVM on a Linux x86 host ([evidence](evidence/2026-12-02_kvm_vs_tcg.md
 TCG works, but it is not a real-time platform. It emulates x86 on ARM, and every now and then it
 stalls the virtual CPU that runs a model while the supervisor's CPU keeps going. The supervisor
 cannot tell that stall from a slow model, so it sometimes blames a good one: 16 of 20 test runs passed on TCG, and 5 of 6 in the
-[reproduction from scratch](evidence/2026-12-02_repro_from_scratch.md), against 20 of 20 on KVM. The error is conservative. Its worst outcome
+[reproduction from scratch](evidence/2026-12-02_repro_from_scratch.md), against 20 of 20 on KVM.
+On KVM it is rare but not zero: the 2026-12-11 regression had 1 false rejection in 32 lifecycle
+runs ([evidence](evidence/2026-12-11_regression_verif2.md)). The error is conservative. Its worst outcome
 is a needless rollback or rejection, and the verified controller commands that cycle, so the
 machine is never put at risk. KVM is the reference target.
