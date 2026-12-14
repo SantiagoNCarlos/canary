@@ -210,7 +210,7 @@ echo reset=1 > /dev/canary/config                     # stand the pendulum up ag
 cat /dev/canary/config                                # deadlines and thresholds
 ```
 
-`sh /data/canary/scripts/rec_demo.sh` records the demo from the video: v3 rejected in shadow, v4
+`sh /data/canary/scripts/rec_demo.sh` records the demo: v3 rejected in shadow, v4
 promoted, the push and the rollback. `sh /data/canary/scripts/rec_nocanary.sh` records the same
 push without Canary. Both save their telemetry for `--replay`.
 
@@ -240,7 +240,7 @@ commands run in the QNX shell (`ssh qnx-kvm`) unless they start with `make`.
 | HAM notify pulses | `test_sup8_ham2.sh` |
 | `ConnectServerInfo()` | `echo "v2 crash" > /dev/canary/fault` twice: the second one finds the restarted pid |
 | slog2 | `make logs` |
-| Kernel event trace and the System Profiler | `target/scripts/trace_hang.sh`; the `.kev` file is in `docs/evidence/qnx1_trace/` |
+| Kernel event trace | `target/scripts/trace_hang.sh`; the `.kev` file is in `docs/evidence/qnx1_trace/` |
 | Image customization with `mkqnximage` | `make image` (the script checks that each option reached the build) |
 | `on -C` and `on -p` | `test_qnx3_inherit.sh`, `test_tmo_starved.sh` |
 
@@ -278,7 +278,7 @@ stopping the regression (for a failure that the previous release has too).
 | `test_plt5_reset.sh` | the plant falls past its limits, stays frozen, and `reset=1` stands it up |
 | `test_review.sh` | the code review's reproducers |
 | `test_qnx3_inherit.sh`, `test_tmo_starved.sh` | the two kernel findings |
-| `rec_demo.sh`, `rec_nocanary.sh`, `canary_demo.sh` | the demo with Canary, the demo without it, and the video's sequence with a check at every step |
+| `rec_demo.sh`, `rec_nocanary.sh`, `canary_demo.sh` | the demo with Canary, the demo without it, and the demo sequence with a check at every step |
 
 ## Repository layout
 

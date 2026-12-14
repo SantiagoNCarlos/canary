@@ -76,7 +76,7 @@ tmux kill-session -t qemu-kvm
 SRC=~/canary-image/output tmux new -d -s qemu-kvm scripts/kvm/boot-kvm.sh
 ```
 
-Then `make demo` (or `make demo N=3`) runs the video's sequence with its checks (TST-2).
+Then `make demo` (or `make demo N=3`) runs the demo sequence with its checks (TST-2).
 
 ## Security policy for the AI (ISO-3)
 

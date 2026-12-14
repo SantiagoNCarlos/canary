@@ -204,7 +204,7 @@ Status links open the commit on GitHub. Evidence links point to files under
 | ID | Requirement | P | Acceptance | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | TST-1 | Host tests: dynamics (C against Python), CRC, SHA-256, `.cnry` and inference | P0 | `make test` passes | Done, [`5c586d2`][TST-1] | [`tests/host/`](../tests/host/) |
-| TST-2 | Demo script on the target that runs the video's sequence and checks the pendulum never crashed | P0 | Three runs in a row pass | Done, [`3fa8886`][TST-2] | [run 1](evidence/runs_2026-12-02_audit/run_1.txt), [run 2](evidence/runs_2026-12-02_audit/run_2.txt), [run 3](evidence/runs_2026-12-02_audit/run_3.txt) |
+| TST-2 | Demo script on the target that runs the demo sequence and checks the pendulum never crashed | P0 | Three runs in a row pass | Done, [`3fa8886`][TST-2] | [run 1](evidence/runs_2026-12-02_audit/run_1.txt), [run 2](evidence/runs_2026-12-02_audit/run_2.txt), [run 3](evidence/runs_2026-12-02_audit/run_3.txt) |
 | TST-3 | Measurements: detection-to-switch time, IPC RTT, tick jitter, black box overhead | P1 | A table in the README | Done, [`6ea8ced`][TST-3] | [RESULTS.md](RESULTS.md), [numbers](evidence/2026-12-02_tst3_kvm_numbers.md) |
 
 [TST-1]: https://github.com/SantiagoNCarlos/canary/commit/5c586d2

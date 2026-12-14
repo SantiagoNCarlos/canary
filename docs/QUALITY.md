@@ -48,8 +48,9 @@ review evidence.
 
 ## MISRA C:2012
 
-The safety core follows the mandatory and required rules of MISRA C:2012, and `make analyze`
-checks it. [MISRA_DEVIATIONS.md](MISRA_DEVIATIONS.md) records the rule set, what was fixed and
+The safety core claims the mandatory and required rules of MISRA C:2012, and `make analyze`
+checks it. Not every finding is fixed: 18 required rules keep findings, each with a documented
+deviation. [MISRA_DEVIATIONS.md](MISRA_DEVIATIONS.md) records the rule set, what was fixed and
 each remaining deviation with its justification and risk. The only mandatory rule the checker
 reported, 17.3 (implicit function declarations), is enforced by the build itself with
 `-Werror=implicit-function-declaration`.
@@ -108,7 +109,7 @@ controller do not depend on them. The IDs refer to the
 | A full task queue can drop a digital-twin verdict without a trace (R9) | It needs three excursions within about 12 cycles, which never happened in any run. Authority is not affected. |
 | A platform-fault cycle also suppresses blame for an invalid or jumping output (R10) | It follows the written rule that nothing is blamed in such a cycle. An invalid output is still never applied. |
 | Frequent triggers can postpone black box dumps (R16) | It needs a model crash-looping for a long time, and the ring in memory keeps the data. |
-| The hang-kill request is sent once per streak of timeouts (R17) | Partly mitigated: requests are now also resolved by model version. |
+| The hang-kill request is sent once per streak of timeouts (R17) | Deferred; requests are now also resolved by model version, which narrows it. |
 | The supervisor's own reconnection is counted as a timeout of the model (R18) | It only inflates counters; no output of the model is applied. |
 | The size of a shared memory object is not checked when it is mapped (R19) | Partly fixed with `O_NOFOLLOW` and checked spawn attributes; the start order guarantees the size. |
 
