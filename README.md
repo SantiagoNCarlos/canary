@@ -29,7 +29,8 @@ the switch itself took 112 µs.</sub>
 ![Pole angle after the same 16 N push: without Canary v4 drops the pendulum in 1.36 s; with Canary it peaks at 15 degrees and comes back upright](docs/media/fig_with_without.png)
 
 <sub>One recorded run of each, on QNX 8.0 under QEMU/KVM, with the same model v4 and the same 16 N,
-100 ms push: without Canary (2026-12-02) and with it (2026-12-13, the run in the GIF). Across all
+100 ms push: without Canary (2026-12-02) and with it (2026-12-13, the run in the GIF; the strip
+shows who drives, ending with v2 after the rollback). Across all
 runs: 5 falls of 5 without, 0 of 32 with. Data: `docs/evidence/2026-12-02_nocanary_demo.log`,
 `docs/evidence/2026-12-13_demo_kvm.log`. Script: `host/docs_figures.py`.</sub>
 
@@ -122,18 +123,19 @@ flowchart TB
         safe["ctrl_safe (50)<br/>verified LQR, no AI"]
         sup["supervisor<br/>10 ms loop 55 · AI callers 54 · eval 25"]
         act["actuator_drv (58)<br/>the only path to the actuator"]
-        plant["plant_sim (60)<br/>the simulated cart-pole"]
         mm["model_mgr (30)<br/>/dev/canary, spawns models"]
         bb["blackbox (40)<br/>hash-chained flight recorder"]
     end
+    plant[("plant_sim (60)<br/>stands in for the physical cart-pole")]
     sup -- "u? 3 ms deadline" --> cur
-    sup -. "shadow and twin runs" .-> new
+    sup -. "shadow, twin runs" .-> new
     sup -- "u_safe? 2 ms deadline" --> safe
-    sup -- "the chosen force" --> act
+    sup -- "the chosen force, 2 ms deadline" --> act
     act --> plant
-    plant -- "state" --> sup
-    sup --> bb
+    plant -. "state (shared memory)" .-> sup
+    sup -. "record ring (shared memory)" .-> bb
     mm -- "spawn, kill" --> models
+    mm -- "deploy, rollback" --> sup
     ham(["QNX HAM: restarts a dead model or supervisor"]) -.-> models
     classDef safe fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#1b2330
     classDef cur fill:#f0fdfa,stroke:#0d9488,stroke-width:2px,color:#1b2330
@@ -143,11 +145,15 @@ flowchart TB
     class safe safe
     class cur cur
     class new new
-    class sup,act,plant,mm,bb core
-    class ham ext
+    class sup,act,mm,bb core
+    class ham,plant ext
     style core fill:#fafafa,stroke:#1b2330,color:#1b2330
     style models fill:#faf5ff,stroke:#7c3aed,stroke-dasharray:5 5,color:#1b2330
 ```
+
+<sub>Solid arrows are messages, dotted ones mostly shared memory; the full legend and the 10 ms tick
+are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Not drawn: `telemetry`, which sends the
+supervisor's metrics over UDP to the dashboard.</sub>
 
 The name comes from canary releases in web services, where a new version gets a small share of
 traffic before it gets all of it. Canary does the same for physical AI, where a bad release

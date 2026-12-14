@@ -62,18 +62,19 @@ flowchart TB
         safe["ctrl_safe (50)<br/>verified LQR, no AI"]
         sup["supervisor<br/>10 ms loop 55 · AI callers 54 · eval 25"]
         act["actuator_drv (58)<br/>the only path to the actuator"]
-        plant["plant_sim (60)<br/>the simulated cart-pole"]
         mm["model_mgr (30)<br/>/dev/canary, spawns models"]
         bb["blackbox (40)<br/>hash-chained flight recorder"]
     end
+    plant[("plant_sim (60)<br/>stands in for the physical cart-pole")]
     sup -- "u? 3 ms deadline" --> cur
-    sup -. "shadow and twin runs" .-> new
+    sup -. "shadow, twin runs" .-> new
     sup -- "u_safe? 2 ms deadline" --> safe
-    sup -- "the chosen force" --> act
+    sup -- "the chosen force, 2 ms deadline" --> act
     act --> plant
-    plant -- "state" --> sup
-    sup --> bb
+    plant -. "state (shared memory)" .-> sup
+    sup -. "record ring (shared memory)" .-> bb
     mm -- "spawn, kill" --> models
+    mm -- "deploy, rollback" --> sup
     ham(["QNX HAM: restarts a dead model or supervisor"]) -.-> models
     classDef safe fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#1b2330
     classDef cur fill:#f0fdfa,stroke:#0d9488,stroke-width:2px,color:#1b2330
@@ -83,15 +84,17 @@ flowchart TB
     class safe safe
     class cur cur
     class new new
-    class sup,act,plant,mm,bb core
-    class ham ext
+    class sup,act,mm,bb core
+    class ham,plant ext
     style core fill:#fafafa,stroke:#1b2330,color:#1b2330
     style models fill:#faf5ff,stroke:#7c3aed,stroke-dasharray:5 5,color:#1b2330
 ```
 
-<sub>Arrows are messages, except "state", which the supervisor reads from shared memory. Not drawn:
-`telemetry` (10) reads the supervisor's metrics and sends them over UDP to the dashboard on the
-host.</sub>
+<sub>Solid arrows are messages (and, from `model_mgr`, process spawn and kill). Dotted arrows to
+and from the supervisor are shared memory, except the shadow and twin calls, which are messages made
+off the control path; while a model is on probation, the twin runs call the active model too. HAM
+watches the supervisor as well as the models. Not drawn: `telemetry` (10) reads the supervisor's
+metrics and sends them over UDP to the dashboard on the host.</sub>
 
 ### The priority map, and why
 
@@ -127,7 +130,7 @@ sequenceDiagram
     participant Safe as ctrl_safe (50)
     participant C as AI caller thread (54)
     participant M as Model, ctrl_ai (20)
-    participant A as actuator_drv
+    participant A as actuator_drv (58)
     T->>S: periodic pulse, every 10 ms
     S->>S: read the plant state (shared memory)
     S->>Safe: MsgSend, 2 ms deadline
@@ -139,7 +142,7 @@ sequenceDiagram
         C-->>S: u_ai, on the loop's own channel
         S->>S: check u_ai against the rules, pick who commands
     else the model hangs
-        Note over S,C: the loop's receive deadline (3 ms after the pulse) expires,<br/>and no untrusted thread can hold it up
+        Note over S,C: the loop's receive deadline (3 ms after the post) expires,<br/>and no untrusted thread can hold it up
         S->>S: u_safe commands this tick
     end
     S->>A: MsgSend the chosen force, 2 ms deadline
@@ -304,14 +307,20 @@ in 1 ([evidence](evidence/2026-12-11_regression_verif2.md)).
 ```mermaid
 stateDiagram-v2
     direction LR
-    state "Rolled back: the previous model is active again (or ctrl_safe, if there is none)" as RolledBack
+    state "Rolled back" as RolledBack
     state "Hot standby" as Standby
     [*] --> Shadow: deploy
     Shadow --> Rejected: blamed failure, or twin runs below 95 %
     Shadow --> Probation: 10 s window passed
     Probation --> Stable: 20 s, nothing blamed
-    Probation --> RolledBack: blamed failure
+    Probation --> RolledBack: blamed failure, or manual rollback
+    Stable --> RolledBack: late rule (c) verdict (R5), or manual rollback
     Stable --> Standby: a newer model is promoted
+    Standby --> Stable: the newer model is rolled back
+    note right of RolledBack
+        The standby is active again
+        (ctrl_safe, if there is none)
+    end note
 ```
 
 **Deploy** starts with `echo .../v4.cnry > /dev/canary/deploy`. `model_mgr` checks the file's
