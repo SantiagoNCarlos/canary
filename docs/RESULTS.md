@@ -6,6 +6,18 @@ CPU, so read the values as relative magnitudes and as margins against the deadli
 figures for real hardware. Each section links to the evidence file with the raw runs and the
 exact commands.
 
+In short:
+
+- **The same faulty model and the same push:** the pendulum falls in 5 of 5 runs without Canary,
+  and in none of the 32 probation runs of the latest regression with it.
+- **A hung model costs no control cycle.** The verified controller commands in the same cycle,
+  in 10 of 10 hangs, and with load starving the hung model the full system loses 0 cycles (218
+  before the caller-thread fix).
+- **Wide margins at rest.** The supervisor → model round trip is 207 µs at p99 against a 3 ms
+  deadline, and the black box costs 0.13 % of the 10 ms period.
+- **KVM is the reference.** QEMU's software emulation works, but its jitter makes the supervisor
+  occasionally blame a good model; the error is conservative and never puts the machine at risk.
+
 ## Contents
 
 - [With and without Canary](#with-and-without-canary)

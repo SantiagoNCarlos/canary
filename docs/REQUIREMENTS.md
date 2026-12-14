@@ -12,7 +12,7 @@ here.
   - **Done:** the acceptance criterion was checked on the target. The commit is the one that
     met it.
   - **Open:** the work exists, but the criterion is not fully met yet.
-  - **Not built:** a P2 item we chose not to build.
+  - **Not built:** a P2 item I chose not to build.
 - **Measurements:** all of them were taken under QEMU, as relative comparisons and margins; see
   [RESULTS.md](RESULTS.md).
 - **Not tracked here:** the hackathon submission itself (the video and the Devpost form).

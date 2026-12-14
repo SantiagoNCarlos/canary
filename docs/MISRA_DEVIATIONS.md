@@ -1,7 +1,7 @@
 # MISRA C:2012 compliance and deviation record
 
 This record covers the C code of Canary's safety core. It follows the form of a DO-178C / MISRA
-Compliance:2020 deviation record: the rule set we claim, how it is checked, what was fixed, and each
+Compliance:2020 deviation record: the rule set Canary claims, how it is checked, what was fixed, and each
 remaining deviation with its rule, location, justification and risk.
 
 Canary is a hackathon prototype, not certified software. This record states honestly where the code
@@ -31,9 +31,9 @@ plant, or hide that it happened:
 | Host side: `host/dashboard`, `host/train`, `host/bbverify.py`, `scripts/` | Python and shell, which MISRA C does not cover. They run on the development host, not on the target. The black-box verifier is checked by its own tests (`make test`). |
 | `firmware/` | Gated, optional hardware path. It is not built in the default configuration. |
 
-## 2. The rule subset we claim
+## 2. The rule subset Canary claims
 
-| Category (MISRA C:2012 Amd. 2) | Our position |
+| Category (MISRA C:2012 Amd. 2) | Canary's position |
 | --- | --- |
 | **Mandatory** | All of them apply, with no deviation allowed. The only one the tools reported is 17.3, and it is enforced by the compiler (section 4). |
 | **Required** | All of them apply. Each finding is either fixed or listed as a deviation in section 5. |
@@ -51,7 +51,7 @@ The check is `make analyze` (`scripts/static_analysis.sh`). Its output goes to `
   - cppcheck does not parse the QNX SDP headers. It gets the project headers, and a generated stub
     header (`build/analysis/cppcheck_qnx.h`) with the real values of the SDP macros the code uses,
     taken from `qcc -dM -E`.
-  - Findings inside that stub are suppressed, because they are not in our code. Before the
+  - Findings inside that stub are suppressed, because they are not in Canary's code. Before the
     suppression they were 26 hits of rule 21.1.
 - **gcc warnings**, with qcc (gcc 12.2) and the real QNX headers: `-Wall -Wextra -Wconversion
   -Wshadow -Wcast-qual -Wpointer-arith -Wstrict-prototypes`.
@@ -101,7 +101,7 @@ binaries were byte-identical before and after them.
 | 16.3 | `switch` clause without `break` | `default: …; break;` | 2 → 0 |
 | 21.7 | `atof`/`atoi` | `strtod`/`strtol` (plant_sim's test options) | 3 → 0 |
 | 22.8 / 22.9 | `errno` not cleared before, or not tested after, `strtod`/`strtol`/`strtoull` | `errno = 0` before each call and a test right after (supervisor runmask; model_mgr kick and pid parsing; plant_sim options). **This fix introduced a bug, found by the regression and fixed in `759a0e0`:** QNX's `strtol()` sets `EINVAL` when there is nothing to convert, so a kick written without a duration was refused. The duration is now converted only when present, and `test_kick.sh` covers it. | 4 → 0 |
-| 21.1 | Reserved identifiers `#define`d | Suppressed: all 26 hits were in the generated SDP stub header, not in our code | 26 → 0 |
+| 21.1 | Reserved identifiers `#define`d | Suppressed: all 26 hits were in the generated SDP stub header, not in Canary's code | 26 → 0 |
 
 The same pass fixed the cheap `-Wconversion` and `-Wsign-conversion` warnings, with explicit casts:
 - `status.c`: `uint64` to `double`, in text formatting;
@@ -147,7 +147,7 @@ means the 10 ms control loop of the supervisor.
   - Rewriting every expression to MISRA's essential types would touch code that is proven by the
     regression suite, for no change in behavior.
   - Some casts added for `-Wconversion` appear here as new 10.8 hits. The two checkers want
-    opposite things on these lines, and we chose the compiler's.
+    opposite things on these lines, and I chose the compiler's.
 - **Risk:** low. Overflow and sign errors are covered by `-Wconversion`, by the review (no
   out-of-range conversion found, R-report "Numbers") and by the unit tests of the rules.
 
