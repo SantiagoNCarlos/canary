@@ -84,7 +84,8 @@ characters, each with one color everywhere: the Current AI (the model last seen 
 AI (the one under test or on probation) and the Backup controller (`ctrl_safe`, no AI). Who is
 named which comes from the model's role, not from its version; the version is shown small next to
 the name. The box at the top says who is driving, and while the Backup controller drives it shows
-the last switch time next to it. Below are the cart-pole, with the pole in the color of the driver,
+the last switch time next to it, with its share of one control cycle (the period in
+`params.json`). Below are the cart-pole, with the pole in the color of the driver,
 the driver's force as an arrow and a push as a bigger arrow with its force on it; beside it, a bar
 showing how close the pendulum is to the edge of the safe region (V / c_max, red past the edge) and
 a card for the moment; and the last 10 s: who drove, as a colored band, the controller's force, the
@@ -103,8 +104,10 @@ state at the speed of the run, the strip says how far behind live (or the replay
 and Go live catches up. Every time and counter on screen is the one measured on the target for
 the state being shown, so neither the delay nor a pause changes them. The choice is remembered in
 the browser.
-While a New AI is tested, the card beside the cart counts its runs on the digital twin, one square
-each, against how many it needs. When a model is rolled back by rule (c), the card beside the cart shows the digital twin's run that
+While a New AI is tested, the card beside the cart shows its runs on the digital twin, one square
+for each finished run, and PASS or FAIL when it is promoted or rejected. When a model is rolled
+back by rule (c), the model's twin run is also drawn on the track as a violet ghost cart and pole,
+in step with the real run, and the card beside the cart shows the digital twin's run that
 decided it: the model and the verified controller from the same state, over 1 s, with the recovery
 line. The chart needs the twin's trajectories, which the telemetry does not carry:
 `host/dashboard/twin_trace.py DUMP --models build/models --out LOG.twin.json` takes the exact state
@@ -116,8 +119,8 @@ against the supervisor's verdict, and writes the traces next to the recording, w
 holding each new step of the story, at its exact tick, for as long as it takes to read (at least
 2 s), on a frame marked "frozen frame"; skipped stretches and the loop are noted in the same strip.
 It hands the page the recording's pushes first, so they are drawn coming as on the live page, and
-`--slow FROM:TO:FACTOR` plays a stretch slower, one frame per telemetry state, marked "slow motion"
-(it needs Playwright and Pillow; the dashboard does not).
+`--slow FROM:TO:FACTOR` plays a stretch slower, marked "slow motion"; the push is held when it lands,
+not while it is coming (it needs Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
 `10.0.2.2`, is the machine running QEMU. If the dashboard runs on another machine, put its
