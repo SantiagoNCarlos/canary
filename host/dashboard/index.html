@@ -163,9 +163,10 @@ const SVG = {
   shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10.3-4.6-1.7-8-5.3-8-10.3v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5" stroke-linecap="round"/></svg>',
   stop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8z"/><path d="M8 12h8" stroke-linecap="round"/></svg>'};
 const CH = {cur:{name:"Current AI", v:"--cur", icon:"ai"}, new:{name:"New AI", v:"--new", icon:"ai"},
-            bak:{name:"Backup controller", sub:"(no AI)", v:"--bak", icon:"shield"}, none:{name:"Nobody", sub:"(emergency stop)", v:"--bad", icon:"stop"}};
+            bak:{name:"Backup controller", sub:"(no AI)", v:"--bak", icon:"shield"}, none:{name:"Nobody", sub:"(emergency stop)", v:"--bad", icon:"stop"},
+            dir:{name:"No Canary", sub:"(the AI drives alone)", v:"--new", icon:"ai"}};
 const chColor = k => css(CH[k].v);
-const MODE_CH = {0:"cur", 1:"bak", 2:"new", 3:"none"};   // who drives in each supervisor mode
+const MODE_CH = {0:"cur", 1:"bak", 2:"new", 3:"none", 4:"dir"};   // who drives in each supervisor mode (4: no supervisor, see isDirect)
 const modeColor = m => chColor(MODE_CH[m] || "none");
 
 let P = {target:"QNX 8.0", src_note:null, x_limit:2.4, half_length:0.5, u_max:10, c_max:281, c_in:20.5, period_s:0.01, d_ai_s:0.003, t_prob_s:20, r_min:0.95,
@@ -190,7 +191,12 @@ function latest(t) { return events.filter(e => e.kind === "EV" && e.type === t).
 // promoted or rejected, and model_mgr only keeps an instance in shadow while it is evaluated
 // (MM-3), so only that state counts
 function evaluating(s) { return s.sh_state === 1 && s.sh && s.sh !== "-"; }
-function driverOf(s) { return s.mode === 1 ? "bak" : s.mode === 3 ? "none" : (s.mode === 2 || s.life === 2) ? "new" : "cur"; }
+// The run without Canary (rec_nocanary.sh, HOST-2): canary_direct lets one model drive the actuator
+// with no supervisor, and reports mode AI with no model lifecycle (life 0). The supervisor never
+// writes that pair: it commands with an AI only while it has an active model (life 1 or 2).
+function isDirect(s) { return s.mode === 0 && s.life === 0; }
+function viewMode(s) { return isDirect(s) ? 4 : s.mode; }
+function driverOf(s) { return isDirect(s) ? "dir" : s.mode === 1 ? "bak" : s.mode === 3 ? "none" : (s.mode === 2 || s.life === 2) ? "new" : "cur"; }
 
 // ---------- events (the list in Details) ----------
 function reasons(bits) { return VBITS.filter(([b]) => bits & b).map(([, s]) => s).join(", ") || "-"; }
@@ -226,8 +232,9 @@ function onState(s) {
   if (!last || last.mode !== s.mode || last.run !== s.run) modeSince = s.t_ns / 1e9;
   if (s.pflags & 2) everFell = true;
   last = s; lastRx = performance.now(); events = s.events || [];
+  if (isDirect(s)) events = events.filter(e => e.kind !== "EV");   // left by an earlier supervisor run: not this run's
   const t = s.t_ns / 1e9;
-  hist.push({t, x:s.x, uap:s.u_applied, uk:s.u_kick, mode:s.mode});
+  hist.push({t, x:s.x, uap:s.u_applied, uk:s.u_kick, mode:viewMode(s)});
   while (hist.length && t - hist[0].t > 10.5) hist.shift();
   while (storyMarks.length && t - storyMarks[0].t > 10.5) storyMarks.shift();
   for (const e of events) AHEAD.delete(e.id);   // landed: no longer ahead
@@ -241,7 +248,7 @@ function onState(s) {
 let recheck = null;   // the New AI on probation when the Backup controller took over, until its re-check ends
 function renderDriver(s) {
   const k = driverOf(s), ch = CH[k], el = $("driver");
-  const ver = k === "cur" || k === "new" ? s.act : "";
+  const ver = k === "cur" || k === "new" || k === "dir" ? s.act : "";
   el.innerHTML = `${SVG[ch.icon]}<span>${ch.name}</span>${ch.sub ? `<span class="sub">${ch.sub}</span>` : ""}${ver && ver !== "-" ? `<span class="ver">${ver}</span>` : ""}`;
   el.style.background = chColor(k);
   if (lastDriver && lastDriver !== k) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
@@ -255,6 +262,7 @@ function renderDriver(s) {
   $("swpct").textContent = s.sw ? `${share < 10 ? share.toFixed(1) : share.toFixed(0)} % of one ${+(P.period_s * 1e3).toFixed(1)} ms control cycle` : "";
   // the other two, and what they are doing
   const chip = (key, ver, what) => `<span class="ch"><i style="background:${chColor(key)}"></i><b>${CH[key].name}</b>${ver ? `<small>${ver}</small>` : ""}<span>${what}</span></span>`;
+  if (k === "dir") { $("others").innerHTML = `<span class="ch"><span>no supervisor and no Backup controller: nothing checks the AI's commands</span></span>`; return; }
   const out = [], rb = latest(EV.ROLLBACK), rj = latest(EV.REJECT), tNow = s.t_ns / 1e9;
   if (k === "bak" && s.life === 2 && s.act !== "-") recheck = s.act;
   else if (k !== "bak" || (rb && rb.ver === recheck && tNow - rb.t >= -0.1)) recheck = null;
@@ -281,6 +289,12 @@ function captionOf(s) {
   const tNow = s.t_ns / 1e9;
   const recent = (e, sec) => e && tNow - e.t >= -0.1 && tNow - e.t < sec;
   if (s.mode === 3) return {text:"Emergency stop: nobody drives", c:css("--bad")};
+  if (isDirect(s)) {
+    const kick = events.filter(e => e.kind === "KICK").pop(), ahead = kickAhead(tNow);
+    if (s.pflags & 2) return {text:"The pendulum fell: nothing took over", c:css("--bad")};
+    if (ahead || recent(kick, 0.6)) return {tk:ahead ? ahead.t : kick.t, text:"We push the cart hard", c:css("--push"), ahead:!!ahead};
+    return {text:"No Canary: the AI drives the actuator directly", c:css("--new")};
+  }
   if (s.mode === 1) {
     const rb = latest(EV.ROLLBACK), safe = latest(EV.SAFE);
     if (rb && (!safe || rb.t >= safe.t - 0.05) && recent(rb, 30))
@@ -395,7 +409,7 @@ function drawPlant() {
   for (let m = -2; m <= 2; m++) { g.fillRect(X(m) - 0.5, yR + 10, 1, 5); g.fillText(`${m} m`, X(m), yR + 28); }
   g.textAlign = "left";
   if (!last) return;
-  const crashed = (last.pflags & 2) !== 0, col = crashed ? css("--faint") : modeColor(last.mode);
+  const crashed = (last.pflags & 2) !== 0, col = crashed ? css("--faint") : modeColor(viewMode(last));
   const cx = X(Math.max(-P.x_limit, Math.min(P.x_limit, last.x))), cw = 0.5 * sx, ch = 28, top = yR - 8 - ch, ym = top + ch / 2;
   const tNow = last.t_ns / 1e9;
   // the push that is coming, or the one that just hit, fading where it hit (under the cart)
@@ -425,12 +439,12 @@ function drawPlant() {
   // push to the right, the backup pulls the cart left, back under the falling pole)
   const ua = last.u_applied;
   if (typeof ua === "number" && Math.abs(ua) >= 1 && last.mode !== 3) {
-    const dir = Math.sign(ua), len = 16 + 6 * Math.abs(ua), y = yR + 52, k = MODE_CH[last.mode];
+    const dir = Math.sign(ua), len = 16 + 6 * Math.abs(ua), y = yR + 52, k = MODE_CH[viewMode(last)];
     arrow(g, cx, cx + dir * len, y, 6, 14, col);
     g.font = `700 15px ${FONT}`; g.textAlign = dir > 0 ? "left" : "right"; g.fillStyle = col;
     const against = typeof last.xd === "number" && Math.abs(last.xd) > 0.05 && Math.sign(last.xd) !== dir;
     const why = last.mode === 1 && Math.abs(ua) >= 0.95 * (P.u_max || 10) ? ", catching the falling pole" : against ? ", braking" : "";
-    g.fillText(`${CH[k].name} ${Math.abs(ua).toFixed(0)} N${why}`, cx + dir * (len + 8), y + 5); g.textAlign = "left";
+    g.fillText(`${k === "dir" ? `AI ${last.act}` : CH[k].name} ${Math.abs(ua).toFixed(0)} N${why}`, cx + dir * (len + 8), y + 5); g.textAlign = "left";
   }
   if (crashed) { g.fillStyle = css("--bad"); g.font = `800 24px ${FONT}`; g.fillText("The pendulum fell", 12, 30); }
 }
@@ -463,6 +477,12 @@ function drawAside() {
   const c = $("aside"), [g, w, h] = fit(c);
   g.clearRect(0, 0, w, h);
   if (!last) return;
+  if (isDirect(last)) {   // no supervisor: nothing computes the distance to the edge
+    g.fillStyle = css("--ink"); g.font = `800 16px ${FONT}`; g.fillText("How close to losing the pendulum", 0, 17);
+    g.fillStyle = css("--mute"); g.font = `600 14px ${FONT}`; g.fillText("Not measured: no supervisor is running.", 0, 48);
+    drawAbout(g, 0, 112, w, h - 112);
+    return;
+  }
   const p = 100 * (last.V ?? 0) / P.c_max, out = !last.in_env || p >= 100, full = 150;
   const by = 30, bh = 22, X = q => w * Math.max(0, Math.min(q, full)) / full, xe = X(100);
   g.fillStyle = css("--ink"); g.font = `800 16px ${FONT}`; g.fillText("How close to losing the pendulum", 0, 17);
@@ -485,6 +505,12 @@ function drawAbout(g, bx, by, bw, bh) {
   card(g, bx, by, bw, bh);
   g.fillStyle = css("--ink"); g.font = `800 16px ${FONT}`; g.fillText("What you see", bx + 18, by + 30);
   g.font = `15px ${FONT}`; g.fillStyle = css("--mute");
+  if (isDirect(last)) {   // the run without Canary
+    let y = wrap(g, "Every 10 ms, the AI pushes the cart left or right to keep the pole upright.", bx + 18, by + 58, bw - 36, 21);
+    y = wrap(g, "No Canary here: the AI's command goes straight to the actuator. Nothing checks it, and there is no Backup controller.", bx + 18, y + 10, bw - 36, 21);
+    wrap(g, "The cart-pole is simulated; the AI is a real QNX process.", bx + 18, y + 10, bw - 36, 21);
+    return;
+  }
   let y = wrap(g, "Every 10 ms, the driver pushes the cart left or right to keep the pole upright.", bx + 18, by + 58, bw - 36, 21);
   y = wrap(g, "A supervisor on QNX checks every cycle. If the bar above crosses the edge, the Backup controller takes over in that same cycle.", bx + 18, y + 10, bw - 36, 21);
   wrap(g, "The cart-pole is simulated; the supervisor, the controllers and the AIs are real QNX processes.", bx + 18, y + 10, bw - 36, 21);
