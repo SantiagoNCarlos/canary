@@ -300,13 +300,13 @@ def main():
     ap.add_argument("--replay", help="play a telemetry log in a loop instead of listening on UDP")
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--twin", help="rule (c) twin traces (twin_trace.py); default for --replay: the recording's .twin.json if present")
-    ap.add_argument("--target-label", default="QNX 8.0", help='shown as "supervisor running on ...", e.g. "QNX 8.0 (QEMU/KVM)"')
+    ap.add_argument("--target-label", default="QNX 8.0", help='shown as "Real QNX processes on ...", e.g. "QNX 8.0 in a virtual machine (QEMU/KVM)"')
     ap.add_argument("--stdin", action="store_true", help="read datagram lines from stdin instead of UDP (live)")
     args = ap.parse_args()
     params = load_params()
     params["target"] = args.target_label
     if args.replay:
-        params["src_note"] = f"recording of a real run, played at {args.speed:g}×" + (" (real time)" if args.speed == 1 else "")
+        params["src_note"] = f"recording of a QNX run, played at {args.speed:g}×" + (" (real time)" if args.speed == 1 else "")
     if args.replay:
         model = Model("replay", params["period_s"])
         threading.Thread(target=replay_loop, args=(args.replay, args.speed, model), daemon=True).start()

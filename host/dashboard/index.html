@@ -16,7 +16,7 @@
          background:var(--bg); color:var(--ink); }
   .wrap { padding:0 28px; }
   /* who's driving: the first thing to see */
-  header { display:flex; align-items:center; gap:28px; padding:20px 28px 16px; }
+  header { display:flex; align-items:center; gap:28px; padding:14px 28px 16px; }
   .ask { font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); margin-bottom:6px; }
   #driver { display:inline-flex; align-items:center; gap:14px; padding:12px 26px 12px 18px; border-radius:16px; color:#fff;
             background:var(--faint); font-size:34px; font-weight:800; letter-spacing:-.01em; min-width:430px; }
@@ -35,7 +35,13 @@
   #others .ch i { width:11px; height:11px; border-radius:50%; flex:none; }
   #others .ch b { color:var(--ink); font-weight:700; }
   #others .ch small { font-size:12px; color:var(--faint); font-weight:700; }
-  #src { margin-left:auto; align-self:flex-start; text-align:right; font-size:13px; color:var(--mute); line-height:1.6; }
+  #brand { display:flex; align-items:baseline; gap:14px; padding:18px 28px 0; }
+  #brand b { font-size:26px; font-weight:800; letter-spacing:-.01em; }
+  #brand span { font-size:16.5px; color:var(--mute); }
+  .plantrow { display:flex; gap:22px; align-items:flex-start; }
+  #plant { flex:1 1 0; width:0; min-width:0; }
+  #aside { flex:none; width:400px; }
+  #src { margin-left:auto; flex:none; max-width:460px; align-self:flex-start; text-align:right; font-size:13px; color:var(--mute); line-height:1.6; }
   #src .qnx { color:var(--ink); font-weight:600; }
   .badge { display:inline-block; font-weight:800; font-size:12px; letter-spacing:.04em; padding:2px 9px; border-radius:6px; color:#fff; }
   /* the plant and the timeline: no boxes, only air */
@@ -88,10 +94,12 @@
   .pz { display:inline-block; width:10px; height:12px; border-left:3.5px solid currentColor; border-right:3.5px solid currentColor; margin-right:4px; vertical-align:-1px; }
   body.gif #player { display:none; }
   body.gif #gifnote.on { display:flex; }
-  @media (max-width: 1000px) { header { flex-wrap:wrap; } #driver { min-width:0; font-size:26px; } #dgrid { grid-template-columns:1fr; } #dots { display:none; } }
+  @media (max-width: 1000px) { header { flex-wrap:wrap; } #driver { min-width:0; font-size:26px; } #dgrid { grid-template-columns:1fr; } #dots { display:none; }
+                              .plantrow { flex-direction:column; } #plant, #aside { width:100%; flex:none; } }
 </style>
 </head>
 <body>
+<div id="brand"><b>Canary</b><span>We swap the AI that drives a machine while it runs. If the new AI fails, a safe controller takes over in microseconds.</span></div>
 <header>
   <div>
     <div class="ask">Who's driving?</div>
@@ -103,8 +111,8 @@
   </div>
   <div id="src">no data</div>
 </header>
-<section class="sec"><h2>The machine: a pendulum balanced on a cart</h2><canvas id="plant" data-h="370"></canvas></section>
-<section class="sec"><h2>Last 10 seconds: who drove, and the force on the cart</h2><canvas id="chart" data-h="170"></canvas></section>
+<section class="sec"><h2>The machine: a pendulum balanced on a cart</h2><div class="plantrow"><canvas id="plant" data-h="370"></canvas><canvas id="aside" data-h="370"></canvas></div></section>
+<section class="sec"><h2>Last 10 seconds: who drove, the controller's force (line) and the push (spike)</h2><canvas id="chart" data-h="170"></canvas></section>
 <details id="details"><summary>Details</summary>
   <div id="dgrid">
     <div class="dcard"><h3>Counters and timing</h3><div id="counters"></div><div id="dtiming"></div><div id="rules"></div>
@@ -116,7 +124,7 @@
   </div>
 </details>
 <div id="caption"><div id="stepn" class="none"></div><div id="captxt">waiting for telemetry</div>
-  <div id="dots"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div id="gifnote"></div>
   <div id="player">
     <div class="seg" role="group" aria-label="playback"><button id="pfree" title="every state, at the speed of the run">▶ Real time</button><button id="pstep" title="stop at every step of the story; Play goes on">⏯ Step by step</button></div>
@@ -237,9 +245,9 @@ function renderDriver(s) {
   $("others").innerHTML = out.join("");
 }
 
-// ---------- the story: five numbered steps, one short line each ----------
-// 1 tested in the simulator, 2 promoted, 3 the push, 4 the rescue (switch, then rollback),
-// 5 the Current AI back. Other states get a line without a number.
+// ---------- the story: six numbered steps, one short line each ----------
+// 1 tested in the simulator, 2 promoted, 3 the push, 4 past the edge: the switch, 5 the twin
+// re-check removes the New AI, 6 the Current AI back. Other states get a line without a number.
 function kickAhead(tNow) {   // a push received but not landed yet, landing within KICK_AHEAD_S
   let k = null;
   for (const e of AHEAD.values()) if (e.t > tNow && e.t - tNow <= KICK_AHEAD_S && (!k || e.t < k.t)) k = e;
@@ -252,8 +260,8 @@ function captionOf(s) {
   if (s.mode === 1) {
     const rb = latest(EV.ROLLBACK), safe = latest(EV.SAFE);
     if (rb && (!safe || rb.t >= safe.t - 0.05) && recent(rb, 30))
-      return {n:4, text:rb.rule === 3 ? "New AI fails the simulator re-check" : rb.rule ? "New AI breaks a safety rule: removed" : "New AI removed by hand", c:css("--bad")};
-    return {n:4, text:"Backup controller rescues the pendulum", c:css("--bak")};
+      return {n:5, text:rb.rule === 3 ? "New AI fails the re-check: removed" : rb.rule ? "New AI breaks a safety rule: removed" : "New AI removed by hand", c:css("--bad")};
+    return {n:4, text:"Past the edge: Backup controller takes over", c:css("--bak")};
   }
   // an AI drives: the newest of the recent events that change the scene
   const kick = events.filter(e => e.kind === "KICK").pop(), ahead = kickAhead(tNow);
@@ -261,9 +269,9 @@ function captionOf(s) {
   const cands = [
     ahead && {t:tNow, n:3, text:"We push the cart hard", c:css("--push")},
     recent(kick, 0.6) && {t:kick.t, n:3, text:"We push the cart hard", c:css("--push")},
-    recent(rec, 5) && {t:rec.t, n:5, text:"Current AI is back in control", c:css("--cur")},
+    recent(rec, 5) && {t:rec.t, n:6, text:"Current AI is back in control", c:css("--cur")},
     // back on an AI after a switch, before the RECOVER event reaches the page (it comes a state later)
-    safe && recent(safe, 60) && !(rec && rec.t >= safe.t) && {t:tNow, n:5, text:"Current AI is back in control", c:css("--cur")},
+    safe && recent(safe, 60) && !(rec && rec.t >= safe.t) && {t:tNow, n:6, text:"Current AI is back in control", c:css("--cur")},
     recent(rej, 6) && {t:rej.t, n:1, fail:true, text:"New AI fails the simulator: it never drives", c:css("--bad")},
     recent(st, 5) && {t:st.t, text:"New AI passed probation: it is the Current AI now", c:css("--cur")},
     evaluating(s) && {t:latest(EV.SHADOW) ? latest(EV.SHADOW).t : 0, n:1, text:"New AI tested in a simulator", c:css("--new")},
@@ -386,9 +394,10 @@ function drawPlant() {
     const why = last.mode === 1 && Math.abs(ua) >= 0.95 * (P.u_max || 10) ? ", catching the falling pole" : against ? ", braking" : "";
     g.fillText(`${CH[k].name} ${Math.abs(ua).toFixed(0)} N${why}`, cx + dir * (len + 8), y + 5); g.textAlign = "left";
   }
-  const tr = twinFor();
-  if (tr) drawTwin(g, w, h, tr);
-  else if (evaluating(last)) drawSim(g, w, last);
+  if (!last.in_env && !crashed) {   // past the edge of the safe region: a red ring on the pole's tip
+    g.strokeStyle = css("--bad"); g.lineWidth = 3; g.setLineDash([6, 4]);
+    g.beginPath(); g.arc(px, py, 22, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]);
+  }
   if (crashed) { g.fillStyle = css("--bad"); g.font = `800 24px ${FONT}`; g.fillText("The pendulum fell", 12, 30); }
 }
 
@@ -403,25 +412,72 @@ function twinFor() {
   const exc = events.filter(e => e.kind === "EV" && e.type === EV.EXCURSION && e.ver === rb.ver && e.t <= rb.t + 0.05 && rb.t - e.t < 3).pop();
   return exc ? TWIN.traces.find(tr => tr.tick === exc.tick && tr.ver === rb.ver) || null : null;
 }
-function drawTwin(g, w, h, tr) {   // a small chart in the top-left corner, clear of the pendulum
-  const bx = 8, by = 6, bw = Math.min(540, w * 0.42), bh = 168, ymax = 300, pct = V => 100 * V / tr.c_max;
-  const px0 = bx + 16, px1 = bx + bw - 190, py0 = by + 52, py1 = by + bh - 24, T = tr.steps * tr.dt;
-  const X = t => px0 + (px1 - px0) * t / T, Y = p => py1 - (py1 - py0) * Math.min(p, ymax) / ymax;
+function wrap(g, text, x, y, maxw, lh) {   // draws text in lines no wider than maxw; returns the y after it
+  let line = "";
+  for (const word of text.split(" ")) {
+    const t = line ? line + " " + word : word;
+    if (g.measureText(t).width > maxw && line) { g.fillText(line, x, y); y += lh; line = word; } else line = t;
+  }
+  if (line) { g.fillText(line, x, y); y += lh; }
+  return y;
+}
+// The panel beside the plant: on top, how close the pendulum is to the edge of the safe region
+// (V / c_max, from the telemetry); below, the card of the moment: the New AI's simulator runs
+// (step 1), the twin re-check that removed it (step 5), or what the drawing shows.
+function drawAside() {
+  const c = $("aside"), [g, w, h] = fit(c);
+  g.clearRect(0, 0, w, h);
+  if (!last) return;
+  const p = 100 * (last.V ?? 0) / P.c_max, out = !last.in_env || p >= 100, full = 150;
+  const by = 30, bh = 22, X = q => w * Math.max(0, Math.min(q, full)) / full, xe = X(100);
+  g.fillStyle = css("--ink"); g.font = `800 16px ${FONT}`; g.fillText("How close to losing the pendulum", 0, 17);
+  g.fillStyle = "#eceef2"; g.beginPath(); g.roundRect(0, by, w, bh, 11); g.fill();
+  const col = out ? css("--bad") : p >= 50 ? css("--bak") : css("--cur");
+  if (p > 0.5) { g.fillStyle = col; g.beginPath(); g.roundRect(0, by, Math.max(bh, X(p)), bh, 11); g.fill(); }
+  g.fillStyle = out ? css("--bad") : css("--ink"); g.fillRect(xe - 1.5, by - 7, 3, bh + 14);
+  g.font = `600 12.5px ${FONT}`; g.fillStyle = css("--mute");
+  g.fillText("safe", 0, by + bh + 17);
+  g.textAlign = "center"; g.fillStyle = out ? css("--bad") : css("--mute"); g.fillText("edge of the safe zone", xe, by + bh + 17); g.textAlign = "left";
+  if (out) { g.fillStyle = css("--bad"); g.font = `800 15px ${FONT}`;
+    g.fillText(last.mode === 1 ? "Past the edge: the Backup controller drives" : "Past the edge: the supervisor switches", 0, by + bh + 42); }
+  const cy = 112, tr = twinFor();
+  if (tr) drawTwin(g, 0, cy, w, h - cy, tr);
+  else if (evaluating(last)) drawSim(g, 0, cy, w, h - cy, last);
+  else drawAbout(g, 0, cy, w, h - cy);
+}
+function card(g, bx, by, bw, bh) { g.fillStyle = "#f7f8fa"; g.beginPath(); g.roundRect(bx, by, bw, bh, 14); g.fill(); }
+function drawAbout(g, bx, by, bw, bh) {
+  card(g, bx, by, bw, bh);
+  g.fillStyle = css("--ink"); g.font = `800 16px ${FONT}`; g.fillText("What you see", bx + 18, by + 30);
+  g.font = `15px ${FONT}`; g.fillStyle = css("--mute");
+  let y = wrap(g, "Every 10 ms, the driver pushes the cart left or right to keep the pole upright.", bx + 18, by + 58, bw - 36, 21);
+  y = wrap(g, "A supervisor on QNX checks every cycle. If the bar above crosses the edge, the Backup controller takes over in that same cycle.", bx + 18, y + 10, bw - 36, 21);
+  wrap(g, "The cart-pole is simulated; the supervisor, the controllers and the AIs are real QNX processes.", bx + 18, y + 10, bw - 36, 21);
+}
+// The rule (c) evidence, while a model is rolled back by it: the twin rerun from the state the
+// supervisor judged, both controllers, V against the recovery line checked at the end (1 s).
+// Only with a trace from the recording (twin_trace.py); nothing is drawn without one.
+function drawTwin(g, bx, by, bw, bh, tr) {
+  const ymax = 300, pct = V => 100 * V / tr.c_max, T = tr.steps * tr.dt;
+  card(g, bx, by, bw, bh);
+  g.fillStyle = css("--ink"); g.font = `800 16px ${FONT}`; g.fillText("Why the New AI is removed", bx + 18, by + 28);
+  g.font = `13.5px ${FONT}`; g.fillStyle = css("--mute");
+  wrap(g, "The simulator replays 1 s from the moment the pendulum crossed the edge, once with each:", bx + 18, by + 48, bw - 36, 18);
+  const px0 = bx + 40, px1 = bx + bw - 18, py0 = by + 92, py1 = by + bh - 64;
+  const X = t => px0 + (px1 - px0) * t / T, Y = q => py1 - (py1 - py0) * Math.min(q, ymax) / ymax;
   g.save();
-  g.fillStyle = "#f7f8fa"; g.beginPath(); g.roundRect(bx, by, bw, bh, 12); g.fill();
-  g.fillStyle = css("--ink"); g.font = `800 15px ${FONT}`;
-  g.fillText("Why the New AI is removed", bx + 14, by + 22);
-  g.font = `13px ${FONT}`; g.fillStyle = css("--mute");
-  g.fillText("The simulator replays the moment of the push with each of them", bx + 14, by + 40);
-  g.fillStyle = css("--mute"); g.textAlign = "center"; g.font = `12px ${FONT}`;
-  g.fillText("0 s", px0, py1 + 16); g.fillText(`${T.toFixed(0)} s`, px1, py1 + 16); g.textAlign = "left";
+  g.translate(bx + 24, (py0 + py1) / 2); g.rotate(-Math.PI / 2); g.textAlign = "center";
+  g.font = `600 12px ${FONT}`; g.fillStyle = css("--mute"); g.fillText("closer to falling →", 0, 0); g.restore();
+  g.strokeStyle = "#dfe2e7"; g.lineWidth = 1; g.beginPath(); g.moveTo(px0, py0 - 4); g.lineTo(px0, py1); g.lineTo(px1, py1); g.stroke();
+  g.fillStyle = css("--mute"); g.font = `12px ${FONT}`; g.textAlign = "center";
+  g.fillText("0 s", px0, py1 + 15); g.fillText(`${T.toFixed(0)} s`, px1 - 6, py1 + 15); g.textAlign = "left";
   // the recovery line, checked at the end of the run
   const yr = Y(pct(tr.c_roa));
   g.strokeStyle = css("--faint"); g.setLineDash([5, 4]); g.lineWidth = 1.5;
   g.beginPath(); g.moveTo(px0, yr); g.lineTo(px1, yr); g.stroke(); g.setLineDash([]);
   g.fillStyle = css("--mute"); g.font = `12px ${FONT}`; g.textAlign = "right";
   g.fillText("must end under this line", px1, yr + 15); g.textAlign = "left";
-  const line = (c, color, name, top) => {
+  const line = (c, color) => {
     const V = [tr.V0, ...c.V];
     g.strokeStyle = color; g.lineWidth = 3; g.lineCap = "round"; g.beginPath();
     let off = null;   // where the line leaves the top of the chart: it stops there, with an arrow
@@ -431,39 +487,35 @@ function drawTwin(g, w, h, tr) {   // a small chart in the top-left corner, clea
       if (pct(V[k]) >= ymax) off = x;
     }
     g.stroke();
-    if (off !== null) { g.fillStyle = color; g.beginPath(); g.moveTo(off, py0 - 8); g.lineTo(off - 6, py0 + 1); g.lineTo(off + 6, py0 + 1); g.fill(); }
-    const ye = top ? py0 + 8 : py1 - 8;
-    g.fillStyle = color; g.font = `800 15px ${FONT}`;
-    g.fillText(`${c.recovered ? "✓" : "✕"} ${name}`, px1 + 14, ye);
-    g.font = `600 13px ${FONT}`;
-    g.fillText(c.recovered ? "brings it back" : "loses the pendulum", px1 + 14, ye + 17);
+    if (off !== null) { g.fillStyle = color; g.beginPath(); g.moveTo(off, py0 - 9); g.lineTo(off - 6, py0); g.lineTo(off + 6, py0); g.fill(); }
   };
-  // labels: the one that ends higher goes on top
-  const aiHigher = tr.ai.V[tr.ai.V.length - 1] >= tr.lqr.V[tr.lqr.V.length - 1];
-  line(tr.lqr, css("--bak"), "Backup controller", !aiHigher);
-  line(tr.ai, css("--new"), "New AI", aiHigher);
-  g.restore();
+  line(tr.lqr, css("--bak")); line(tr.ai, css("--new"));
+  const say = (c, color, name, y) => {
+    g.fillStyle = color; g.font = `800 15px ${FONT}`; const t = `${c.recovered ? "✓" : "✕"} ${name}`; g.fillText(t, bx + 18, y);
+    const tw = g.measureText(t).width; g.font = `600 14px ${FONT}`; g.fillText(c.recovered ? " brings it back" : " loses the pendulum", bx + 18 + tw, y);
+  };
+  say(tr.ai, css("--new"), "New AI", py1 + 38);
+  say(tr.lqr, css("--bak"), "Backup controller", py1 + 58);
 }
 
 // Step 1, in the drawing: the New AI's runs in the simulator (the digital twin) so far, one
-// square each, out of those the evaluation window holds, and the share it needs
-function drawSim(g, w, s) {
-  const slots = Math.max(s.sh_n, Math.round(P.w_eval_s / P.rollout_period_s)), sq = 16, gap = 5;
-  const bx = 8, by = 6, bw = Math.min(470, w * 0.42), bh = 112, x0 = bx + 14, y0 = by + 52;
-  g.save();
-  g.fillStyle = "#f7f8fa"; g.beginPath(); g.roundRect(bx, by, bw, bh, 12); g.fill();
-  g.fillStyle = css("--new"); g.font = `800 15px ${FONT}`;
-  g.fillText("New AI in the simulator, not driving", bx + 14, by + 22);
-  g.font = `13px ${FONT}`; g.fillStyle = css("--mute");
-  g.fillText(`Every ${P.rollout_period_s} s: ${P.rollout_s} s from a slightly changed copy of the real state`, bx + 14, by + 40);
+// square each, out of those the evaluation window holds, and how many of them it needs
+function drawSim(g, bx, by, bw, bh, s) {
+  const slots = Math.max(s.sh_n, Math.round(P.w_eval_s / P.rollout_period_s)), need = Math.ceil(P.r_min * slots - 1e-9);
+  const per = 10, sq = 26, gap = 8, x0 = bx + 18;
+  card(g, bx, by, bw, bh);
+  g.fillStyle = css("--new"); g.font = `800 16px ${FONT}`; g.fillText("New AI in the simulator, not driving yet", bx + 18, by + 28);
+  g.font = `14px ${FONT}`; g.fillStyle = css("--mute");
+  const y0 = wrap(g, `${slots} short practice runs, each from a slightly changed copy of the real situation. To pass, ${need} of the ${slots} must stay safe.`, bx + 18, by + 52, bw - 36, 19) + 4;
   for (let i = 0; i < slots; i++) {
-    const x = x0 + i * (sq + gap), done = i < s.sh_n, ok = i < s.sh_ok;
-    g.fillStyle = !done ? "#fff" : ok ? css("--new") : css("--bad"); g.strokeStyle = done ? "transparent" : "#d3d7dd"; g.lineWidth = 1.5;
-    g.beginPath(); g.roundRect(x, y0, sq, sq, 4); g.fill(); if (!done) g.stroke();
+    const x = x0 + (i % per) * (sq + gap), y = y0 + Math.floor(i / per) * (sq + gap), done = i < s.sh_n, ok = i < s.sh_ok;
+    g.fillStyle = !done ? "#fff" : ok ? css("--new") : css("--bad"); g.strokeStyle = "#d3d7dd"; g.lineWidth = 1.5;
+    g.beginPath(); g.roundRect(x, y, sq, sq, 6); g.fill(); if (!done) g.stroke();
+    if (done) { g.fillStyle = "#fff"; g.font = `800 14px ${FONT}`; g.textAlign = "center"; g.fillText(ok ? "✓" : "✕", x + sq / 2, y + 18); g.textAlign = "left"; }
   }
-  g.font = `700 13px ${FONT}`; g.fillStyle = css("--ink");
-  g.fillText(`${s.sh_ok} of ${s.sh_n} runs stayed safe · it needs ${(100 * P.r_min).toFixed(0)} %`, x0, y0 + sq + 22);
-  g.restore();
+  const yt = y0 + Math.ceil(slots / per) * (sq + gap) + 18;
+  g.font = `800 15px ${FONT}`; g.fillStyle = css("--ink");
+  g.fillText(`${s.sh_ok} of ${s.sh_n} stayed safe so far`, x0, yt);
 }
 
 // which step of the story an event is, for the marks on the timeline
@@ -475,8 +527,8 @@ function stepOfEvent(e) {
   case EV.REJECT: return {n:"✕", c:css("--bad")};
   case EV.PROMOTE: return {n:2, c:css("--new")};
   case EV.SAFE: return {n:4, c:css("--bak")};
-  case EV.ROLLBACK: return {n:4, c:css("--bad")};
-  case EV.RECOVER: return {n:5, c:css("--cur")};
+  case EV.ROLLBACK: return {n:5, c:css("--bad")};
+  case EV.RECOVER: return {n:6, c:css("--cur")};
   }
   return null;
 }
@@ -522,8 +574,21 @@ function drawChart() {
     g.stroke();
   };
   g.save(); g.beginPath(); g.rect(L, 0, w - L - R, h); g.clip();
-  line("uk", css("--faint"), 2); line("uap", css("--ink"), 2.4);
+  g.fillStyle = css("--push");
+  for (let i = 1; i < hist.length; i++) {
+    const p = hist[i], q = hist[i - 1];
+    if (typeof p.uk !== "number" || Math.abs(p.uk) < 0.01) continue;
+    const y = Y(Math.max(-lim, Math.min(lim, p.uk)));
+    g.fillRect(X(q.t), Math.min(y, Y(0)), Math.max(3, X(p.t) - X(q.t)), Math.abs(Y(0) - y));
+  }
+  line("uap", css("--mute"), 2.4);
   g.restore();
+  for (const e of events) {
+    if (e.kind !== "KICK" || e.t < tEnd - 10 || e.t > tEnd) continue;
+    const x = X(e.t), right = x > w - R - 110;
+    g.fillStyle = css("--push"); g.font = `800 13px ${FONT}`; g.textAlign = right ? "right" : "left";
+    g.fillText(`${Math.abs(e.force).toFixed(0)} N push`, right ? x - 8 : x + 10, Y(e.force) + (e.force >= 0 ? 12 : -4)); g.textAlign = "left";
+  }
   // the steps of the story where they happened: a numbered dot over a thin line, the dots side
   // by side when the steps are close (the push, the switch and the rollback come within 0.15 s)
   const marks = [];
@@ -546,14 +611,14 @@ function drawChart() {
 }
 
 function frame() {
-  drawPlant(); drawChart();
+  drawPlant(); drawAside(); drawChart();
   const age = (performance.now() - Math.max(lastRx, PL.lastMsg)) / 1000;
   // where the data comes from, and a fixed line saying what runs the supervisor (the plant is simulated)
   const late = document.body.classList.contains("gif") ? "" : ` · shown ${KICK_AHEAD_S} s late`;
   const badge = !last ? "" : last.src === "replay" ? `<span class="badge" style="background:var(--ink)">REPLAY</span> ${P.src_note || "recording of a real run"}${late}` :
     `<span class="badge" style="background:var(--cur)">LIVE</span>${late}`;
-  $("src").innerHTML = (last ? `${badge}<br>` : "") + `<span class="qnx">supervisor running on ${P.target}</span>` +
-    (last ? `<br>${age < 1 ? `cycle ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : "<br>no data");
+  $("src").innerHTML = (last ? `${badge}<br>` : "") + `<span class="qnx">Real QNX processes on ${P.target}</span><br>the cart-pole is simulated` +
+    (last ? ` · ${age < 1 ? `cycle ${last.stick}` : `no data for ${age.toFixed(0)} s`}` : " · no data");
   requestAnimationFrame(frame);
 }
 // ---------- player: real time or step by step ----------
