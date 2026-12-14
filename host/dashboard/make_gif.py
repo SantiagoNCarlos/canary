@@ -15,7 +15,9 @@ down. The first frame after skipped time says how much was skipped, and the last
 one that the GIF starts again. The pushes of the whole log are handed to the
 page first, as the live page knows them from its fixed delay, so a push is drawn
 coming before it lands. --slow FROM:TO:FACTOR plays a stretch FACTOR times slower,
-one frame per telemetry state (every 20 ms), marked "slow motion" in the strip.
+about one frame per 1/fps on screen (at least a telemetry state, 20 ms), marked "slow motion" in
+the strip. A line the page marks not to hold (the push still coming) is shown but not held: it is
+held when the push lands.
 
 Usage: host/dashboard/make_gif.py LOG OUT.gif --window 3.0:5.0 --window 12.4:14.8 ...
          [--fps 10] [--width 980] [--hold 3] [--freeze 2] [--viewport 1400x1040] [--crop PX]
@@ -45,7 +47,7 @@ spec.loader.exec_module(dash)
 
 def read_s(caption: str, minimum: float) -> float:
     """Seconds a caption stays: its reading time (about four words a second, plus a moment), at least minimum."""
-    return max(minimum, 0.25 * len(caption.split("|")[-1].split()) + 0.6)
+    return max(minimum, 0.25 * len(caption.split("|")[1 if "|" in caption else 0].split()) + 0.6)
 
 
 def main():
@@ -67,10 +69,11 @@ def main():
 
     windows = sorted(tuple(float(v) for v in w.split(":")) for w in args.window)
     slows = [tuple(float(v) for v in w.split(":")) for w in args.slow]
-    SLOW_STEP = 0.02   # one frame per telemetry state
-
     def slow_at(ts):
         return next((f for a, b, f in slows if a <= ts <= b + 1e-9), None)
+
+    def slow_step(ts):   # target time between slow frames: about 1/fps on screen, at least one telemetry state (20 ms)
+        return max(0.02, 1.0 / args.fps / slow_at(ts))
     params = dash.load_params()
     params["target"] = args.target_label
     twin_path = Path(args.twin) if args.twin else Path(args.log).with_suffix(".twin.json")
@@ -120,9 +123,9 @@ def main():
 
         def feed():
             # the states since the last call, then the caption they leave on the page
-            cap = page.evaluate("list => { list.forEach(onState); return document.getElementById('caption').dataset.key; }", batch)
+            cap, hold = page.evaluate("list => { list.forEach(onState); const c = document.getElementById('caption').dataset; return [c.key, c.hold !== '0']; }", batch)
             batch.clear()
-            return cap
+            return cap, hold
 
         def shot(note=""):
             page.evaluate("n => { gifNote(n); drawPlant(); drawChart(); }", note)
@@ -157,25 +160,26 @@ def main():
             ts = d["stick"] * period
             a, b = windows[wi]
             if a <= ts <= b + 1e-9:
-                cap = feed()
+                cap, hold = feed()
                 if pend and ts - pend[2] > SETTLE:
                     flush()
-                if args.freeze > 0 and (cap != shown or skipped):
+                if args.freeze > 0 and (cap != shown or skipped) and hold:
                     # a new caption (or the first frame after a skip): this exact state, held to be read,
                     # unless the caption changes again within SETTLE; the skip note stays on the one held
                     note = " \u00b7 ".join(n for n in (skipped, FROZEN) if n)
                     if not pend or cap != pend[1]:
                         pend = (shot(note), cap, ts)
-                    shown, nxt = cap, ts + (SLOW_STEP if slow_at(ts) else step)
-                elif ts >= (min(nxt, lastshot + SLOW_STEP) if slow_at(ts) else nxt) - 1e-9 and not pend:
+                    shown, nxt = cap, ts + (slow_step(ts) if slow_at(ts) else step)
+                elif ts >= (min(nxt, lastshot + slow_step(ts)) if slow_at(ts) else nxt) - 1e-9 and not pend:
                     f = slow_at(ts)
                     lastshot = ts
                     if f:
-                        save(shot(f"slow motion {f:g}\u00d7"), round(1000 * SLOW_STEP * f), f"{ts:07.2f}_slow")
-                        shown, nxt = cap, ts + SLOW_STEP - 1e-6
-                    else:
-                        save(shot(), round(1000 * step), f"{ts:07.2f}")
+                        save(shot(" \u00b7 ".join(n for n in (skipped, f"slow motion {f:g}\u00d7") if n)), round(1000 * slow_step(ts) * f), f"{ts:07.2f}_slow")
+                        shown, nxt = cap, ts + slow_step(ts) - 1e-6
+                    else:   # a frame after skipped time that is not held still says how much was skipped
+                        save(shot(skipped or ""), round(1000 * step), f"{ts:07.2f}")
                         shown, nxt = cap, nxt + step
+                    skipped = None
             if ts > b + 1e-9:
                 flush()
                 wi += 1
