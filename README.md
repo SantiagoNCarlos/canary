@@ -16,7 +16,8 @@ The box at the top says who is driving. The strip at the bottom tells the story 
 steps (the table below says what each one means). The bar beside the cart shows how close the
 pendulum is to the edge of its safe region, from the run's own data. The GIF holds every new step
 on a frame marked "paused to read" for as long as it takes to read, and plays the push (10×) and
-the second after the rollback (2.5×) in slow motion, marked: the holds and the slow motion are for
+the second after the rollback (2.5×) in slow motion, marked, and says when the speed is back to
+normal: the holds and the slow motion are for
 reading, the switch itself took 112 µs, about 1 % of one 10 ms control cycle. The same strip, one
 note at a time, says when the GIF skips a wait and for how long, and a closing card sums up the run
 before the GIF starts again. Model v4 is faulty on purpose: it was trained for the wrong pendulum length, so the rollback

@@ -121,7 +121,8 @@ holding each new step of the story, at its exact tick, for as long as it takes t
 2 s), on a frame marked "paused to read"; skipped stretches are noted in the same strip, one note at
 a time, and the last frame carries a closing card with the run's switch time.
 It hands the page the recording's pushes first, so they are drawn coming as on the live page, and
-`--slow FROM:TO:FACTOR` plays a stretch slower, marked "slow motion"; the push is held when it lands,
+`--slow FROM:TO:FACTOR` plays a stretch slower, marked "slow motion" (the frames after it, up to the
+next hold, are marked "normal speed"); the push is held when it lands,
 not while it is coming (it needs Playwright and Pillow; the dashboard does not).
 
 On a single host nothing needs configuring, because the target's default telemetry destination,
