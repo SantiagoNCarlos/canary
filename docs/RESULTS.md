@@ -77,7 +77,11 @@ took, up to the actuator's acknowledgment of the safe command. In the demo recor
 the switch took 112 µs from detection to the safe command being applied, 328 µs from the start of
 the cycle, and 0 cycles ([status](evidence/2026-12-13_demo_kvm.status.txt)); in the one recorded on
 2026-12-11 it took 117 µs and 240 µs ([status](evidence/2026-12-11_demo_kvm.status.txt)). The
-dashboard shows these counters live.
+dashboard shows these counters live. The 2026-12-13 run also counts 2 platform faults, two late
+wake-ups of which the worst was 7.3 ms (its one period overrun, 17.3 ms); as with any platform
+fault, the verified controller commanded those cycles and no model was blamed. Its plant counts 14
+cycles without a fresh command, all of them before the supervisor's first one: the plant counts
+every cycle before its first command as stale, and it ran 3,642 cycles for 3,628 commands.
 
 ## The priority-inheritance trap and the deadline fix
 
@@ -127,12 +131,12 @@ under QEMU/KVM on a Linux x86 host ([evidence](evidence/2026-12-02_kvm_vs_tcg.md
 | --- | --- | --- |
 | bare 10 ms timer: mean / max lateness | 1.80 / 5.5 ms | 0.17 / 0.53 ms |
 | 5 minutes at rest: platform faults | 792 per minute | 0.2 per minute |
-| full lifecycle test (`test_sup56`), 20 runs | 16 passed; 2 timeouts wrongly blamed on a good model | **20 passed**, none wrongly blamed |
+| full lifecycle test (`test_sup56`), 20 runs | 16 passed; each of the 4 failures was a good model wrongly blamed for a late reply ([evidence](evidence/2026-12-01_load_v3.md)) | **20 passed**, none wrongly blamed |
 | recorded demo (`rec_demo`), 10 runs: v4 rolled back | 10 of 10 (one-step check 5, twin verdict 5) | 10 of 10 (twin verdict 10) |
 
 TCG works, but it is not a real-time platform. It emulates x86 on ARM, and every now and then it
 stalls the virtual CPU that runs a model while the supervisor's CPU keeps going. The supervisor
-cannot tell that stall from a slow model, so it sometimes blames a good one: 16 of 20 and 5 of 6
-test runs passed on TCG, against 20 of 20 on KVM. The error is conservative. Its worst outcome
+cannot tell that stall from a slow model, so it sometimes blames a good one: 16 of 20 test runs passed on TCG, and 5 of 6 in the
+[reproduction from scratch](evidence/2026-12-02_repro_from_scratch.md), against 20 of 20 on KVM. The error is conservative. Its worst outcome
 is a needless rollback or rejection, and the verified controller commands that cycle, so the
 machine is never put at risk. KVM is the reference target.

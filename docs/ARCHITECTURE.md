@@ -235,8 +235,8 @@ long, and the kick can start anywhere inside it. If a tick samples the state whi
 inside E but close enough to the edge that v4's force would push it out, rule (b) catches v4
 first. If the state crosses the edge between two ticks, the next tick finds it already outside
 E, and rule (c) judges the excursion. The two happen within a few ticks of each other, and the
-plant never falls. Over the latest regression on KVM, rule (c) caught v4 in 28 runs and rule (b)
-in 4.
+plant never falls. Over the latest regression on KVM, rule (c) caught v4 in 31 runs and rule (b)
+in 1 ([evidence](evidence/2026-12-11_regression_verif2.md)).
 
 ## Model states
 
@@ -599,7 +599,8 @@ not the loop.
 outside does not make a good model guilty, and a model that could not have handled the push is
 rolled back.
 
-**Availability is the job of `model_mgr` and HAM, in about a second.** HAM also restarts the
+**Availability is the job of `model_mgr` and HAM.** A hung model is restarted 10 to 11 cycles
+after it hangs, and drives again about 1.2 s after the hang. HAM also restarts the
 supervisor itself if it dies, with the verified controller in command
 ([known limits](#known-limits)).
 

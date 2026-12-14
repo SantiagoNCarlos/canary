@@ -48,8 +48,9 @@ review evidence.
 
 ## MISRA C:2012
 
-MISRA C:2012 subset (mandatory and required rules) applied to the safety core; deviations
-documented in [MISRA_DEVIATIONS.md](MISRA_DEVIATIONS.md). The only mandatory rule the checker
+The safety core follows the mandatory and required rules of MISRA C:2012, and `make analyze`
+checks it. [MISRA_DEVIATIONS.md](MISRA_DEVIATIONS.md) records the rule set, what was fixed and
+each remaining deviation with its justification and risk. The only mandatory rule the checker
 reported, 17.3 (implicit function declarations), is enforced by the build itself with
 `-Werror=implicit-function-declaration`.
 
