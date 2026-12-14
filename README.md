@@ -20,9 +20,9 @@ the switch itself took 112 µs.</sub>
 | --- | --- |
 | **112 µs** | from spotting the problem to the verified controller's command being applied, inside the same 10 ms control cycle (about 1 % of it) |
 | **0 falls in 32 runs** | a faulty model on probation was caught and rolled back in all 32 runs of the latest regression; without Canary, the same model and the same push drop the pendulum in 5 runs out of 5 |
-| **0 control cycles lost** | while a hung model is starved by higher-priority load, in the full system (218 were lost before the fix described in [What I found in the QNX kernel](#what-i-found-in-the-qnx-kernel)) |
-| **about 0.1 s** | until a hung model is running again, killed and restarted through the QNX High Availability Manager 10 to 11 cycles after it hung |
-| **2 kernel behaviors** | found while building Canary, each reproduced in a small standalone program, and both handled in the design |
+| **0 control cycles lost** | while a hung model is starved by higher-priority load, after the fix for [the second QNX pitfall](#two-qnx-pitfalls-and-how-canary-handles-them); before it, 402 were lost in the controlled test and 218 in the full system ([details](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)) |
+| **about 0.1 s** | until a hung model is restarted by the QNX High Availability Manager (10 to 11 cycles after it hung). It drives again about 1.2 s after the hang, once it has given 1 s of valid outputs |
+| **2 QNX pitfalls** | for anyone who supervises an untrusted process, hit while building Canary and handled in its design; I did not find the second one in the QNX 8.0 documentation |
 
 Canary was built for the QNX Global Hackathon 2026 (Robotics & Medical). It runs entirely on QNX
 SDP 8.0 under QEMU, and no hardware is needed.
@@ -36,7 +36,7 @@ one color everywhere:
 | --- | --- |
 | **Current AI** (teal) | the active model, v2, a good one |
 | **New AI** (violet) | the candidate model, v4. It is faulty on purpose: it was trained for the wrong pendulum length, so the rollback you see is Canary doing its job |
-| **Backup controller** (orange) | the verified controller, `ctrl_safe`, a classical LQR controller with no AI in it |
+| **Backup controller** (orange) | the verified controller, `ctrl_safe`: a classical LQR (linear-quadratic regulator) controller with no AI in it. "Verified" means its recovery region was checked in simulation: from anywhere inside it, within its force limit, it brings the pendulum back |
 
 | Step | What happens |
 | --- | --- |
@@ -90,7 +90,7 @@ stateDiagram-v2
     Probation --> RolledBack: fault
 ```
 
-A simple, verified controller runs next to the AI the whole time. When the AI answers late,
+A simple controller with no AI in it, the verified controller, runs next to the AI the whole time. When the AI answers late,
 returns garbage, changes its command faster than the actuator allows, or proposes a command that
 would push the machine out of its safe operating region, the verified controller's command is
 applied instead, in that same cycle. Canary also tells apart a model that caused a problem from
@@ -136,8 +136,8 @@ at work.
 | Resource manager (`resmgr_attach`, `iofunc_*`) | the whole model lifecycle from a shell, under `/dev/canary` | `target/model_mgr/main.c` |
 | `posix_spawn()` with credentials, scheduling and a security type | each model starts unprivileged, at its priority and in its security type; it never runs as root | `spawn_instance()` in `target/model_mgr/main.c` |
 | Security policies (secpol) | a model may connect only to the system logger and the disk driver; the kernel refuses and logs a connection to the actuator | `image/secpol/canary.pol` |
-| High Availability Manager, attached by pid | a crashed or hung model comes back in about a second, and the model never holds a HAM connection; a killed supervisor is restarted at once, with the verified controller in command | `target/model_mgr/ham_ext.c`, `ham_watch_self()` in `target/supervisor/ham_notify.c` |
-| Kernel event trace (`tracelogger`) and the System Profiler | shows a hung model's request timing out and the safe command reaching the actuator in the same cycle | `target/scripts/trace_hang.sh` |
+| High Availability Manager, attached by pid | a crashed or hung model is restarted without a human (a hung one 10 to 11 cycles after it hung), and the model never holds a HAM connection; a killed supervisor is restarted at once, with the verified controller in command | `target/model_mgr/ham_ext.c`, `ham_watch_self()` in `target/supervisor/ham_notify.c` |
+| Kernel event trace (`tracelogger`) | shows a hung model's request timing out and the safe command reaching the actuator in the same cycle | `target/scripts/trace_hang.sh` |
 
 <details>
 <summary>Eleven more QNX mechanisms Canary uses</summary>
@@ -158,11 +158,13 @@ at work.
 
 </details>
 
-## What I found in the QNX kernel
+## Two QNX pitfalls, and how Canary handles them
 
-Building Canary turned up two kernel behaviors that matter to anyone who supervises an untrusted
-process on QNX. The [codelab](codelab/supervise-untrusted-process-qnx.md) reproduces both with
-small programs on a plain QNX image, then fixes them the way Canary does.
+Building Canary ran into two kernel behaviors that matter to anyone who supervises an untrusted
+process on QNX. The first is QNX's documented default, which only becomes a trap when the server is
+untrusted; I did not find the second in the QNX 8.0 documentation. The
+[codelab](codelab/supervise-untrusted-process-qnx.md) reproduces both with small programs on a
+plain QNX image, then fixes them the way Canary does.
 
 **1. A hung server takes its client's priority with it.** By default, a QNX server thread runs at
 the priority of the client it is serving, which normally prevents priority inversion. For an
@@ -173,17 +175,13 @@ for the 3 s of the hang, not just for a few missed deadlines. Creating the model
 ([evidence](docs/evidence/2026-12-02_qnx3_priority_inheritance.md)).
 
 **2. A `TimerTimeout()` deadline does not hold against a server thread that cannot run.**
-The fix above exposed a second problem, which I reproduced in a small program with no Canary
-code (`target/tools/tmo_minimal.c`). The deadline holds while the request is still queued, and
-it holds once the server thread has run. It does not hold when the request itself wakes a
-RECEIVE-blocked server thread that cannot get the CPU: the client then stays blocked past its
-deadline for as long as that lasts. With the model at a fixed 20, anything of intermediate
-priority can do it: 1.5 s in the test program and 2.2 s with Canary's real model. It is not
-specific to fixed priority: in the first finding the supervisor's 2 ms deadline on the verified
-controller did not fire either, because its message had woken the controller's thread, at an
-inherited 55, on a CPU the hung model held at 55. I did not find this case in the
-QNX 8.0 documentation, whose `TimerTimeout()` page only names servers that use
-`_NTO_CHF_UNBLOCK`.
+The fix above exposed a second problem, which I reproduced in a small program with no Canary code
+(`target/tools/tmo_minimal.c`). A kernel timeout on a `MsgSend()` normally fires on time. But when
+the request wakes a server thread that then cannot get the CPU, the client stays blocked past its
+deadline for as long as that lasts: 1.5 s in the test program and 2.2 s with Canary's real model,
+against a 3 ms deadline. The `TimerTimeout()` page of the QNX 8.0 documentation only names servers
+that use `_NTO_CHF_UNBLOCK`. [RESULTS.md](docs/RESULTS.md#the-priority-inheritance-trap-and-the-deadline-fix)
+has each case.
 
 The fix was a design change: the 10 ms loop never sends to a model. A caller
 thread sends for it, and the loop waits on its own channel with a receive deadline that no
@@ -198,7 +196,8 @@ The same model and the same push, with and without Canary:
 | Setup | Runs | Outcome |
 | --- | --- | --- |
 | model v4 drives the actuator directly | 5 | the pendulum falls in 5 of 5 runs, about 1.3 s after the push |
-| model v4 on probation under Canary | 10 | v4 is rolled back in 10 of 10 runs, the pendulum never falls, and v2, the good model, is never blamed |
+| model v4 on probation under Canary, recorded demo | 10 | v4 is rolled back in 10 of 10 runs, the pendulum never falls, and v2, the good model, is never blamed |
+| the same, across the whole latest regression (these 10 included) | 32 | rolled back in 32 of 32, the pendulum never falls, v2 never blamed |
 
 The key timings, on QNX 8.0 under QEMU/KVM with 2 virtual CPUs on a modest laptop CPU, so read
 them as margins against the deadlines rather than as hardware figures:
@@ -215,6 +214,25 @@ them as margins against the deadlines rather than as hardware figures:
 
 All the tables, the cost of the security policy's open mode, and a comparison between KVM and
 QEMU's software emulation are in [docs/RESULTS.md](docs/RESULTS.md).
+
+## Limits
+
+- **No hardware yet.** Every number comes from QNX 8.0 in QEMU, so read the timings as margins
+  against the deadlines, not as hardware figures. The `hw` platform profile (200 µs) still has to
+  be validated on a real machine.
+- **The security policy runs in open mode.** It costs an occasional late cycle near a process start
+  (the supervisor counts it as a platform fault and blames no model). The production path, a
+  secure-mode image with a complete policy, is not built.
+- **A stuck supervisor is not covered.** HAM restarts a supervisor that dies, but not one that is
+  alive and stuck. On a real machine, that is the job of an actuator controller with its own
+  watchdog, which is not built.
+- **A hostile model could game its tests.** A model can tell the twin's requests from real ones, so
+  it could behave only while it is being evaluated (a deferred review finding). The per-cycle
+  checks still judge every command it sends while it drives.
+- **The one-step check uses an exact plant model.** Here the plant and the supervisor's twin share
+  the same code; a real plant would need a margin sized to the measured prediction error.
+
+[ARCHITECTURE.md](docs/ARCHITECTURE.md#known-limits) has the details of each.
 
 ## Quick start
 
