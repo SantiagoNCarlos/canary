@@ -14,7 +14,8 @@ marked "frozen frame": the hold is for reading, the run itself is not slowed
 down. The first frame after skipped time says how much was skipped, and the last
 one that the GIF starts again. The pushes of the whole log are handed to the
 page first, as the live page knows them from its fixed delay, so a push is drawn
-coming before it lands.
+coming before it lands. --slow FROM:TO:FACTOR plays a stretch FACTOR times slower,
+one frame per telemetry state (every 20 ms), marked "slow motion" in the strip.
 
 Usage: host/dashboard/make_gif.py LOG OUT.gif --window 3.0:5.0 --window 12.4:14.8 ...
          [--fps 10] [--width 980] [--hold 3] [--freeze 2] [--viewport 1400x1040] [--crop PX]
@@ -57,18 +58,24 @@ def main():
     ap.add_argument("--hold", type=float, default=3.0, help="seconds the last frame stays")
     ap.add_argument("--viewport", default="1400x1040")
     ap.add_argument("--twin", help="twin traces (default: the log's .twin.json if present)")
-    ap.add_argument("--target-label", default="QNX 8.0", help='as in dashboard.py, e.g. "QNX 8.0 (QEMU/KVM)"')
+    ap.add_argument("--target-label", default="QNX 8.0", help='as in dashboard.py, e.g. "QNX 8.0 in a virtual machine (QEMU/KVM)"')
+    ap.add_argument("--slow", action="append", default=[], help="FROM:TO:FACTOR, a stretch played FACTOR times slower")
     ap.add_argument("--freeze", type=float, default=2.0, help="least seconds a new caption is held (0: no holds)")
     ap.add_argument("--crop", type=int, help="keep only the top N pixels of the page (viewport pixels)")
     ap.add_argument("--frames-dir", help="also save every frame as PNG here")
     args = ap.parse_args()
 
     windows = sorted(tuple(float(v) for v in w.split(":")) for w in args.window)
+    slows = [tuple(float(v) for v in w.split(":")) for w in args.slow]
+    SLOW_STEP = 0.02   # one frame per telemetry state
+
+    def slow_at(ts):
+        return next((f for a, b, f in slows if a <= ts <= b + 1e-9), None)
     params = dash.load_params()
     params["target"] = args.target_label
     twin_path = Path(args.twin) if args.twin else Path(args.log).with_suffix(".twin.json")
     twin = json.loads(twin_path.read_text()) if twin_path.exists() else {"traces": []}
-    params["src_note"] = "recording of a real run at real speed (1×); held frames are marked \"frozen frame\""
+    params["src_note"] = "recorded run · real speed (1×) unless the strip says otherwise"
     period = params["period_s"]
     model = dash.Model("replay", period)
     lines = [ln.strip() for ln in open(args.log) if ln.startswith(("CNRY1", "CNRY2", "CNRY3", "CNRYE"))]
@@ -128,7 +135,7 @@ def main():
         FROZEN = "\u23f8 frozen frame"
         SETTLE = 0.035  # a caption that changes again within this (target time) is not held: the event behind a
                         # change of state reaches the page a state or two after it (PROMOTE after the mode)
-        shown, skipped, pend = None, None, None   # caption of the last frame saved; the skip note; the hold waiting
+        shown, skipped, pend, lastshot = None, None, None, -1e9   # caption of the last frame saved; the skip note; the hold waiting
         li, wi, nxt = 0, 0, windows[0][0]
 
         def flush():
@@ -159,10 +166,16 @@ def main():
                     note = " \u00b7 ".join(n for n in (skipped, FROZEN) if n)
                     if not pend or cap != pend[1]:
                         pend = (shot(note), cap, ts)
-                    shown, nxt = cap, ts + step
-                elif ts >= nxt - 1e-9 and not pend:
-                    save(shot(), round(1000 * step), f"{ts:07.2f}")
-                    shown, nxt = cap, nxt + step
+                    shown, nxt = cap, ts + (SLOW_STEP if slow_at(ts) else step)
+                elif ts >= (min(nxt, lastshot + SLOW_STEP) if slow_at(ts) else nxt) - 1e-9 and not pend:
+                    f = slow_at(ts)
+                    lastshot = ts
+                    if f:
+                        save(shot(f"slow motion {f:g}\u00d7"), round(1000 * SLOW_STEP * f), f"{ts:07.2f}_slow")
+                        shown, nxt = cap, ts + SLOW_STEP - 1e-6
+                    else:
+                        save(shot(), round(1000 * step), f"{ts:07.2f}")
+                        shown, nxt = cap, nxt + step
             if ts > b + 1e-9:
                 flush()
                 wi += 1
