@@ -478,7 +478,7 @@ function drawAside() {
   const cy = 112, tw = twinFor(), sv = simVerdict(last);
   if (tw) drawGhost(g, 0, cy, w, h - cy, tw);
   else if (evaluating(last) || sv) drawSim(g, 0, cy, w, h - cy, last, sv);
-  else drawAbout(g, 0, cy, w, h - cy);
+  else if (!$("summary").classList.contains("on")) drawAbout(g, 0, cy, w, h - cy);   // not under the closing card
 }
 function card(g, bx, by, bw, bh) { g.fillStyle = "#f7f8fa"; g.beginPath(); g.roundRect(bx, by, bw, bh, 14); g.fill(); }
 function drawAbout(g, bx, by, bw, bh) {
