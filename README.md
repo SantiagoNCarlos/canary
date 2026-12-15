@@ -8,6 +8,8 @@ in a digital twin and then drives on probation. The moment the machine leaves it
 simple controller with no AI in it takes over, in that same 10 ms cycle; a model found at fault is
 then removed, in the demo 50 ms later. The safety core never changes when the model does.
 
+**Video (under 3 min):** https://youtu.be/iizyrHw8tvk
+
 ![The Canary dashboard replaying a demo recorded on QNX 8.0 under QEMU/KVM](docs/media/dashboard_demo.gif)
 
 <sub>A run recorded on QNX 8.0 under QEMU/KVM, replayed by Canary's dashboard. The cart-pole is
