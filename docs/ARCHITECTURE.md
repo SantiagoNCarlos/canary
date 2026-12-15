@@ -659,6 +659,73 @@ Over 10 hangs of the active model on KVM:
 A crash comes back in about 1.1 s (`test_ham1.sh`). HAM's death pulse arrives within a few
 milliseconds, so no run of timeouts is needed.
 
+### A hang, step by step
+
+From the first missed deadline of the active model until HAM restarts it. The model is STABLE
+here. A model on probation is rolled back by the first blamed timeout instead (see
+[A rollback, step by step](#a-rollback-step-by-step)), and `model_mgr` then terminates it as a
+model with no role, not through the hang killer.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Supervisor loop (55)
+    participant C as AI caller thread (54)
+    participant M as ctrl_ai, active model (20)
+    participant A as actuator_drv (58)
+    participant SH as /canary_sup (shared memory)
+    participant K as model_mgr hang killer (30)
+    participant H as HAM
+    participant E as Eval thread (25)
+    S->>C: pulse: ask the model
+    C->>M: MsgSend
+    Note over M: the model received the request and never replies
+    Note over S: the loop's own deadline expires, 3 ms after the post
+    S->>S: V1, blamed at once (rule a): SAFE, hang streak 1
+    S->>A: MsgSend u_safe
+    loop every following tick, ctrl_safe in command
+        S->>C: pulse: ask again, unless the caller is still busy
+        S->>S: V1 again, blamed: hang streak + 1
+        S->>A: MsgSend u_safe
+    end
+    Note over S: hang_kill_v1 = 10 blamed timeouts in a row
+    S->>SH: HANG: kill request, a new hang_seq with the model's pid
+    loop every hang_poll_ms = 10 ms
+        K->>SH: read hang_seq and hang_pid
+    end
+    K->>K: is the pid a ctrl_ai? (/proc/pid/exefile)
+    K->>M: SIGKILL
+    par HAM sees the death
+        H->>H: restart action: the same command line again, through canary_exec
+    and
+        H-)E: death pulse: HAM event
+    end
+    Note over S,E: Next: the loop's next send fails (LOST), the eval thread re-opens the model's name (RECONNECT), and after 100 valid ticks in a row with V(x) below c_in the model commands again (RECOVER)
+```
+
+1. **The missed deadline.** The loop posts the request to the model's caller thread and waits on
+   its own channel. When that wait expires, 3 ms after the post, the timeout is blamed on the
+   model at once (V1, rule (a)), and `ctrl_safe` commands in that same tick.
+2. **The run of timeouts.** In every following tick the loop asks again. If the caller thread is
+   still blocked on the earlier request, the loop does not send a new one and counts the tick as a
+   timeout of the same model (`ai_call.c`). A reply ends the run. A platform-fault tick neither
+   counts toward it nor breaks it.
+3. **The kill request.** At the 10th blamed timeout in a row, the loop publishes the kill request
+   in its metrics, which go to `/canary_sup`. Safety does not wait for this:
+   `ctrl_safe` has commanded since the first late tick.
+4. **The kill.** `model_mgr`'s hang killer reads `/canary_sup` every 10 ms. When it sees a new
+   request, it checks that the pid's executable is `ctrl_ai`, so that a wrong pid kills nothing
+   else, and sends `SIGKILL`.
+5. **The restart.** HAM, to which `model_mgr` attached the instance by pid, sees the death and
+   runs the instance's command line again through `canary_exec`, as uid 1001. A second death
+   condition, which the eval thread added to the same HAM entity, sends a pulse to the eval
+   thread, which records a HAM event. That pulse
+   is informational: the switch to `ctrl_safe` happened long before.
+6. **Afterwards.** The loop's next send to the dead instance fails with `ESRCH` or `EBADF`, and the
+   loop hands the connection to the eval thread (LOST). The eval thread re-opens the model's name
+   once the restarted instance has registered it (RECONNECT). After 100 ticks in a row of valid outputs
+   with V(x) below c_in, the model commands again (RECOVER). The table above gives the measured times.
+
 ## Fault injection, plant reset and switch timing
 
 **Fault injection (AI-5)** works through real-time signals. `model_mgr` serves
