@@ -173,7 +173,9 @@ let P = {target:"QNX 8.0", src_note:null, x_limit:2.4, half_length:0.5, u_max:10
          w_eval_s:10, rollout_period_s:0.5, rollout_s:2};
 const KICK_AHEAD_S = 0.6;   // the push is drawn this long before it lands (the view runs this late: see the player)
 const KICK_TRACE_S = 0.8;   // and stays where it hit, fading, this long after
-fetch("/params").then(r => r.json()).then(p => { P = p; }).catch(() => {});
+// the server's values override the defaults above; a key it does not send keeps its default
+// (an older dashboard.py sends no target, d_ai_s or rollout_*: the page must not show "undefined")
+fetch("/params").then(r => r.json()).then(p => { P = {...P, ...p}; }).catch(() => {});
 // rule (c) twin traces of a recording (twin_trace.py: the supervisor's twin rerun from the state in the black box)
 let TWIN = null;
 fetch("/twin").then(r => r.json()).then(t => { TWIN = t; }).catch(() => { TWIN = {traces: []}; });
