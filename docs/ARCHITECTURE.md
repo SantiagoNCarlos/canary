@@ -347,6 +347,72 @@ good model handles, does not roll back.
 A **manual rollback** is `echo 1 > /dev/canary/rollback`, and `cat /dev/canary/status` shows the
 state at any time.
 
+### A rollback, step by step
+
+From the fault of a model on probation until the previous model drives again. `ctrl_safe`
+computes `u_safe` in every tick, as in [One 10 ms tick](#one-10-ms-tick), so it is left out here.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Supervisor loop (55)
+    participant New as New model, on probation (20)
+    participant Old as Previous model, hot standby (20)
+    participant A as actuator_drv (58)
+    participant E as Eval thread (25)
+    participant MM as model_mgr (30)
+    Note over S,Old: New commands. Old stays connected but is not asked.
+    alt a per-tick check fails: rule (a) V1 to V3, or rule (b) V4
+        S->>New: request, through New's caller thread
+        New-->>S: u_ai fails a check, or no answer within 3 ms
+        S->>S: SAFE, then ROLLBACK (rule a or b) in the same tick
+        S->>A: MsgSend u_safe
+    else the state leaves E: rule (c)
+        S->>S: SAFE, not blamed, and a rule (c) job for the eval thread
+        S->>A: MsgSend u_safe
+        S-)E: pulse: wake up
+        E->>New: twin rollout of verdict_steps = 100 ticks, in chunks of up to 20 calls per wake-up
+        E->>E: the same rollout with the LQR
+        E-->>S: GUILTY: New fails and the LQR recovers
+        S->>S: next tick start: ROLLBACK (rule c), if the excursion fell inside probation
+    end
+    Note over S: Old becomes the active model (STABLE), New's slot is marked dead
+    loop every tick, while ctrl_safe commands
+        S->>Old: request, through Old's own caller thread
+        Old-->>S: u_ai, checked but not applied
+        S->>A: MsgSend u_safe
+    end
+    Note over S: t_recover_ticks = 100 ticks in a row of valid outputs with V(x) below c_in
+    S->>S: RECOVER: Old commands again
+    S->>A: MsgSend Old's u_ai
+    par cleanup, off the control path
+        E->>E: closes New's connection and frees its slot
+    and
+        MM->>MM: New has had no role for 1 s: HAM detach, SIGTERM, SIGKILL 1 s later if needed
+    end
+```
+
+1. **Before the fault.** The promoted model, New, commands on probation. The model it replaced,
+   Old, keeps its connection and its own caller thread as the hot standby, but the loop does not
+   ask it.
+2. **Rule (a) or (b).** The check fails in the tick itself. `to_safe()` puts `ctrl_safe` in
+   command and `rollback()` swaps the roles before the actuator call, so that tick's force is
+   already `u_safe` (`target/supervisor/main.c`).
+3. **Rule (c).** The tick in which the state leaves E is already a switch to `ctrl_safe`, but not
+   a blamed one. The eval thread runs the two twin rollouts below the control path and hands a
+   guilty verdict back through shared state. The loop applies it at the start of its next tick,
+   in `apply_eval_decisions()`. A verdict for an excursion that began inside the probation window
+   still rolls back after the window has closed (R5).
+4. **The swap.** The standby becomes the active model, STABLE, with no standby behind it. With no
+   standby, nothing becomes active and `ctrl_safe` keeps command.
+5. **Back to the previous model.** The loop asks Old in every tick and checks its answers, while
+   `ctrl_safe` still commands. After 100 valid ticks in a row with V(x) below c_in, Old commands
+   again (SUP-4). The hand-back is bumpless, as described in
+   [The checks, authority and blame](#the-checks-authority-and-blame).
+6. **Cleanup.** The eval thread closes the rolled-back model's connection. `model_mgr` sees, in
+   the roles the supervisor publishes, that the version has had no role for 1 s, detaches it from
+   HAM so that it is not restarted, and terminates it (MM-3).
+
 ## Deadlines against an untrusted server
 
 In every tick the supervisor needs an answer, within 3 ms, from a process it does not trust. QNX
